@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 460 112" role="img" aria-label="Skyreach: Vertical City Builder">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1d2f6b"/>
+      <stop offset="0.45" stop-color="#4f72c9"/>
+      <stop offset="0.78" stop-color="#f08a6c"/>
+      <stop offset="1" stop-color="#ffc46b"/>
+    </linearGradient>
+    <linearGradient id="rule" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#ffc46b"/>
+      <stop offset="0.5" stop-color="#f08a6c"/>
+      <stop offset="1" stop-color="#4f72c9" stop-opacity="0"/>
+    </linearGradient>
+    <clipPath id="badge"><rect x="0" y="0" width="64" height="64" rx="14"/></clipPath>
+  </defs>
+  <g transform="translate(4 8) scale(1.5)" shape-rendering="crispEdges">
+    <g clip-path="url(#badge)">
+      <rect width="64" height="64" fill="url(#sky)"/>
+      <circle cx="44" cy="40" r="11" fill="#ffe7a3" opacity="0.9" shape-rendering="geometricPrecision"/>
+      <rect x="7" y="38" width="13" height="26" fill="#18213f"/>
+      <rect x="43" y="30" width="14" height="34" fill="#18213f"/>
+      <rect x="22" y="18" width="19" height="46" fill="#0d1430"/>
+      <rect x="25" y="13" width="13" height="5" fill="#0d1430"/>
+      <rect x="28" y="9" width="7" height="4" fill="#0d1430"/>
+      <rect x="31" y="2" width="1.5" height="7" fill="#dfe8ff"/>
+      <rect x="29.5" y="3.5" width="4.5" height="1.2" fill="#ffffff"/>
+      <g fill="#ffd36b">
+        <rect x="25" y="22" width="3" height="2"/><rect x="30" y="22" width="3" height="2"/><rect x="35" y="22" width="3" height="2"/>
+        <rect x="25" y="27" width="3" height="2"/><rect x="35" y="27" width="3" height="2"/>
+        <rect x="30" y="32" width="3" height="2"/><rect x="35" y="32" width="3" height="2"/>
+        <rect x="25" y="37" width="3" height="2"/><rect x="30" y="37" width="3" height="2"/>
+        <rect x="25" y="42" width="3" height="2"/><rect x="35" y="42" width="3" height="2"/>
+        <rect x="30" y="47" width="3" height="2"/>
+        <rect x="10" y="42" width="3" height="2"/><rect x="15" y="47" width="3" height="2"/><rect x="10" y="52" width="3" height="2"/>
+        <rect x="46" y="34" width="3" height="2"/><rect x="51" y="39" width="3" height="2"/><rect x="46" y="44" width="3" height="2"/><rect x="51" y="49" width="3" height="2"/>
+      </g>
+      <rect x="0" y="60" width="64" height="4" fill="#0a0f22"/>
+    </g>
+  </g>
+  <text x="118" y="64" font-family="Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="50" font-weight="800" letter-spacing="7" fill="#eef2f8">SKYREACH</text>
+  <rect x="120" y="76" width="300" height="3" rx="1.5" fill="url(#rule)"/>
+  <text x="120" y="98" font-family="Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="13" font-weight="600" letter-spacing="5.5" fill="#8f9bb0">VERTICAL CITY BUILDER</text>
+</svg>

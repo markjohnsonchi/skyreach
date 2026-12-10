@@ -1,0 +1,460 @@
+// Power grid, market demand, leasing, satisfaction, daily accounting and tier progression.
+import { ROOMS, POWER, TICKS_PER_DAY, RENT_LEVELS, TIERS, SERVICES, MAX_TIER, isShaft, PEDESTRIAN, groupOf, stallsOf } from './config.js';
+import { findRoute } from './transit.js';
+import { lobbyExtent, cellAt } from './world.js';
+import { spawnTenants, spawnGuests, spawnVisitor, spawnVip, evictRoom, isOpen, planDay } from './agents.js';
+
+const SHED_ORDER = ['garden', 'commercial', 'parking', 'metro', 'office', 'escalator', 'recycling', 'maintenance', 'housekeeping', 'hotel', 'residential', 'clinic', 'security', 'datacenter', 'lobby'];
+
+function roomDraw(room, hour, weekday, game) {
+  const def = ROOMS[room.type];
+  if (!def.power || room.damaged) return 0;
+  switch (def.kind) {
+    case 'lobby': return def.power * room.w;
+    case 'office': return room.leased && (weekday || def.flex) && hour >= 7 && hour < 19 ? def.power : room.leased ? def.power * 0.15 : 0.1;
+    case 'residential': return !room.leased ? 0.1 : (hour >= 17 && hour < 24) || (hour >= 6 && hour < 8) ? def.power : def.power * 0.35;
+    case 'hotel': return room.leased ? def.power : 0.2;
+    case 'commercial': return isOpen(game, room) ? def.power : def.power * 0.1;
+    case 'datacenter': return room.leased ? def.power : 0.5;
+    default: return def.power;
+  }
+}
+
+export function solarExposed(game, e) {
+  for (let x = e.x; x < e.x + e.w; x++) if (cellAt(game, e.floor + 1, x)) return false;
+  return true;
+}
+
+export function tickPower(game) {
+  const p = game.power;
+  const minute = game.tick % TICKS_PER_DAY;
+  const hour = minute / 60;
+  const weekday = Math.floor(game.tick / TICKS_PER_DAY) % 7 < 5;
+  const ev = game.activeEvent?.kind;
+  const sun = Math.max(0, Math.sin(Math.PI * (hour - 6) / 13)) * (ev === 'storm' ? 0.15 : 1);
+
+  let demand = 0, solar = 0, batteryCap = 0, banks = 0;
+  for (const e of game.entities.values()) {
+    if (isShaft(e)) { for (const c of e.cars) demand += c.moving ? 3.5 * ROOMS[e.type].speed : 0.3; continue; }
+    const def = ROOMS[e.type];
+    if (def.kind === 'solar') { if (solarExposed(game, e)) solar += POWER.solarPeak * sun; continue; }
+    if (def.kind === 'battery') { batteryCap += def.storage; banks++; continue; }
+    demand += roomDraw(e, hour, weekday, game);
+  }
+  if (ev === 'heatwave') demand *= 1.3;
+  const gridCap = p.gridCap * (ev === 'storm' ? 0.75 : 1);
+  const peak = hour >= POWER.peakStart && hour < POWER.peakEnd;
+  const price = (peak ? POWER.pricePeak : POWER.priceOffPeak) * (game.scenario.priceMult || 1);
+  const rate = POWER.batteryRate * banks;
+  p.stored = Math.min(p.stored, batteryCap);
+
+  let need = demand - solar;
+  let battery = 0, grid = 0, exported = 0;
+  if (need < 0) {
+    const charge = Math.min(-need, rate, (batteryCap - p.stored) / POWER.batteryEff * 60);
+    battery = -charge;
+    exported = -need - charge;
+    need = 0;
+  } else {
+    if (peak) { battery = Math.min(need, rate, p.stored * 60); need -= battery; }
+    grid = Math.min(need, gridCap);
+    need -= grid;
+    if (need > 0 && !peak) { const extra = Math.min(need, rate - battery, p.stored * 60); battery += extra; need -= extra; }
+  }
+  // Off-peak top-up from spare grid capacity overnight.
+  if (hour < 6 && battery <= 0 && p.stored < batteryCap) {
+    const charge = Math.min(gridCap - grid, rate + battery, (batteryCap - p.stored) / POWER.batteryEff * 60);
+    if (charge > 0) { grid += charge; battery -= charge; }
+  }
+  p.stored = Math.max(0, Math.min(batteryCap, p.stored - (battery > 0 ? battery / 60 : (battery / 60) * POWER.batteryEff)));
+  const shortage = Math.max(0, need);
+
+  Object.assign(p, { demand, solar, grid, battery, exported, shortage, batteryCap, sun, price, gridCapNow: gridCap });
+  const t = game.stats.today;
+  t.gridKWh += grid / 60;
+  t.totalKWh += demand / 60;
+  if (grid > 0) game.spend('power', (grid / 60) * price);
+  if (exported > 0) game.earn('export', (exported / 60) * POWER.exportPrice);
+  if (shortage > 0) t.brownoutMin++;
+
+  if (game.tick % 10 === 0 || (shortage > 0) !== p.wasShort) shedLoad(game, shortage, hour, weekday);
+  p.wasShort = shortage > 0;
+}
+
+function shedLoad(game, shortage, hour, weekday) {
+  const rooms = [];
+  for (const e of game.entities.values()) if (!isShaft(e) && ROOMS[e.type].power) { e.powered = true; rooms.push(e); }
+  if (shortage <= 0) return;
+  rooms.sort((a, b) => SHED_ORDER.indexOf(ROOMS[a.type].kind) - SHED_ORDER.indexOf(ROOMS[b.type].kind));
+  let freed = 0;
+  for (const r of rooms) {
+    if (freed >= shortage) break;
+    const d = roomDraw(r, hour, weekday, game);
+    if (d <= 0.2) continue;
+    r.powered = false;
+    freed += d;
+    if (ROOMS[r.type].kind === 'datacenter') r.outageMin += 10;
+  }
+}
+
+export function appeal(game) {
+  return 0.55 + (game.avgSat / 100) * 0.6 + game.tier * 0.06;
+}
+
+export function tickVisitors(game) {
+  const minute = game.tick % TICKS_PER_DAY;
+  const hour = minute / 60;
+  const weekend = Math.floor(game.tick / TICKS_PER_DAY) % 7 >= 5;
+  const metro = game.counts.metro ? 1.6 : 1;
+  const boost = (1 + 0.025 * Math.min(game.stalls || 0, 30)) * metro * (game.activeEvent?.kind === 'festival' ? 2 : 1);
+  const ap = appeal(game);
+  for (const v of game.venues) {
+    const def = ROOMS[v.type];
+    if (def.kind !== 'commercial' || !v.powered || !v.accessible || v.fire || v.damaged || !isOpen(game, v) || v.customers >= def.capacity) continue;
+    let curve;
+    const grp = groupOf(v.type);
+    if (grp === 'cafe') curve = hour >= 11.5 && hour < 14 ? 1 : hour < 9.5 ? 0.6 : hour >= 18 && hour < 20.5 ? 0.8 : 0.3;
+    else if (grp === 'restaurant' || v.type === 'eventhall') curve = (hour >= 18.5 && hour < 21.5 ? 1 : 0.5) * (weekend ? 1.3 : 1);
+    else curve = (hour >= 17 && hour < 20 ? 1 : 0.55) * (weekend ? 1.4 : 1);
+    // The metro mostly feeds the lower levels; the spire is a tourist magnet on its own.
+    const local = def.landmark ? 1 : v.floor <= 1 ? metro : 1;
+    if (game.rng.chance(def.visitRate * curve * game.market.retail * ap * boost * local / metro)) spawnVisitor(game, v);
+  }
+}
+
+export function refreshVenues(game) {
+  const hasLobby = !!lobbyExtent(game);
+  const venues = [];
+  const counts = {};
+  for (const e of game.entities.values()) {
+    const kind = ROOMS[e.type].kind;
+    if (!e.damaged) {
+      counts[e.type] = (counts[e.type] || 0) + 1;
+      if (kind !== e.type) counts[kind] = (counts[kind] || 0) + 1;
+    }
+    if (isShaft(e) || PEDESTRIAN.has(e.type)) continue;
+    e.accessible = hasLobby && (e.floor === 0 || !!findRoute(game, 0, e.floor));
+    if (kind === 'commercial' || kind === 'garden') venues.push(e);
+  }
+  game.venues = venues;
+  game.counts = new Proxy(counts, { get: (o, k) => o[k] || 0 });
+  game.stalls = 0;
+  game.grandLobby = new Set();
+  for (const e of game.entities.values()) {
+    if (e.type === 'parking' && !e.damaged) game.stalls += stallsOf(e);
+    if (e.type === 'lobby2') game.grandLobby.add(e.floor);
+  }
+  game.venueVersion = game.routeVersion;
+  computeServices(game);
+}
+
+export function computeServices(game) {
+  const pop = game.population();
+  const out = {};
+  for (const [k, d] of Object.entries(SERVICES)) {
+    // Parking is counted in stalls and cars; the other services in units and people.
+    const units = d.perStall ? game.stalls || 0 : game.counts[d.room] || 0;
+    const cap = units * (d.perStall || d.per);
+    const need = pop >= d.from ? (d.carRate ? Math.ceil(pop * d.carRate) : pop) : 0;
+    out[k] = { units, cap, need, coverage: need ? Math.min(1, cap / need) : 1, label: d.label };
+  }
+  game.services = out;
+}
+
+function locationFactor(room) {
+  const kind = ROOMS[room.type].kind;
+  if (kind === 'residential' || kind === 'hotel') return room.floor < 0 ? 0.4 : 0.8 + Math.min(room.floor, 60) * 0.012;
+  return 1;
+}
+
+function noise(game, room) {
+  let n = 0;
+  for (const x of [room.x - 1, room.x + room.w]) {
+    const id = cellAt(game, room.floor, x);
+    const e = id && game.entities.get(id);
+    if (e && ROOMS[e.type].kind === 'commercial' && !ROOMS[e.type].landmark) n = Math.max(n, 12);
+  }
+  // Event halls carry through the floor slab.
+  for (const df of [-1, 1]) {
+    for (let x = room.x; x < room.x + room.w; x++) {
+      const e = game.entities.get(cellAt(game, room.floor + df, x));
+      if (e && ROOMS[e.type].noisy) { n = Math.max(n, 15); break; }
+    }
+  }
+  return n;
+}
+
+// Nearest way up or down from a room's door, in grid units.
+function transitIndex(game) {
+  const byFloor = new Map();
+  const add = (f, x) => { if (!byFloor.has(f)) byFloor.set(f, []); byFloor.get(f).push(x); };
+  for (const e of game.entities.values()) {
+    if (PEDESTRIAN.has(e.type)) { add(e.floor, e.x + e.w / 2); add(e.floor + 1, e.x + e.w / 2); }
+    else if (isShaft(e) && !ROOMS[e.type].staffOnly) for (let f = e.floor; f <= e.top; f++) if (e.served[f]) add(f, e.x + e.w / 2);
+  }
+  return byFloor;
+}
+
+const CAUSES = { wait: 'Long elevator waits', stairs: 'Too many stairs', commute: 'Slow commutes', power: 'Power cuts',
+  turnedAway: 'Crowded venues', stranded: 'Got stuck / no route', fire: 'Fire scare', pests: 'Pests' };
+
+export function hourly(game) {
+  if (game.venueVersion !== game.routeVersion) refreshVenues(game);
+  computeServices(game);
+  const hour = Math.floor((game.tick % TICKS_PER_DAY) / 60);
+  const r = game.rng;
+  const ap = appeal(game);
+  const day = Math.floor(game.tick / TICKS_PER_DAY);
+
+  const byHome = new Map();
+  for (const a of game.agents) {
+    if (a.dead || a.homeId == null) continue;
+    if (!byHome.has(a.homeId)) byHome.set(a.homeId, []);
+    byHome.get(a.homeId).push(a);
+  }
+  const gardenFloors = game.venues.filter((v) => v.type === 'garden' && !v.damaged).map((v) => v.floor);
+  const transit = transitIndex(game);
+
+  let satSum = 0, satN = 0;
+  for (const e of game.entities.values()) {
+    if (isShaft(e) || PEDESTRIAN.has(e.type)) continue;
+    const def = ROOMS[e.type];
+    const kind = def.kind;
+    const rl = RENT_LEVELS[e.rentLevel ?? 1];
+    if (e.damaged) continue;
+
+    if ((kind === 'office' || kind === 'residential' || kind === 'hotel') && (e.leased || kind === 'hotel')) {
+      const occ = byHome.get(e.id) || [];
+      const stress = occ.length ? occ.reduce((s, a) => s + a.stress, 0) / occ.length : 15;
+      const reasons = [];
+      if (occ.length) {
+        const sums = {};
+        for (const a of occ) for (const c in a.cmp) sums[c] = (sums[c] || 0) + a.cmp[c];
+        for (const c in sums) reasons.push([CAUSES[c] || c, (sums[c] / occ.length) * 1.3]);
+      }
+      let mods = rl.sat;
+      if (rl.sat < 0) reasons.push(['Premium rent', -rl.sat]);
+      if (gardenFloors.some((f) => Math.abs(f - e.floor) <= 3)) mods += 8;
+      if (kind === 'residential' || kind === 'hotel') { const n = noise(game, e); if (n) { mods -= n; reasons.push(['Noisy neighbours', n]); } }
+      if (e.floor !== 0) {
+        const xs = transit.get(e.floor) || [];
+        const c = e.x + e.w / 2;
+        const d = xs.length ? Math.min(...xs.map((x) => Math.abs(x - c))) : 99;
+        if (d > 25) { const p = Math.min(15, (d - 25) * 0.4); mods -= p; reasons.push(['Far from elevators/stairs', p]); }
+      }
+      for (const [k, sv] of Object.entries(game.services)) {
+        const spec = SERVICES[k];
+        if (spec.only && !spec.only.includes(kind)) continue;
+        const p = (1 - sv.coverage) * spec.penalty;
+        if (p > 0.5) { mods -= p; reasons.push([`Not enough ${spec.label.toLowerCase()}`, p]); }
+      }
+      if (e.pests || (kind === 'hotel' && neighbourPests(game, e))) { mods -= 20; reasons.push(['Pests', 20]); }
+      if (!e.powered) { mods -= 25; reasons.push(['No power', 25]); }
+      if (!e.accessible) { mods -= 40; reasons.push(['No access', 40]); }
+      const target = Math.max(0, Math.min(100, 92 - stress * 1.3 + mods));
+      e.sat += (target - e.sat) * 0.2;
+      e.reasons = reasons.filter(([, v]) => v >= 3).sort((p, q) => q[1] - p[1]).slice(0, 4);
+      if (e.leased) { satSum += e.sat; satN++; }
+    }
+
+    // Leasing / selling during business hours.
+    if (!e.leased && (kind === 'office' || kind === 'residential' || kind === 'datacenter') && hour >= 7 && hour <= 20 && e.accessible && !e.fire) {
+      const m = kind === 'office' ? game.market.office : kind === 'residential' ? game.market.residential : game.market.office * 0.8;
+      const p = 0.07 * m * ap * rl.attract * locationFactor(e) * (kind === 'datacenter' ? 0.5 : 1) * (def.sale ? 0.6 : 1);
+      if (r.chance(p)) {
+        e.leased = true; e.sat = 72; e.unhappy = 0; e.outageMin = 0;
+        spawnTenants(game, e);
+        if (def.sale) {
+          e.salePrice = Math.round(def.sale * (1 + 0.012 * Math.max(0, e.floor)) * rl.mult);
+          game.earn('condo', e.salePrice);
+          game.notify(`Condo on floor ${e.floor} sold for $${e.salePrice.toLocaleString('en-US')}.`, 'good');
+        } else game.notify(`New tenant: ${def.name} on floor ${e.floor}.`, 'good');
+      }
+    }
+
+    // Hotel check-ins, 17:00–23:00. Guests pay when they check out.
+    if (kind === 'hotel' && !e.leased && !e.dirty && !e.pests && !e.fire && e.accessible && hour >= 17 && hour <= 22 && game.vip?.suiteId !== e.id && !(def.suite && game.vip?.state === 'scheduled')) {
+      if (r.chance(0.3 * game.market.hotel * ap * rl.attract * locationFactor(e) * (e.powered ? 1 : 0.2))) {
+        e.leased = true;
+        e.nightly = def.rent * rl.mult * (e.sat < 40 ? 0.7 : 1);
+        spawnGuests(game, e);
+      }
+    }
+    // Rooms nobody cleaned by evening get pests.
+    if (kind === 'hotel' && hour === 18 && e.dirty && !e.pests && game.tick - (e.dirtySince ?? 0) > 240) {
+      e.pests = true;
+      game.notify(`Pests in a ${def.name} on floor ${e.floor}. Housekeeping needed!`, 'bad');
+    }
+  }
+  game.avgSat = satN ? satSum / satN : 70;
+
+  parkCars(game);
+  vipHourly(game, hour, day);
+
+  // Broken elevators nobody can reach (or no mechanics at all) get a contractor, for a fee.
+  const mechanics = game.counts.maintenance;
+  for (const j of [...game.jobs]) {
+    if (j.type !== 'repair') continue;
+    const age = game.tick - j.createdAt;
+    if ((!mechanics && age > 360) || age > 900) {
+      const t = game.entities.get(j.targetId);
+      if (t?.cars?.[j.car]) {
+        t.cars[j.car].broken = false; t.cars[j.car].trips = 0;
+        game.spend('contractors', 12000);
+        game.notify('A contractor repaired an elevator for $12,000. A Maintenance Hub is cheaper.', 'warn');
+        game.routeCache.clear(); game.routeVersion++;
+      }
+      game.jobs.splice(game.jobs.indexOf(j), 1);
+    }
+  }
+}
+
+// Fill parking stalls from the people currently in the building (about 3 in 10 drive), 1 car per stall shown,
+// each stall standing for up to 5 cars of demand. Upper decks fill first.
+export function parkCars(game) {
+  let present = 0;
+  for (const a of game.agents) if (!a.dead && a.state !== 'away' && a.kind !== 'mechanic' && a.kind !== 'housekeeper' && a.kind !== 'security') present++;
+  let stalls = Math.ceil((present * SERVICES.parking.carRate) / SERVICES.parking.perStall);
+  const decks = [...game.entities.values()].filter((e) => e.type === 'parking' && !e.damaged).sort((a, b) => b.floor - a.floor || a.x - b.x);
+  for (const d of decks) { d.parked = Math.min(stallsOf(d), stalls); stalls -= d.parked; }
+}
+
+function neighbourPests(game, e) {
+  for (const x of [e.x - 1, e.x + e.w]) {
+    const n = game.entities.get(cellAt(game, e.floor, x));
+    if (n?.pests) return true;
+  }
+  return false;
+}
+
+// ---------- VIP critic: required for some tiers ----------
+function otherReqsMet(game, tier) {
+  const prog = tierProgress(game, tier);
+  return prog && prog.items.every((i) => i.ok || i.vip);
+}
+
+function vipHourly(game, hour, day) {
+  const v = game.vip;
+  if (!v) return;
+  if (v.state === 'scheduled' && hour === 18) {
+    const suite = [...game.entities.values()].find((e) => ROOMS[e.type].suite && !e.leased && !e.dirty && !e.pests && !e.fire && !e.damaged && e.accessible && e.powered);
+    if (!suite) {
+      game.notify('The VIP critic arrived but no clean, vacant Hotel Suite was ready. They left unimpressed.', 'bad');
+      game.vip = null; game.vipRetry = day + 2;
+      return;
+    }
+    const a = spawnVip(game, suite);
+    Object.assign(v, { state: 'staying', suiteId: suite.id, agent: a });
+    game.notify(`The VIP critic checked into the suite on floor ${suite.floor}. Keep things running smoothly!`, 'info');
+  } else if (v.state === 'staying' && (v.agent?.vipDone || v.agent?.dead || !v.agent)) {
+    const a = v.agent;
+    const suite = game.entities.get(v.suiteId);
+    const brownout = game.stats.today.brownoutMin + game.stats.yesterday.brownoutMin > 0;
+    const issues = Object.entries(a?.cmp || {}).filter(([, n]) => n > 4).sort((p, q) => q[1] - p[1]).map(([c]) => CAUSES[c]?.toLowerCase() || c);
+    if (suite?.pests) issues.unshift('pests in the suite');
+    if (brownout) issues.push('power cuts');
+    const ok = a && a.stress < 30 && !suite?.pests && !brownout;
+    if (ok) {
+      game.vipApproved[v.tier] = true;
+      game.notify(`Glowing review from the VIP critic! Tier ${v.tier} review requirement met.`, 'tier');
+    } else {
+      game.notify(`The VIP critic's review was poor${issues.length ? ': ' + issues.slice(0, 3).join(', ') : ''}. They will return in a few days.`, 'bad');
+      game.vipRetry = day + 3;
+    }
+    game.vip = null;
+  }
+}
+
+export function daily(game) {
+  const day = Math.floor(game.tick / TICKS_PER_DAY);
+  for (const e of game.entities.values()) {
+    const def = ROOMS[e.type];
+    if (isShaft(e)) { game.spend('upkeep', def.upkeepCar * e.cars.length); continue; }
+    if (def.upkeep && !e.damaged) game.spend('upkeep', def.upkeep);
+    if (e.leased && !def.sale && (def.kind === 'office' || def.kind === 'residential' || def.kind === 'datacenter')) {
+      game.earn('rent', def.rent * RENT_LEVELS[e.rentLevel ?? 1].mult);
+      if (def.kind === 'datacenter' && e.outageMin > 0) {
+        game.spend('penalties', e.outageMin * 40);
+        if (e.outageMin > 60) e.unhappy++;
+        e.outageMin = 0;
+      }
+    }
+    if (e.leased && (def.kind === 'office' || def.kind === 'residential')) e.unhappy = e.sat < 30 ? e.unhappy + 1 : 0;
+    if (e.leased && e.unhappy >= 3 && def.kind !== 'hotel') {
+      evictRoom(game, e);
+      e.unhappy = 0;
+      if (def.sale && e.salePrice) {
+        game.spend('buyback', e.salePrice);
+        game.notify(`Condo owners on floor ${e.floor} moved out. You bought the unit back for $${e.salePrice.toLocaleString('en-US')}.`, 'bad');
+        e.salePrice = 0;
+      } else game.notify(`Tenant moved out of the ${def.name} on floor ${e.floor}: ${e.reasons?.[0]?.[0]?.toLowerCase() || 'too stressful'}.`, 'bad');
+    }
+    e.revenueToday = 0;
+  }
+
+  // Pests spread to neighbouring hotel rooms overnight.
+  const spread = [];
+  for (const e of game.entities.values()) if (e.pests) for (const x of [e.x - 1, e.x + e.w]) {
+    const n = game.entities.get(cellAt(game, e.floor, x));
+    if (n && ROOMS[n.type].kind === 'hotel' && !n.pests && game.rng.chance(0.5)) spread.push(n);
+  }
+  for (const n of spread) {
+    n.pests = true;
+    if (!n.dirty) { n.dirty = true; n.dirtySince = game.tick; game.addJob('clean', n.id); }
+  }
+
+  for (const k of Object.keys(game.market)) {
+    const base = game.scenario.market?.[k] ?? 1;
+    const cycle = base + 0.25 * Math.sin(day / 9 + k.length);
+    game.market[k] = Math.max(0.25, Math.min(1.8, game.market[k] + (game.rng.next() - 0.5) * 0.1 + (cycle - game.market[k]) * 0.15));
+  }
+
+  const t = game.stats.today;
+  t.profit = t.income - t.expense;
+  game.bestDayProfit = Math.max(game.bestDayProfit, t.profit);
+  game.cleanDays = t.brownoutMin === 0 ? game.cleanDays + 1 : 0;
+  game.stats.yesterday = t;
+  game.stats.today = game.freshDay();
+  game.history.push({ day, money: game.money, pop: game.population(), profit: t.profit });
+  if (game.history.length > 60) game.history.shift();
+
+  for (const a of game.agents) if (!a.dead && (a.kind === 'worker' || a.kind === 'resident')) planDay(game, a);
+  checkTier(game);
+
+  // Book a VIP critic when everything else for the next tier is in place.
+  const next = game.tier + 1;
+  if (TIERS[next]?.req.vip && !game.vipApproved[next] && !game.vip && day >= (game.vipRetry || 0) && otherReqsMet(game, next)) {
+    game.vip = { tier: next, state: 'scheduled' };
+    game.notify('A VIP critic will stay tonight (from 18:00). Have a clean, vacant Hotel Suite ready and keep the elevators moving.', 'info');
+  }
+}
+
+export function tierProgress(game, tier = game.tier + 1) {
+  const next = TIERS[tier];
+  if (!next) return null;
+  const req = next.req;
+  const items = [];
+  if (req.pop) items.push({ label: `Population ${req.pop.toLocaleString('en-US')}`, now: game.population(), ok: game.population() >= req.pop });
+  if (req.sat) items.push({ label: `Avg satisfaction ${req.sat}%`, now: Math.round(game.avgSat) + '%', ok: game.avgSat >= req.sat });
+  for (const [type, n] of Object.entries(req.has || {})) {
+    items.push({ label: `${n}× ${ROOMS[type].name}`, now: game.counts[type], ok: game.counts[type] >= n });
+  }
+  for (const k of req.services || []) {
+    const sv = game.services?.[k];
+    const ok = !!sv && sv.units > 0 && sv.coverage >= 1;
+    items.push({ label: `${SERVICES[k].label} demand met`, now: sv ? `${Math.round(sv.coverage * 100)}%` : '—', ok });
+  }
+  if (req.cleanDays) items.push({ label: `${req.cleanDays} days without brownouts`, now: game.cleanDays, ok: game.cleanDays >= req.cleanDays });
+  if (req.vip) items.push({ label: 'Favourable VIP review', now: game.vipApproved[tier] ? 'yes' : game.vip ? 'visiting' : 'pending', ok: !!game.vipApproved[tier], vip: true });
+  return { tier, name: next.name, items };
+}
+
+export function checkTier(game) {
+  refreshVenues(game);
+  if (game.tier >= MAX_TIER) return;
+  const prog = tierProgress(game);
+  if (prog && prog.items.every((i) => i.ok)) {
+    game.tier++;
+    game.notify(`Tier ${game.tier} reached: ${TIERS[game.tier].name}! New rooms and floors unlocked.`, 'tier');
+  }
+}

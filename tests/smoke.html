@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Skyreach</title>
+  <meta name="description" content="Skyreach: an open-source vertical city builder.">
+  <link rel="icon" type="image/svg+xml" href="../assets/emblem.svg">
+  <link rel="stylesheet" href="../style.css">
+</head>
+<body>
+  <div id="app">
+    <canvas id="view"></canvas>
+
+    <header id="topbar">
+      <div class="brand"><img class="logo" src="../assets/emblem.svg" alt="">Skyreach</div>
+      <div class="stat" title="Funds"><label>Funds</label><b id="s-money">$0</b><small id="s-delta"></small></div>
+      <div class="stat wide" title="Date and time"><label>Time</label><b id="s-clock">—</b></div>
+      <div class="stat" title="Workers, residents and hotel guests"><label>Population</label><b id="s-pop">0</b></div>
+      <div class="stat" title="Building tier"><label>Tier</label><b id="s-tier">1</b></div>
+      <div class="stat" title="Average tenant satisfaction"><label>Satisfaction</label><b id="s-sat">—</b></div>
+      <div class="stat power" title="Power demand vs. available supply"><label>Power</label>
+        <div class="meter"><i id="s-power-bar"></i></div><small id="s-power">—</small></div>
+      <div class="spacer"></div>
+      <div class="seg" id="speed" role="group" aria-label="Game speed"></div>
+      <div class="seg" id="overlay" role="group" aria-label="Overlay"></div>
+      <button class="icon" id="btn-finance" title="Finances (F)">$</button>
+      <button class="icon" id="btn-log" title="Messages (M)">✉</button>
+      <button class="icon" id="btn-menu" title="Menu (Esc twice)">☰</button>
+    </header>
+
+    <aside id="palette" aria-label="Build tools"></aside>
+
+    <section id="side">
+      <div id="inspector" class="card hidden"></div>
+      <div id="event" class="card hidden"></div>
+      <div id="progress" class="card"></div>
+      <div id="servicescard" class="card"></div>
+      <div id="powercard" class="card"></div>
+    </section>
+
+    <div id="toasts" aria-live="polite"></div>
+    <div id="tooltip" class="hidden"></div>
+    <div id="hint"></div>
+    <div id="modal" class="hidden"><div class="modal-body"></div></div>
+  </div>
+  <script type="module" src="../src/main.js"></script>
+
+  <script type="module">
+    // UI smoke test: drives the real input handlers with synthetic pointer events.
+    const out = [];
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    await wait(300);
+    const app = window.skyreach;
+    app.newGame('climb');
+    app.ui.closeModal();
+    app.setSpeed(0);
+    const r = app.renderer, canvas = r.canvas, g = app.game;
+    const toScreen = (ux, floor) => ({ x: (ux * 8 + 4 - r.cam.x) * r.cam.zoom + r.w / 2, y: (-(floor + 0.5) * 28 - r.cam.y) * r.cam.zoom + r.h / 2 });
+    const fire = (type, p, button = 0) => canvas.dispatchEvent(new PointerEvent(type, { clientX: p.x, clientY: p.y, button, bubbles: true, pointerId: 1 }));
+    const drag = (a, b) => { fire('pointerdown', a); fire('pointermove', b); fire('pointerup', b); };
+    const click = (p) => drag(p, p);
+    // offsetX/Y need canvas at 0,0, which it is.
+    app.ui.setTool('lobby'); drag(toScreen(10, 0), toScreen(70, 0));
+    out.push('lobby:' + [...g.entities.values()].filter((e) => e.type === 'lobby').map((e) => e.w).join(','));
+    app.ui.setTool('elevator'); drag(toScreen(40, 0), toScreen(40, 6));
+    const sh = [...g.entities.values()].find((e) => e.type === 'elevator');
+    out.push('elevator:' + (sh ? sh.floor + '-' + sh.top : 'none'));
+    app.ui.setTool('office'); drag(toScreen(14, 1), toScreen(34, 1));
+    out.push('offices row:' + [...g.entities.values()].filter((e) => e.type === 'office').length);
+    app.ui.setTool('stairs'); click(toScreen(60, 0));
+    out.push('stairs:' + [...g.entities.values()].filter((e) => e.type === 'stairs').length);
+    app.ui.setTool('inspect'); click(toScreen(20, 1));
+    out.push('inspected:' + (app.ui.inspected?.type || 'none'));
+    document.querySelector('[data-r="2"]')?.click();
+    out.push('rentLevel:' + app.ui.inspected?.rentLevel);
+    app.ui.setTool('demolish'); click(toScreen(60, 0));
+    out.push('stairs after demolish:' + [...g.entities.values()].filter((e) => e.type === 'stairs').length);
+    app.ui.setTool('inspect'); click(toScreen(41, 3));
+    document.querySelector('[data-i=add]')?.click();
+    out.push('cars:' + sh?.cars.length);
+    document.querySelector('[data-z=odd]')?.click();
+    out.push('served:' + Object.entries(sh?.served || {}).filter(([, v]) => v).map(([f]) => f).join(','));
+    const before = r.cam.zoom;
+    canvas.dispatchEvent(new WheelEvent('wheel', { clientX: 500, clientY: 400, deltaY: -100, ctrlKey: true, bubbles: true, cancelable: true }));
+    out.push('zoomed:' + (r.cam.zoom > before));
+    for (let i = 0; i < 1440 * 2; i++) g.step();
+    out.push('pop after 2 days:' + g.population());
+    app.ui.update(); app.ui.showFinance();
+    out.push('finance modal:' + !!document.querySelector('table.fin'));
+    app.ui.closeModal();
+    document.querySelector('#btn-menu').click();
+    out.push('pause menu:' + !!document.querySelector('.modal-body.pause'));
+    document.querySelector('[data-a=exit]').click();
+    out.push('exited:' + (app.game === null && document.body.classList.contains('menu') && !!document.querySelector('.modal-body.home')));
+    document.querySelector('[data-a=continue]')?.click();
+    out.push('continued:' + (!!app.game && app.game.population() > 0));
+    document.title = 'SMOKE ' + out.join(' | ');
+  </script>
+</body>
+</html>

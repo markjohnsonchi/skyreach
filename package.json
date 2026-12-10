@@ -1,0 +1,12 @@
+{
+  "name": "skyreach",
+  "version": "0.1.0",
+  "description": "An open-source vertical city builder.",
+  "type": "module",
+  "license": "MIT",
+  "private": true,
+  "scripts": {
+    "start": "python3 -m http.server 8642",
+    "test": "./tests/run.sh"
+  }
+}

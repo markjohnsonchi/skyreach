@@ -1,0 +1,169 @@
+// Mouse, trackpad and keyboard handling: camera control and the build tools.
+import { ROOMS, UNIT_W, FLOOR_H } from './config.js';
+import { checkPlacement, place, entityAt } from './world.js';
+
+export function attachInput(app) {
+  const r = app.renderer;
+  const canvas = r.canvas;
+  let drag = null;
+  let spaceDown = false;
+  let lastCell = null;
+  const keys = new Set();
+
+  const plan = (tool, start, cur) => {
+    const def = ROOMS[tool];
+    const g = app.game;
+    if (def.drag === 'h') {
+      const x0 = Math.max(0, Math.min(start.ux, cur.ux)), x1 = Math.min(g.lotWidth - 1, Math.max(start.ux, cur.ux));
+      let w = Math.max(1, x1 - x0 + 1);
+      if (def.step) w = Math.max(def.step, Math.round(w / def.step) * def.step);
+      return [{ floor: start.floor, x: x0, w, top: start.floor + (def.floors || 1) - 1 }];
+    }
+    if (def.drag === 'v') {
+      const top = cur.floor === start.floor ? start.floor + 1 : cur.floor;
+      return [{ floor: start.floor, x: start.ux - Math.floor(def.w / 2), w: def.w, top }];
+    }
+    const anchor = start.ux - Math.floor(def.w / 2);
+    const dx = cur.fx - start.fx;
+    const n = 1 + Math.floor(Math.abs(dx) / def.w + 0.25);
+    const sign = dx < 0 ? -1 : 1;
+    return Array.from({ length: Math.min(n, 30) }, (_, i) => ({ floor: start.floor, x: anchor + sign * i * def.w, w: def.w, top: start.floor + (def.floors || 1) - 1 }));
+  };
+
+  const evaluate = (tool, items) => {
+    let cost = 0, reason = '', ok = true;
+    for (const p of items) {
+      const c = checkPlacement(app.game, tool, p.floor, p.x, p.w, p.top);
+      cost += c.cost;
+      if (!c.ok && c.reason !== 'Not enough money') { ok = false; reason = reason || c.reason; }
+    }
+    if (ok && cost > app.game.money) { ok = false; reason = 'Not enough money'; }
+    return { ok, reason, cost };
+  };
+
+  const updateGhost = (cell) => {
+    const tool = app.ui.tool;
+    if (!ROOMS[tool] || !cell) { r.ghost = null; return; }
+    const items = plan(tool, drag?.mode === 'build' ? drag.start : cell, cell);
+    const ev = evaluate(tool, items);
+    const xs = items.map((p) => p.x), xe = items.map((p) => p.x + p.w);
+    r.ghost = { x: Math.min(...xs), w: Math.max(...xe) - Math.min(...xs), floor: items[0].floor, top: items[0].top, ...ev };
+    if (items.length > 1 && ev.ok) r.ghost.cost = ev.cost;
+  };
+
+  const commit = (tool, start, cur) => {
+    const items = plan(tool, start, cur);
+    let built = 0, reason = '';
+    for (const p of items) {
+      const c = checkPlacement(app.game, tool, p.floor, p.x, p.w, p.top);
+      if (c.ok) { place(app.game, tool, p.floor, p.x, p.w, p.top); built++; } else reason = reason || c.reason;
+    }
+    if (!built && reason) app.ui.toast({ msg: reason, tone: 'warn' });
+  };
+
+  canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+  canvas.addEventListener('pointerdown', (e) => {
+    if (!app.game) return;
+    canvas.setPointerCapture(e.pointerId);
+    const cell = r.cellAt(e.offsetX, e.offsetY);
+    const tool = app.ui.tool;
+    const base = { sx: e.offsetX, sy: e.offsetY, camX: r.cam.x, camY: r.cam.y, moved: false };
+    if (e.button === 1 || spaceDown) { drag = { ...base, mode: 'pan' }; return; }
+    if (e.button === 2) { drag = { ...base, mode: 'pan-or-cancel' }; return; }
+    if (e.button !== 0) return;
+    if (tool === 'inspect') { drag = { ...base, mode: 'pan-or-select', cell }; return; }
+    if (tool === 'demolish') {
+      const ent = entityAt(app.game, cell.floor, cell.ux);
+      if (ent) app.ui.tryDemolish(ent);
+      return;
+    }
+    if (ROOMS[tool]) { drag = { ...base, mode: 'build', start: cell }; updateGhost(cell); }
+  });
+
+  canvas.addEventListener('pointermove', (e) => {
+    if (!app.game) return;
+    const cell = r.cellAt(e.offsetX, e.offsetY);
+    lastCell = cell;
+    if (drag) {
+      const dx = e.offsetX - drag.sx, dy = e.offsetY - drag.sy;
+      if (Math.abs(dx) + Math.abs(dy) > 4) drag.moved = true;
+      if (drag.mode !== 'build' && drag.moved) {
+        r.cam.x = drag.camX - dx / r.cam.zoom;
+        r.cam.y = drag.camY - dy / r.cam.zoom;
+        canvas.classList.add('panning');
+      }
+      if (drag.mode === 'build') updateGhost(cell);
+      app.ui.tooltip(null);
+      return;
+    }
+    updateGhost(cell);
+    if (app.ui.tool === 'inspect' || app.ui.tool === 'demolish') {
+      const ent = entityAt(app.game, cell.floor, cell.ux);
+      app.ui.tooltip(ent, e.offsetX, e.offsetY);
+    } else app.ui.tooltip(null);
+  });
+
+  canvas.addEventListener('pointerup', (e) => {
+    if (!drag || !app.game) return;
+    const cell = r.cellAt(e.offsetX, e.offsetY);
+    canvas.classList.remove('panning');
+    if (drag.mode === 'pan-or-select' && !drag.moved) app.ui.inspect(entityAt(app.game, cell.floor, cell.ux));
+    if (drag.mode === 'pan-or-cancel' && !drag.moved) app.ui.setTool('inspect');
+    if (drag.mode === 'build') commit(app.ui.tool, drag.start, cell);
+    drag = null;
+    updateGhost(cell);
+  });
+
+  canvas.addEventListener('pointerleave', () => { if (!drag) { r.ghost = null; app.ui.tooltip(null); } });
+
+  canvas.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    if (!app.game) return;
+    const mouseWheel = e.deltaMode === 1 || (e.deltaX === 0 && Math.abs(e.deltaY) >= 50 && Number.isInteger(e.deltaY));
+    if (e.ctrlKey || e.metaKey || mouseWheel) r.zoomAt(e.offsetX, e.offsetY, Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015)));
+    else { r.cam.x += e.deltaX / r.cam.zoom; r.cam.y += e.deltaY / r.cam.zoom; }
+    if (lastCell) updateGhost(r.cellAt(e.offsetX, e.offsetY));
+  }, { passive: false });
+
+  window.addEventListener('keydown', (e) => {
+    if (!app.game || e.target.closest?.('input,textarea')) return;
+    const k = e.key.toLowerCase();
+    if ((e.metaKey || e.ctrlKey) && k === 's') { e.preventDefault(); app.saveGame(); return; }
+    if (k === 'escape') {
+      if (app.modalOpen) app.ui.closeModal();
+      else if (app.ui.tool !== 'inspect') app.ui.setTool('inspect');
+      else if (app.ui.inspected) app.ui.inspect(null);
+      else app.ui.showPauseMenu();
+      return;
+    }
+    if (app.modalOpen) return;
+    if (k === ' ') { e.preventDefault(); spaceDown = true; if (!e.repeat) app.togglePause(); return; }
+    if ('1234'.includes(k) && k.length === 1) app.setSpeed(+k);
+    if (k === 'x') app.ui.setTool('demolish');
+    if (k === 'o') app.ui.cycleOverlay();
+    if (k === 'f') app.ui.showFinance();
+    if (k === 'm') app.ui.showLog();
+    if (k === '=' || k === '+') r.zoomAt(r.w / 2, r.h / 2, 1.2);
+    if (k === '-' || k === '_') r.zoomAt(r.w / 2, r.h / 2, 1 / 1.2);
+    if (k === 'home') app.renderer.setGame(app.game);
+    keys.add(k);
+  });
+  window.addEventListener('keyup', (e) => { keys.delete(e.key.toLowerCase()); if (e.key === ' ') spaceDown = false; });
+  window.addEventListener('blur', () => keys.clear());
+
+  // Smooth keyboard panning.
+  return (dt) => {
+    const s = (600 * dt) / r.cam.zoom;
+    if (keys.has('a') || keys.has('arrowleft')) r.cam.x -= s;
+    if (keys.has('d') || keys.has('arrowright')) r.cam.x += s;
+    if (keys.has('w') || keys.has('arrowup')) r.cam.y -= s;
+    if (keys.has('s') || keys.has('arrowdown')) r.cam.y += s;
+    // Keep the camera near the lot.
+    const g = app.game;
+    if (g) {
+      r.cam.x = Math.max(-200, Math.min(g.lotWidth * UNIT_W + 200, r.cam.x));
+      r.cam.y = Math.max(-110 * FLOOR_H, Math.min(14 * FLOOR_H, r.cam.y));
+    }
+  };
+}

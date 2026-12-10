@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Skyreach</title>
+  <meta name="description" content="Skyreach: an open-source vertical city builder.">
+  <link rel="icon" type="image/svg+xml" href="assets/emblem.svg">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="app">
+    <canvas id="view"></canvas>
+
+    <header id="topbar">
+      <div class="brand"><img class="logo" src="assets/emblem.svg" alt="">Skyreach</div>
+      <div class="stat" title="Funds"><label>Funds</label><b id="s-money">$0</b><small id="s-delta"></small></div>
+      <div class="stat wide" title="Date and time"><label>Time</label><b id="s-clock">—</b></div>
+      <div class="stat" title="Workers, residents and hotel guests"><label>Population</label><b id="s-pop">0</b></div>
+      <div class="stat" title="Building tier"><label>Tier</label><b id="s-tier">1</b></div>
+      <div class="stat" title="Average tenant satisfaction"><label>Satisfaction</label><b id="s-sat">—</b></div>
+      <div class="stat power" title="Power demand vs. available supply"><label>Power</label>
+        <div class="meter"><i id="s-power-bar"></i></div><small id="s-power">—</small></div>
+      <div class="spacer"></div>
+      <div class="seg" id="speed" role="group" aria-label="Game speed"></div>
+      <div class="seg" id="overlay" role="group" aria-label="Overlay"></div>
+      <button class="icon" id="btn-finance" title="Finances (F)">$</button>
+      <button class="icon" id="btn-log" title="Messages (M)">✉</button>
+      <button class="icon" id="btn-menu" title="Menu (Esc twice)">☰</button>
+    </header>
+
+    <aside id="palette" aria-label="Build tools"></aside>
+
+    <section id="side">
+      <div id="inspector" class="card hidden"></div>
+      <div id="event" class="card hidden"></div>
+      <div id="progress" class="card"></div>
+      <div id="servicescard" class="card"></div>
+      <div id="powercard" class="card"></div>
+    </section>
+
+    <div id="toasts" aria-live="polite"></div>
+    <div id="tooltip" class="hidden"></div>
+    <div id="hint"></div>
+    <div id="modal" class="hidden"><div class="modal-body"></div></div>
+  </div>
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>

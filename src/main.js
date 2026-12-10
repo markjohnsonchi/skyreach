@@ -1,0 +1,136 @@
+// Entry point: wires the simulation, renderer, UI and input together and runs the main loop.
+import { BASE_TPS, SPEEDS } from './config.js';
+import { Game } from './game.js';
+import { buildDemo } from './demo.js';
+import { Renderer } from './render.js';
+import { UI } from './ui.js';
+import { attachInput } from './input.js';
+import { saveLocal, loadLocal } from './save.js';
+
+class App {
+  constructor() {
+    this.renderer = new Renderer(document.getElementById('view'));
+    this.ui = new UI(this);
+    this.speedIndex = 1;
+    this.lastSpeed = 1;
+    this.acc = 0;
+    this.last = performance.now();
+    this.modalOpen = false;
+    this.pollKeys = attachInput(this);
+    window.addEventListener('resize', () => this.renderer.resize());
+
+    const params = new URLSearchParams(location.search);
+    if (params.has('demo')) this.newGame('sandbox', true);
+    else if (params.has('scenario')) this.newGame(params.get('scenario'));
+    else this.showHome();
+    if (params.has('speed')) this.setSpeed(+params.get('speed'));
+    // Debug helpers: ?ff=600 fast-forwards N minutes, ?overlay=power picks an overlay, ?zoom=2 sets zoom.
+    if (this.game && params.has('ff')) for (let i = 0; i < +params.get('ff'); i++) this.game.step();
+    if (params.has('overlay')) this.ui.setOverlay(params.get('overlay'));
+    if (params.has('zoom')) this.renderer.cam.zoom = +params.get('zoom');
+    if (this.game && params.has('tool')) this.ui.setTool(params.get('tool'));
+    if (this.game && params.has('paused')) this.ui.showPauseMenu();
+    if (params.has('camy')) this.renderer.cam.y = -(+params.get('camy') + 0.5) * 28;
+    if (params.has('camx')) this.renderer.cam.x = +params.get('camx') * 8;
+    if (this.game && params.has('inspect')) {
+      const want = params.get('inspect');
+      this.ui.inspect([...this.game.entities.values()].find((e) => e.type === want) || null);
+    }
+
+    setInterval(() => this.ui.update(), 250);
+    requestAnimationFrame(this.frame);
+  }
+
+  // Home screen: no game loaded, the demo tower living quietly behind the main menu.
+  showHome() {
+    this.game = null;
+    this.ui.inspect(null);
+    this.ui.closeModal();
+    const bg = buildDemo(new Game('sandbox', 7));
+    while (bg.minuteOfDay !== 19 * 60) bg.step();
+    this.backdrop = bg;
+    this.renderer.setGame(bg);
+    this.renderer.overlay = 'none';
+    this.renderer.ghost = null;
+    this.renderer.cam.zoom = Math.max(this.renderer.cam.zoom, 1.3);
+    document.body.classList.add('menu');
+    document.getElementById('toasts').innerHTML = '';
+    this.ui.showStart();
+  }
+
+  exitToMenu() {
+    if (this.game) saveLocal(this.game);
+    this.showHome();
+  }
+
+  newGame(id, demo = false) {
+    const g = new Game(id);
+    if (demo) buildDemo(g);
+    this.attach(g);
+    if (demo) g.notify('Welcome to the demo tower. Try the Mood, Power and Traffic overlays, and click an elevator to change its zoning.', 'info');
+    else g.notify('Start by dragging a Lobby along the ground floor, then add Stairs or an Elevator.', 'info');
+  }
+
+  attach(g) {
+    this.game = g;
+    this.backdrop = null;
+    document.body.classList.remove('menu');
+    g.listeners.add((n) => this.ui.toast(n));
+    this.renderer.setGame(g);
+    this.ui.inspect(null);
+    this.ui.buildPalette();
+    this.setSpeed(1);
+    this.ui.update();
+  }
+
+  saveGame() {
+    if (!this.game) return;
+    this.ui.toast(saveLocal(this.game) ? { msg: 'Game saved.', tone: 'good' } : { msg: 'Saving failed (storage unavailable).', tone: 'bad' });
+  }
+
+  loadGame() {
+    const g = loadLocal();
+    if (!g) { this.ui.toast({ msg: 'No saved game found.', tone: 'warn' }); return false; }
+    this.attach(g);
+    this.ui.toast({ msg: 'Game loaded.', tone: 'good' });
+    return true;
+  }
+
+  setSpeed(i) {
+    this.speedIndex = Math.max(0, Math.min(SPEEDS.length - 1, i));
+    if (this.speedIndex > 0) this.lastSpeed = this.speedIndex;
+    this.ui.syncSpeed();
+  }
+
+  togglePause() { this.setSpeed(this.speedIndex ? 0 : this.lastSpeed); }
+
+  frame = (now) => {
+    const dt = Math.min(0.25, (now - this.last) / 1000);
+    this.last = now;
+    this.pollKeys(dt);
+    const tps = BASE_TPS * SPEEDS[this.speedIndex];
+    if (this.game && !this.modalOpen && tps > 0) {
+      this.acc += dt * tps;
+      let n = 0;
+      while (this.acc >= 1 && n < 120) {
+        this.game.step();
+        this.acc -= 1;
+        n++;
+        if (this.game.minuteOfDay === 0) saveLocal(this.game);
+      }
+      if (n >= 120) this.acc = 0;
+    }
+    if (!this.game && this.backdrop) {
+      // The home-screen tower keeps living at a gentle pace.
+      this.bgAcc = (this.bgAcc || 0) + dt * BASE_TPS;
+      while (this.bgAcc >= 1) { this.backdrop.step(); this.bgAcc -= 1; }
+      this.renderer.draw(Math.min(1, this.bgAcc));
+      requestAnimationFrame(this.frame);
+      return;
+    }
+    this.renderer.draw(tps > 0 && !this.modalOpen ? Math.min(1, this.acc) : 1);
+    requestAnimationFrame(this.frame);
+  };
+}
+
+window.skyreach = new App();

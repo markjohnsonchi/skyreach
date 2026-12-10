@@ -1,0 +1,799 @@
+// Procedural pixel-art room interiors, painted once per (type, width, state) and cached.
+// Art is authored in world units (1 unit = 1 world px) but painted at SCALE× density, so half-pixel
+// details (bevels, mullions, faces, wallpaper) survive when the renderer zooms in.
+import { UNIT_W as U, FLOOR_H as H, STALL_W } from './config.js';
+import { Rng } from './rng.js';
+
+export const SCALE = 4;
+const cache = new Map();
+
+// ---------- colour helpers ----------
+function rgb(hex) { const n = parseInt(hex.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; }
+export function shade(hex, amt) {
+  const [r, g, b] = rgb(hex);
+  const f = (v) => Math.max(0, Math.min(255, Math.round(amt >= 0 ? v + (255 - v) * amt : v * (1 + amt))));
+  return `#${[f(r), f(g), f(b)].map((v) => v.toString(16).padStart(2, '0')).join('')}`;
+}
+
+function painter(c, S) {
+  const r = (x, y, w, h, col) => {
+    c.fillStyle = col;
+    const X = Math.round(x * S), Y = Math.round(y * S);
+    c.fillRect(X, Y, Math.max(1, Math.round((x + w) * S) - X), Math.max(1, Math.round((y + h) * S) - Y));
+  };
+  // Furniture and fixtures: soft vertical gradient plus thin bevels, like light from the ceiling.
+  const box = (x, y, w, h, col) => {
+    const X = Math.round(x * S), Y = Math.round(y * S);
+    const Wd = Math.max(1, Math.round((x + w) * S) - X), Hd = Math.max(1, Math.round((y + h) * S) - Y);
+    const g = c.createLinearGradient(0, Y, 0, Y + Hd);
+    g.addColorStop(0, shade(col, 0.16)); g.addColorStop(0.5, col); g.addColorStop(1, shade(col, -0.24));
+    c.fillStyle = g; c.fillRect(X, Y, Wd, Hd);
+    const hg = c.createLinearGradient(X, 0, X + Wd, 0);
+    hg.addColorStop(0, 'rgba(255,255,255,0.06)'); hg.addColorStop(0.7, 'rgba(0,0,0,0)'); hg.addColorStop(1, 'rgba(0,0,0,0.12)');
+    c.fillStyle = hg; c.fillRect(X, Y, Wd, Hd);
+    r(x, y, w, 0.25, shade(col, 0.38)); r(x, y + h - 0.25, w, 0.25, shade(col, -0.45)); r(x + w - 0.25, y, 0.25, h, shade(col, -0.3));
+    // contact shadow on the floor
+    if (y + h >= 23.5 && y + h <= 25) { c.fillStyle = 'rgba(0,0,0,0.18)'; c.fillRect(X - S * 0.5, Math.round((y + h) * S) - 1, Wd + S, Math.round(0.6 * S)); }
+  };
+  const circ = (cx, cy, rad, col) => { c.fillStyle = col; c.beginPath(); c.arc(cx * S, cy * S, rad * S, 0, 7); c.fill(); };
+  return { r, box, circ };
+}
+
+// Shared shell: ceiling slab + cornice, textured back wall with wainscot, skirting and floor slab.
+function shell(p, W, wall, opts = {}) {
+  const { r } = p;
+  r(0, 0, W, 2, '#5a5f69'); r(0, 0, W, 0.5, '#757b86'); r(0, 1.5, W, 0.5, '#41454d');
+  r(0, 2, W, 21.5, wall);
+  r(0, 2, W, 0.5, shade(wall, -0.35)); r(0, 2.5, W, 0.5, shade(wall, 0.2));
+  if (opts.texture !== false) for (let x = 1.5; x < W; x += 3) r(x, 3, 0.5, 14, shade(wall, -0.04));
+  if (opts.wainscot !== false) {
+    r(0, 17, W, 6.5, shade(wall, -0.13)); r(0, 17, W, 0.5, shade(wall, 0.25)); r(0, 17.5, W, 0.5, shade(wall, -0.25));
+    for (let x = 6; x < W - 2; x += 12) { r(x, 18.5, 8, 0.5, shade(wall, -0.22)); r(x, 18.5, 0.5, 4, shade(wall, -0.22)); r(x, 22, 8, 0.5, shade(wall, 0.02)); }
+  }
+  const floor = opts.floor || shade(wall, -0.45);
+  r(0, 23.5, W, 1, shade(floor, -0.15)); r(0, 23.5, W, 0.5, shade(floor, 0.2));
+  r(0, 24.5, W, 1.5, floor);
+  for (let x = 0; x < W; x += 6) r(x, 24.5, 0.5, 1.5, shade(floor, -0.2));
+  r(0, 26, W, 2, '#2d3038'); r(0, 26, W, 0.5, '#454a55');
+}
+
+function windows(p, W, night, every = 24, y = 5, h = 8, start = 6) {
+  const { r } = p;
+  for (let x = start; x + 10 <= W - 2; x += every) {
+    r(x - 1, y - 1, 12, h + 2, '#f0f0f0'); r(x - 1, y - 1, 12, 0.5, '#ffffff'); r(x - 1, y + h + 0.5, 12, 0.5, '#b8b8b8');
+    r(x, y, 10, h, night ? '#16213f' : '#8cc4ee');
+    r(x, y, 10, h / 3, night ? '#1d2a52' : '#b6dcf7');
+    if (night) { r(x + 1, y + 1, 1, 0.5, '#e6e9ff'); r(x + 7, y + 2, 0.5, 0.5, '#e6e9ff'); }
+    else { r(x + 6, y + 1, 0.5, 2, '#ffffff'); r(x + 6.5, y + 3, 0.5, 2, '#ffffff'); r(x + 1, y + h - 2, 2, 0.5, '#d9efff'); }
+    r(x + 4.75, y, 0.5, h, '#e2e2e2'); r(x, y + h / 2, 10, 0.5, '#e2e2e2');
+    r(x - 1.5, y + h + 1, 13, 1, '#cfcfcf'); r(x - 1.5, y + h + 1.5, 13, 0.5, '#a5a5a5');
+  }
+}
+
+function lamps(p, W, lit, every = 16, start = 6) {
+  const { r } = p;
+  for (let x = start; x < W - 4; x += every) {
+    r(x, 2, 4, 1, '#d6dae1'); r(x, 2.5, 4, 0.5, '#aeb3bc');
+    if (lit) { r(x + 0.5, 3, 3, 0.5, '#fff6cf'); r(x - 1, 3.5, 6, 1, 'rgba(255,240,180,0.45)'); r(x - 2, 4.5, 8, 2, 'rgba(255,240,180,0.15)'); }
+  }
+}
+
+function pendant(p, x, lit, col = '#2b2f3a', drop = 4) {
+  const { r } = p;
+  r(x + 1.75, 2, 0.5, drop, '#444');
+  r(x, 2 + drop, 4, 2, col); r(x + 0.5, 2 + drop, 3, 0.5, shade(col, 0.3));
+  if (lit) { r(x + 0.5, 4 + drop, 3, 0.5, '#fff1b8'); r(x - 1, 4.5 + drop, 6, 2, 'rgba(255,230,150,0.25)'); }
+}
+
+function plant(p, x, y = 24.5, big = false) {
+  const { r, box } = p;
+  const h = big ? 7 : 5;
+  box(x, y - h + 1, 5, h - 1, '#b5653a'); r(x - 0.5, y - h + 1, 6, 1, '#c8774a');
+  r(x - 1, y - h - 6, 7, 6, '#3f8f4a'); r(x + 1, y - h - 8, 3, 3, '#56aa5f'); r(x, y - h - 4, 2, 2, '#2e6e37');
+  r(x - 1.5, y - h - 3, 1.5, 1.5, '#4a9c54'); r(x + 5.5, y - h - 5, 1.5, 1.5, '#4a9c54'); r(x + 2, y - h - 9, 1, 1, '#6fc07a');
+}
+
+function chair(p, x, col = '#3a4a6a', facing = 1) {
+  const { r } = p;
+  r(x, 20, 3, 1, col); r(x + (facing > 0 ? 0 : 2.5), 16.5, 0.5, 4, shade(col, -0.2));
+  r(x + 0.5, 21, 0.5, 3.5, '#333'); r(x + 2, 21, 0.5, 3.5, '#333');
+}
+
+function table(p, x, w, top, cloth) {
+  const { r } = p;
+  r(x, 18.5, w, 1, cloth || top); r(x, 18.5, w, 0.5, shade(cloth || top, 0.35));
+  if (cloth) r(x, 19.5, w, 2, shade(cloth, -0.08));
+  r(x + w / 2 - 0.5, 19.5, 1, 5, '#4a3a2a'); r(x + w / 2 - 2, 24, 4, 0.5, '#4a3a2a');
+}
+
+function counter(p, x, w, col, top = '#d9d2c4') {
+  const { box, r } = p;
+  box(x, 16, w, 8.5, col); r(x - 0.5, 15.5, w + 1, 1, top); r(x - 0.5, 15.5, w + 1, 0.5, shade(top, 0.3));
+  for (let i = x + 2; i < x + w - 2; i += 5) r(i, 17.5, 3, 5, shade(col, -0.12));
+}
+
+function menuBoard(p, x, y, w, h, bg = '#2b2b2b', ink = '#f5f5f5', lit = false) {
+  const { box, r } = p;
+  box(x, y, w, h, bg);
+  for (let i = 0; i < Math.floor((h - 2) / 1.5); i++) r(x + 1, y + 1 + i * 1.5, (w - 2) * (0.5 + ((i * 37) % 5) / 10), 0.5, ink);
+  if (lit) r(x - 0.5, y - 0.5, w + 1, 0.5, 'rgba(255,255,255,0.4)');
+}
+
+function shelfWall(p, x, w, colors, rnd, rows = [6, 10.5, 15]) {
+  const { r } = p;
+  for (const y of rows) {
+    r(x, y + 3.5, w, 0.5, '#6b4a2b'); r(x, y + 4, w, 0.5, '#4a3320');
+    for (let i = x + 0.5; i < x + w - 1; i += 1.5) { const c = rnd.pick(colors); r(i, y + 3.5 - rnd.range(2, 3.5), 1, 3.5, c); }
+  }
+}
+
+// ---------- room painters (p, W, opts{night, lit, leased, rnd}) ----------
+const ROOM_ART = {
+  lobby(p, W, o) {
+    const { r, box } = p;
+    shell(p, W, '#ece4d3', { floor: '#cfc3ab', wainscot: false, texture: false });
+    for (let x = 0; x < W; x += 4) r(x, 24.5, 2, 1.5, (x / 4) % 2 ? '#e8dec8' : '#d6cab2');
+    windows(p, W, o.night, 32, 5, 10, 18);
+    for (let x = 10; x < W - 6; x += 32) { box(x, 3, 5, 20.5, '#d9cfb9'); r(x - 1, 3, 7, 2, '#c4b9a1'); r(x - 1, 21.5, 7, 2, '#c4b9a1'); r(x + 1.5, 5, 0.5, 16, '#e9e1cf'); }
+    lamps(p, W, o.lit, 20);
+    if (W >= 40) {
+      const cx = W / 2;
+      box(cx - 10, 17, 20, 7.5, '#7a4f33'); r(cx - 10.5, 16.5, 21, 1, '#b07a52'); r(cx - 8, 19, 16, 0.5, '#5e3b26');
+      r(cx - 2, 13.5, 4, 3, '#2b2f3a'); r(cx - 1.5, 14, 3, 2, o.lit ? '#8fd1ff' : '#3a4558');
+      r(cx - 6, 5, 12, 3, '#3d5a80'); r(cx - 5, 6, 10, 1, '#dbe6f5');
+    }
+    for (let x = 4; x < W - 6; x += 46) plant(p, x, 24.5, true);
+    if (W >= 60) { box(W - 22, 19.5, 14, 5, '#8a3b3b'); box(W - 22, 17, 2, 7.5, '#6e2f2f'); box(W - 10, 17, 2, 7.5, '#6e2f2f'); }
+  },
+  // Double-height grand lobby: 56 px tall, mezzanine balcony, two-storey glazing, chandeliers.
+  lobby2(p, W, o) {
+    const { r, box } = p;
+    const HH = 56;
+    r(0, 0, W, 2, '#5a5f69'); r(0, 0, W, 0.5, '#757b86');
+    r(0, 2, W, HH - 6, '#ece4d3'); r(0, 2, W, 0.5, '#c9bfa8');
+    for (let x = 1.5; x < W; x += 3) r(x, 3, 0.5, HH - 10, '#e6dcc9');
+    for (let x = 16; x + 14 <= W - 4; x += 34) {
+      r(x - 1, 6, 16, 40, '#f0f0f0'); r(x, 7, 14, 38, o.night ? '#16213f' : '#8cc4ee'); r(x, 7, 14, 12, o.night ? '#1d2a52' : '#b6dcf7');
+      for (let k = 1; k < 4; k++) r(x + k * 3.5, 7, 0.4, 38, '#e2e2e2');
+      for (let yy = 16; yy < 45; yy += 9.5) r(x, yy, 14, 0.4, '#e2e2e2');
+      if (!o.night) { r(x + 9, 9, 0.5, 6, '#ffffff'); r(x + 9.5, 15, 0.5, 4, '#ffffff'); }
+    }
+    for (let x = 6; x < W - 6; x += 34) { box(x, 3, 5, HH - 8.5, '#d9cfb9'); r(x - 1, 3, 7, 2.5, '#c4b9a1'); r(x - 1, HH - 7.5, 7, 2, '#c4b9a1'); r(x + 1.5, 6, 0.5, HH - 14, '#efe7d5'); }
+    // mezzanine balcony with glass rail
+    r(0, 27, W, 2, '#b9ad94'); r(0, 27, W, 0.5, '#d9cfb9'); r(0, 29, W, 0.8, '#8a7f68');
+    r(0, 22, W, 5, 'rgba(190,220,240,0.35)'); r(0, 22, W, 0.5, '#c9a35a');
+    for (let x = 2; x < W; x += 6) r(x, 22, 0.4, 5, '#c9a35a');
+    for (let x = 20; x < W - 10; x += 40) chandelier2(p, x, o.lit);
+    // ground level
+    const f = HH - 3.5;
+    for (let x = 0; x < W; x += 4) r(x, f, 2, 1.5, (x / 4) % 2 ? '#e8dec8' : '#cbbfa6');
+    r(0, f - 1, W, 1, '#cfc3ab'); r(0, HH - 2, W, 2, '#2d3038'); r(0, HH - 2, W, 0.5, '#454a55');
+    if (W >= 40) {
+      const cx = W / 2;
+      box(cx - 12, f - 7.5, 24, 7.5, '#6b4430'); r(cx - 12.5, f - 8, 25, 1, '#b07a52'); r(cx - 10, f - 5.5, 20, 0.5, '#4e3020');
+      r(cx - 2, f - 11, 4, 3, '#2b2f3a'); r(cx - 1.5, f - 10.5, 3, 2, o.lit ? '#8fd1ff' : '#3a4558');
+      box(cx - 9, 33, 18, 4, '#2b3a5a'); r(cx - 7, 34.3, 14, 1.2, '#e9d6a0');
+    }
+    for (let x = 4; x < W - 6; x += 30) plant(p, x, f, true);
+    if (W >= 60) { box(W - 24, f - 5, 16, 5, '#7a3434'); box(W - 24, f - 7.5, 2.5, 7.5, '#652b2b'); box(W - 10.5, f - 7.5, 2.5, 7.5, '#652b2b'); }
+  },
+  office(p, W, o) {
+    const { r, box } = p;
+    shell(p, W, '#dfe5ec', { floor: '#7d8b9c' });
+    const big = W >= 96;
+    windows(p, W, o.night, 22);
+    lamps(p, W, o.lit, 14);
+    if (!o.leased) { r(4, 23, W - 8, 0.5, '#c4ccd6'); return; }
+    const end = big ? W - 32 : W - 8;
+    for (let x = 3; x + 16 <= end; x += 18) {
+      box(x, 18, 14, 1.5, '#8a6a4a'); r(x + 1, 19.5, 0.5, 5, '#5e4630'); r(x + 12.5, 19.5, 0.5, 5, '#5e4630'); r(x + 1, 21, 12, 0.5, '#6e5238');
+      box(x + 3, 12.5, 7, 5, '#2b2f3a'); r(x + 3.5, 13, 6, 4, o.lit ? '#8fd1ff' : '#3a4558');
+      if (o.lit) { r(x + 4, 13.5, 3, 0.5, '#d9f1ff'); r(x + 4, 14.5, 4, 0.5, '#bfe6ff'); r(x + 4, 15.5, 2, 0.5, '#bfe6ff'); }
+      r(x + 6, 17.5, 1, 0.5, '#2b2f3a'); r(x + 5, 17.75, 3, 0.25, '#2b2f3a');
+      r(x + 1.5, 17, 3, 1, '#e8e8e8'); r(x + 10, 17, 1.5, 1, '#c0392b');
+      chair(p, x + 15, '#3a4a6a', -1);
+    }
+    if (big) {
+      const mx = W - 30;
+      r(mx, 3, 0.5, 20.5, '#9fb6c9'); r(mx + 0.5, 3, 27, 20.5, 'rgba(170,205,230,0.25)');
+      table(p, mx + 6, 16, '#efe9df');
+      chair(p, mx + 3, '#d94b4b', 1); chair(p, mx + 23, '#d94b4b', -1);
+      box(mx + 8, 6, 12, 7, '#f5f5f5'); r(mx + 9, 7, 7, 0.5, '#2f6fe4'); r(mx + 9, 8.5, 9, 0.5, '#e07a2f'); r(mx + 9, 10, 5, 0.5, '#21a36b');
+    } else { box(W - 7, 12, 5, 12.5, '#9aa3ad'); r(W - 6, 15, 3, 0.5, '#6b737c'); r(W - 6, 19, 3, 0.5, '#6b737c'); r(W - 5, 13.5, 1, 0.5, '#555'); r(W - 5, 17.5, 1, 0.5, '#555'); }
+    if (W > 60 && !big) plant(p, W / 2);
+  },
+  cowork(p, W, o) {
+    const { r, box } = p;
+    shell(p, W, '#e7f2ef', { floor: '#b28a5e' });
+    windows(p, W, o.night, 26);
+    for (let x = 6; x < W - 6; x += 12) pendant(p, x, o.lit, '#f5c542');
+    if (!o.leased) return;
+    box(4, 18, W - 30, 1.5, '#d8c3a5');
+    for (let x = 6; x < W - 30; x += 12) { r(x, 19.5, 0.5, 5, '#8a7050'); box(x + 2, 15, 6, 3, '#c9ced6'); r(x + 2.5, 15.5, 5, 2, o.lit ? '#9ed8ff' : '#55606e'); chair(p, x + 7, '#2bb3a3'); }
+    box(W - 22, 19, 8, 5.5, '#e85d75'); r(W - 21, 18, 6, 1.5, '#f07a8e'); box(W - 13, 19, 8, 5.5, '#f5a623'); r(W - 12, 18, 6, 1.5, '#f7bb52');
+    plant(p, W - 4 - 4, 24.5, true);
+  },
+  datacenter(p, W) {
+    const { r, box } = p;
+    shell(p, W, '#3b4254', { floor: '#5b6478', wainscot: false, texture: false });
+    for (let x = 0; x < W; x += 6) { r(x, 24.5, 5.5, 1.5, '#6c768c'); r(x + 1, 25, 1, 0.5, '#8a94aa'); }
+    for (let x = 3; x + 9 <= W - 2; x += 12) {
+      box(x, 5, 9, 19.5, '#1f2533');
+      for (let yy = 6.5; yy < 23; yy += 3) { r(x + 1, yy, 7, 2, '#2c3446'); r(x + 1, yy, 7, 0.5, '#3a4458'); r(x + 7, yy + 0.75, 0.5, 0.5, '#58f29a'); }
+    }
+    r(0, 2, W, 0.5, '#7fd1ff');
+  },
+  apartment(p, W, o) {
+    const { r, box } = p;
+    const wall = o.rnd.pick(['#f3e2c7', '#e9d6f0', '#d9ecd9']);
+    shell(p, W, wall, { floor: '#a87a52' });
+    windows(p, W, o.night, 40, 5, 9, 44);
+    if (!o.leased) return;
+    box(4, 18.5, 20, 6, '#5d7fb0'); box(4, 15, 3, 9.5, '#4d6c99'); box(21, 15, 3, 9.5, '#4d6c99'); r(7, 17, 6.5, 1.5, '#6f8fc0'); r(14, 17, 6.5, 1.5, '#6f8fc0');
+    r(9, 16, 3, 2, '#e8c35a');
+    box(28, 14.5, 10, 7, '#20232b'); r(28.5, 15, 9, 5.5, o.lit ? '#6fb7e6' : '#303846'); if (o.lit) r(29, 15.5, 4, 1, '#bfe6ff');
+    box(29, 22, 8, 2.5, '#5e4630');
+    box(W - 30, 16, 14, 8.5, '#cfd6dc'); r(W - 30.5, 15.5, 15, 1, '#8a6a4a'); r(W - 27, 18, 3, 3, '#b8c0c6'); r(W - 22, 18, 3, 3, '#b8c0c6'); r(W - 26, 13, 2, 2.5, '#c0392b');
+    box(W - 15, 8.5, 7, 16, '#eef2f5'); r(W - 14.5, 15, 6, 0.5, '#bfc6cc'); r(W - 9.5, 10, 0.5, 3, '#8a9aa0'); r(W - 9.5, 17, 0.5, 4, '#8a9aa0');
+    r(W / 2 + 6, 13, 0.5, 11.5, '#333'); r(W / 2 + 4, 10, 5, 3, o.lit ? '#ffe08a' : '#cdb58f'); if (o.lit) r(W / 2 + 3, 13, 7, 2, 'rgba(255,224,138,0.25)');
+    box(44, 6, 10, 7, '#7a4f33'); r(45, 7, 8, 5, o.rnd.pick(['#c96b4a', '#4a8ac9', '#6aa84f'])); r(45, 10, 8, 2, shade('#6aa84f', -0.3));
+  },
+  condo(p, W, o) {
+    const { r, box } = p;
+    shell(p, W, '#f6ead8', { floor: '#7b5136' });
+    windows(p, W, o.night, 36, 4, 12, 50);
+    if (!o.leased) return;
+    box(4, 16.5, 26, 8, '#3c3c46'); box(5, 14, 24, 2.5, '#4a4a56'); r(8, 17.5, 6, 3, '#d9c3a0'); r(20, 17.5, 6, 3, '#d9c3a0');
+    box(34, 19.5, 14, 5, '#ad7a4f'); r(36, 15.5, 1, 4, '#d94b4b'); r(37, 15.5, 1, 4, '#ffd166'); r(42, 16.5, 3, 3, '#ffffff');
+    box(W - 26, 13, 20, 11.5, '#efe9df'); r(W - 26, 13, 20, 2, '#6b4f8a'); r(W - 24, 17, 6, 3, '#ffffff'); r(W - 16, 17, 6, 3, '#ffffff');
+    r(W / 2, 2, 0.5, 3, '#999'); r(W / 2 - 3, 5, 7, 2, o.lit ? '#ffe9a8' : '#d8c8a0'); if (o.lit) r(W / 2 - 4, 7, 9, 2, 'rgba(255,233,168,0.3)');
+  },
+  hotel(p, W, o) { hotelRoom(p, W, o, 1); },
+  twin(p, W, o) { hotelRoom(p, W, o, 2); },
+  suite(p, W, o) { hotelRoom(p, W, o, 3); },
+
+  // ---- Café & quick eats ----
+  cafe(p, W, o) {
+    const { r, box } = p;
+    shell(p, W, '#f6e3c7', { floor: '#3d2b22', wainscot: false });
+    for (let x = 0; x < W; x += 4) r(x, 24.5, 2, 1.5, (x / 4) % 2 ? '#2a1d17' : '#efe5d4');
+    counter(p, 2, 22, '#6d3d26', '#a8693f');
+    box(5, 10.5, 6, 5, '#b0b6bd'); r(6, 11.5, 4, 2, '#3a3a3a'); r(7, 14, 0.5, 1.5, '#555'); r(9, 14, 0.5, 1.5, '#555');
+    r(14, 13.5, 2, 2, '#ffffff'); r(17, 13.5, 2, 2, '#f2d0a4'); r(20, 13, 3, 2.5, '#e9c38a');
+    menuBoard(p, 4, 4, 18, 6);
+    for (let x = 30; x + 8 <= W - 2; x += 14) { table(p, x, 9, '#fff3e4'); chair(p, x - 3, '#a8693f', 1); chair(p, x + 9, '#a8693f', -1); pendant(p, x + 2.5, o.lit, '#e9a07a'); }
+  },
+  bakery(p, W, o) {
+    const { r, box, circ } = p;
+    shell(p, W, '#fbeedd', { floor: '#c9a27a', wainscot: false });
+    for (let x = 0; x < W; x += 4) { r(x, 2.5, 2, 2, '#d94b4b'); r(x + 2, 2.5, 2, 2, '#ffffff'); }
+    box(W - 18, 5, 14, 11, '#8c5a3c'); circ(W - 11, 11, 4, '#3a2418'); if (o.lit) circ(W - 11, 12, 2.5, '#ff9a3c'); r(W - 18, 4.5, 14, 1, '#6b4530');
+    box(3, 15, W - 24, 9.5, '#efe5d4'); r(3.5, 15.5, W - 25, 3.5, 'rgba(200,230,255,0.55)');
+    for (let x = 5; x < W - 24; x += 4) { circ(x + 1.5, 17.5, 1.5, o.rnd.pick(['#d9a066', '#c9853f', '#f2d0a4'])); r(x + 0.5, 17, 2, 0.5, '#f7e3c0'); }
+    shelfWall(p, 3, W - 24, ['#d9a066', '#c9853f', '#b06a2a', '#f2d0a4'], o.rnd, [5]);
+  },
+  juicebar(p, W, o) {
+    const { r, box, circ } = p;
+    shell(p, W, '#dff3d0', { floor: '#2f6f3a', wainscot: false, texture: false });
+    for (let x = 0; x < W; x += 3) for (let y = 3; y < 15; y += 3) r(x + 0.25, y + 0.25, 2.5, 2.5, (x + y) % 6 ? '#c8ebb2' : '#b2e09a');
+    counter(p, 2, W - 4, '#4f9a52', '#f5f5f5');
+    box(5, 11, 3, 4.5, '#dfe7ec'); r(5.5, 12, 2, 2.5, '#ff8c42'); box(10, 11, 3, 4.5, '#dfe7ec'); r(10.5, 12, 2, 2.5, '#9be37d');
+    for (let x = 16; x < W - 4; x += 3) circ(x, 14.5, 1, o.rnd.pick(['#ff8c42', '#ffd166', '#e63946', '#9be37d']));
+    r(3, 4, W - 6, 4, '#ff8c42'); r(4, 5, W - 8, 0.5, '#fff3e4'); r(4, 6.5, (W - 8) * 0.6, 0.5, '#fff3e4');
+  },
+  noodlebar(p, W, o) {
+    const { r, box, circ } = p;
+    shell(p, W, '#3a1f1a', { floor: '#2a1712', wainscot: false });
+    for (let x = 0; x < W; x += 2) r(x, 3, 1, 13, '#43241e');
+    counter(p, 2, W - 4, '#7a3b2a', '#c9a27a');
+    for (let x = 6; x < W - 4; x += 8) { r(x, 20, 3, 1, '#c9a27a'); r(x + 1.25, 21, 0.5, 3.5, '#555'); }
+    for (let x = 8; x < W - 6; x += 14) { r(x + 1.75, 2, 0.5, 2, '#222'); circ(x + 2, 6.5, 2.5, '#d6332a'); r(x + 0.5, 4.5, 3, 0.5, '#ffd166'); r(x + 0.5, 8.5, 3, 0.5, '#ffd166'); if (o.lit) circ(x + 2, 6.5, 1.2, '#ff7a5a'); }
+    box(4, 10, 6, 5, '#888'); r(5, 8.5, 1, 1.5, 'rgba(255,255,255,0.6)'); r(7, 7.5, 1, 2, 'rgba(255,255,255,0.5)');
+    box(12, 10.5, 5, 4.5, '#999');
+    for (let x = 2; x < W - 2; x += 6) r(x, 2.5, 5, 3, '#1d3557');
+  },
+  burger(p, W, o) {
+    const { r, box } = p;
+    shell(p, W, '#fff4dc', { floor: '#c0392b', wainscot: false });
+    for (let x = 0; x < W; x += 4) r(x, 24.5, 2, 1.5, (x / 4) % 2 ? '#ffffff' : '#c0392b');
+    r(0, 2.5, W, 3, '#d62828'); r(0, 5.5, W, 1, '#fcbf49');
+    for (let x = 4; x + 10 <= 40; x += 12) { box(x, 7.5, 10, 5.5, '#2b2b2b'); r(x + 1, 8.5, 4, 3, o.lit ? '#ffd166' : '#a08040'); r(x + 6, 8.5, 3, 0.5, '#eee'); r(x + 6, 10, 2, 0.5, '#eee'); }
+    counter(p, 2, 38, '#d62828', '#eeeeee');
+    r(8, 13.5, 3, 2, '#3a3a3a'); r(26, 13.5, 3, 2, '#3a3a3a');
+    for (let x = 46; x + 16 <= W - 2; x += 20) { box(x, 15, 2, 9.5, '#b02020'); box(x + 14, 15, 2, 9.5, '#b02020'); r(x + 2, 19.5, 12, 1.5, '#e63946'); table(p, x + 4, 8, '#f5f5f5'); }
+  },
+  tearoom(p, W, o) {
+    const { r, box, circ } = p;
+    shell(p, W, '#e9def5', { floor: '#8f7fae' });
+    for (let x = 2; x < W; x += 4) for (let y = 4; y < 16; y += 4) r(x + ((y / 4) % 2) * 2, y, 0.5, 0.5, '#c9b6e4');
+    shelfWall(p, 3, 18, ['#ffffff', '#f6d9e3', '#cde8f6', '#e9c38a'], o.rnd, [5, 9.5]);
+    for (let x = 26; x + 9 <= W - 2; x += 16) {
+      table(p, x, 9, '#ffffff', '#f6d9e3');
+      circ(x + 4.5, 17.2, 1.3, '#ffffff'); r(x + 5.6, 16.6, 1.2, 0.5, '#ffffff'); r(x + 3, 15.8, 3, 0.5, '#e9c38a');
+      chair(p, x - 3, '#c9b6e4', 1); chair(p, x + 9, '#c9b6e4', -1);
+    }
+    box(4, 17, 16, 7.5, '#a77fd0'); r(5, 15, 3, 2, '#f6d9e3'); r(9, 14.5, 3, 2.5, '#fff3e4'); r(13, 15, 3, 2, '#e9c38a');
+    pendant(p, W / 2, o.lit, '#f6d9e3');
+  },
+
+  // ---- Shops ----
+  shop(p, W, o) {
+    const { r, box, circ } = p;
+    shell(p, W, '#fbe4ec', { floor: '#e9e9ef', wainscot: false });
+    lamps(p, W, o.lit, 12);
+    for (let x = 3; x + 12 <= W - 14; x += 15) {
+      r(x, 7, 12, 0.5, '#8c8c8c'); r(x, 7, 0.5, 17.5, '#8c8c8c'); r(x + 11.5, 7, 0.5, 17.5, '#8c8c8c');
+      for (let k = 0; k < 4; k++) { const c = o.rnd.pick(['#ef476f', '#118ab2', '#ffd166', '#06d6a0', '#3d405b', '#f78c6b']); r(x + 1 + k * 2.8, 7.5, 2.2, 9, c); r(x + 1 + k * 2.8, 7.5, 2.2, 0.5, shade(c, 0.35)); r(x + 1.9 + k * 2.8, 7, 0.4, 0.5, '#555'); }
+    }
+    circ(W - 15, 9, 1.2, '#f1c9a5'); r(W - 16.5, 10.5, 3, 6, '#3d405b'); r(W - 15.25, 16.5, 0.5, 8, '#555');
+    box(W - 12, 17, 10, 7.5, '#b85c7a'); r(W - 10, 14, 5, 3, '#2b2f3a');
+  },
+  bookshop(p, W, o) {
+    const { r, box } = p;
+    shell(p, W, '#e9dcc5', { floor: '#6b4a2b', wainscot: false });
+    for (let x = 2; x + 18 <= W - 18; x += 20) { box(x, 3, 18, 21.5, '#7a5236'); shelfWall(p, x + 0.5, 17, ['#c0392b', '#2c3e50', '#27ae60', '#f1c40f', '#8e44ad', '#e67e22', '#ecf0f1'], o.rnd, [3, 7.5, 12, 16.5]); }
+    box(W - 16, 17, 9, 7.5, '#8e3b3b'); box(W - 16, 14, 2.5, 10.5, '#7a3030'); r(W - 6, 9, 0.5, 15.5, '#333'); r(W - 7.5, 7, 3.5, 2, o.lit ? '#ffe08a' : '#cdb58f');
+    r(W - 17, 7, 0.5, 17.5, '#8a6a4a'); for (let y = 9; y < 24; y += 3) r(W - 18.5, y, 2, 0.5, '#8a6a4a');
+  },
+  electronics(p, W, o) {
+    const { r, box } = p;
+    shell(p, W, '#1f2a44', { floor: '#3a4660', wainscot: false, texture: false });
+    const scr = ['#2f6fe4', '#e63946', '#21a36b', '#ffd166', '#9c5ce0'];
+    for (let x = 3, i = 0; x + 10 <= W - 3; x += 12, i++) for (let y = 3.5; y < 14; y += 6) {
+      box(x, y, 10, 5.5, '#111'); r(x + 0.5, y + 0.5, 9, 4.5, o.lit ? scr[(i + y) % 5] : '#26304a');
+      if (o.lit) { r(x + 1, y + 1, 4, 0.5, 'rgba(255,255,255,0.5)'); r(x + 2, y + 3, 5, 1, 'rgba(255,255,255,0.25)'); }
+    }
+    for (let x = 4; x + 16 <= W - 4; x += 22) {
+      box(x, 19, 16, 5.5, '#cfd6dc');
+      r(x + 2, 17, 5, 2, '#2b2f3a'); r(x + 2.5, 17.5, 4, 1, o.lit ? '#8fd1ff' : '#444'); r(x + 9, 17.5, 2, 1.5, '#2b2f3a'); r(x + 12.5, 17.5, 2, 1.5, '#e8e8e8');
+    }
+    r(0, 2.5, W, 0.5, '#7fd1ff');
+  },
+  florist(p, W, o) {
+    const { r, box, circ } = p;
+    shell(p, W, '#e3f2dc', { floor: '#7a9a6a', wainscot: false });
+    for (let x = 4; x < W - 2; x += 8) { r(x + 1.75, 2, 0.5, 3, '#555'); circ(x + 2, 7, 2.5, '#3f8f4a'); r(x + 0.5, 8, 0.5, 3, '#56aa5f'); r(x + 3, 8, 0.5, 4, '#56aa5f'); }
+    for (let x = 2; x + 5 <= W - 1; x += 6) {
+      box(x, 19, 5, 5.5, '#6b7a8c');
+      for (let k = 0; k < 5; k++) { r(x + 0.5 + k, 15, 0.5, 4, '#3f8f4a'); circ(x + 0.75 + k, 14.5 - (k % 2), 1, o.rnd.pick(['#ff6b8b', '#ffd166', '#ffffff', '#c77dff', '#ff8c42'])); }
+    }
+  },
+  toystore(p, W, o) {
+    const { r, box, circ } = p;
+    shell(p, W, '#fff6cf', { floor: '#5bc0eb', wainscot: false });
+    for (let x = 0; x < W; x += 6) r(x, 2.5, 3, 1.5, ['#e63946', '#ffd166', '#06d6a0', '#118ab2'][(x / 6) % 4]);
+    for (const y of [9, 15]) {
+      r(2, y + 0.5, W - 4, 0.5, '#8a6a4a');
+      for (let x = 3; x < W - 4; x += 4) { const c = o.rnd.pick(['#e63946', '#ffd166', '#06d6a0', '#118ab2', '#9c5ce0']); r(x, y - 2.5, 2.5, 3, c); r(x, y - 2.5, 2.5, 0.5, shade(c, 0.4)); }
+    }
+    circ(8, 21.5, 2.5, '#a0522d'); circ(6.3, 18.6, 1, '#a0522d'); circ(9.7, 18.6, 1, '#a0522d'); circ(8, 20, 1.6, '#c27a4a'); r(7.25, 21.5, 0.5, 0.5, '#111'); r(8.5, 21.5, 0.5, 0.5, '#111');
+    circ(W - 8, 22.5, 2, '#e63946'); r(W - 9.5, 22.25, 3, 0.5, '#ffffff');
+    r(W / 2 - 1, 16, 2, 8.5, '#dfe7ec'); r(W / 2 - 1.5, 15, 3, 1.5, '#e63946'); r(W / 2 - 2, 23, 4, 1.5, '#118ab2');
+  },
+  sportshop(p, W, o) {
+    const { r, box, circ } = p;
+    shell(p, W, '#e4f3ec', { floor: '#3a6b52', wainscot: false });
+    circ(10, 10.5, 3, 'rgba(0,0,0,0)');
+    const bike = (x, y) => { p.r(x - 3.5, y, 0.5, 0.5, '#222'); circ(x, y + 3, 2.8, '#222'); circ(x, y + 3, 2.2, '#e4f3ec'); circ(x + 8, y + 3, 2.8, '#222'); circ(x + 8, y + 3, 2.2, '#e4f3ec'); r(x, y + 2.5, 8, 0.5, '#e63946'); r(x + 3, y, 0.5, 3, '#e63946'); r(x + 2, y - 0.5, 3, 0.5, '#222'); };
+    bike(6, 5);
+    for (let x = 22; x + 10 <= W - 14; x += 12) { r(x, 4, 10, 0.5, '#8c8c8c'); for (let k = 0; k < 3; k++) { const c = o.rnd.pick(['#118ab2', '#e63946', '#ffd166', '#06d6a0']); r(x + 0.5 + k * 3.2, 4.5, 2.8, 6, c); r(x + 1.5 + k * 3.2, 6, 0.8, 1, '#ffffff'); } }
+    for (let y = 13; y < 23; y += 3.5) { r(3, y + 1.5, 16, 0.5, '#8a6a4a'); for (let x = 3.5; x < 18; x += 3.5) { r(x, y, 2.5, 1.5, o.rnd.pick(['#ffffff', '#222', '#e63946', '#2f6fe4'])); r(x, y + 1, 2.5, 0.5, '#ddd'); } }
+    for (let i = 0; i < 4; i++) circ(W - 10 + (i % 2) * 3, 21.5 - Math.floor(i / 2) * 3, 1.4, '#e8732a');
+    box(W - 14, 17, 2, 7.5, '#6b7a8c');
+  },
+
+  // ---- Restaurants ----
+  restaurant(p, W, o) {
+    const { r, box } = p;
+    shell(p, W, '#7a2e2e', { floor: '#3b2a20' });
+    for (let x = 0; x < W; x += 3) r(x, 4, 0.5, 13, '#6b2727');
+    box(2, 8, 12, 16.5, '#4a2c1e'); for (let yy = 10; yy < 22; yy += 3) for (let xx = 3; xx < 13; xx += 3) { r(xx, yy, 2, 2, '#5a1e3a'); r(xx + 0.5, yy + 0.5, 0.5, 0.5, '#a3405a'); }
+    for (let x = 20; x + 12 <= W - 2; x += 18) {
+      table(p, x, 12, '#fafafa', '#fafafa'); r(x + 5.5, 15.5, 0.5, 2.5, '#f2f2f2'); if (o.lit) r(x + 5.25, 14.5, 1, 1, '#ffd76a');
+      r(x + 2, 17.3, 1, 1.2, 'rgba(200,220,255,0.8)'); r(x + 9, 17.3, 1, 1.2, 'rgba(200,220,255,0.8)');
+      chair(p, x - 3, '#5a2e1e', 1); chair(p, x + 12.5, '#5a2e1e', -1);
+    }
+    for (let x = 24; x < W - 6; x += 36) chandelier(p, x, o.lit);
+  },
+  steakhouse(p, W, o) {
+    const { r, box } = p;
+    shell(p, W, '#5a3a24', { floor: '#2a1b12' });
+    for (let x = 0; x < W; x += 8) { r(x, 3, 0.5, 14, '#4a2e1c'); r(x + 4, 6, 3, 8, '#6b4630'); }
+    box(2, 6, 22, 18.5, '#7a3b2a'); for (let y = 6.5; y < 24; y += 2) for (let x = 2.5 + ((y * 2) % 4); x < 23.5; x += 4) r(x, y, 3.5, 1.5, '#8c4632');
+    r(5, 14, 16, 8, '#1a1a1a'); if (o.lit) { r(6, 18, 14, 3, '#ff7a1a'); r(8, 16, 2, 2, '#ffd23f'); r(13, 15.5, 2, 2.5, '#ffd23f'); r(17, 16.5, 2, 1.5, '#ffd23f'); }
+    for (let i = 0; i < 4; i++) r(6 + i * 4, 13.5, 2.5, 0.5, '#8a8a8a');
+    for (let x = 30; x + 20 <= W - 2; x += 24) {
+      box(x, 14, 2.5, 10.5, '#3b2418'); box(x + 17.5, 14, 2.5, 10.5, '#3b2418'); r(x + 2.5, 19.5, 15, 2, '#6b2f20');
+      table(p, x + 5, 10, '#5a3a24'); r(x + 7, 17.5, 2.5, 1, '#e8e2d0'); r(x + 11, 17.5, 2.5, 1, '#e8e2d0');
+      pendant(p, x + 8, o.lit, '#caa54a', 5);
+    }
+  },
+  sushibar(p, W, o) {
+    const { r, box, circ } = p;
+    shell(p, W, '#f1e9d6', { floor: '#b89a6a', wainscot: false });
+    for (let x = 0; x < W; x += 5) r(x, 3, 0.5, 13, '#d9cdb0');
+    r(2, 2.5, W - 4, 5, '#1d3557'); for (let x = 4; x < W - 4; x += 6) r(x, 7.5, 4.5, 4, '#1d3557');
+    counter(p, 2, W - 4, '#c9a27a', '#efe2c4');
+    r(3, 15, W - 6, 0.5, '#888');
+    for (let x = 5; x < W - 5; x += 4) { circ(x, 14.5, 1.2, o.rnd.pick(['#e63946', '#ffffff', '#ffd166'])); r(x - 0.8, 14.2, 1.6, 0.6, o.rnd.pick(['#ff8c69', '#f5f5f5', '#2b2b2b'])); }
+    for (let x = 6; x < W - 4; x += 9) { r(x, 20, 3, 1, '#6b4a2b'); r(x + 1.25, 21, 0.5, 3.5, '#6b4a2b'); }
+    for (let x = 10; x < W - 6; x += 20) { r(x + 1.75, 2, 0.5, 1, '#333'); box(x, 3, 4, 4, '#fff6e6'); if (o.lit) r(x - 1, 7, 6, 1.5, 'rgba(255,230,170,0.3)'); }
+  },
+  pizzeria(p, W, o) {
+    const { r, box, circ } = p;
+    shell(p, W, '#f5e6cc', { floor: '#8a5a3c' });
+    circ(12, 15, 9, '#9c4a2a'); r(3, 15, 18, 9.5, '#9c4a2a');
+    for (let y = 8; y < 24; y += 2) for (let x = 4 + (y % 4 ? 0 : 1.5); x < 20; x += 3) r(x, y, 2.5, 1.5, '#b05a34');
+    r(8, 16, 8, 6, '#1a1a1a'); circ(12, 16, 4, '#1a1a1a'); if (o.lit) { r(9, 19, 6, 3, '#ff7a1a'); r(10, 18, 1.5, 1.5, '#ffd23f'); r(13, 17.5, 1.5, 2, '#ffd23f'); }
+    for (let x = 26; x + 10 <= W - 2; x += 16) {
+      table(p, x, 10, '#ffffff', '#e63946');
+      for (let k = 0; k < 10; k += 2) r(x + k, 18.5, 1, 1, '#ffffff');
+      circ(x + 5, 17.6, 2, '#e9b44c'); circ(x + 4, 17.4, 0.5, '#c0392b'); circ(x + 6.2, 17.7, 0.5, '#c0392b');
+      chair(p, x - 3, '#6b4a2b', 1); chair(p, x + 10, '#6b4a2b', -1);
+    }
+    for (let x = 30; x < W - 4; x += 16) pendant(p, x, o.lit, '#2e7d32');
+  },
+  taqueria(p, W, o) {
+    const { r, box } = p;
+    shell(p, W, '#ffe9c7', { floor: '#2bb3a3', wainscot: false });
+    for (let x = 0; x < W; x += 4) for (let y = 17; y < 23; y += 3) r(x + 0.25, y + 0.25, 3.5, 2.5, ['#2bb3a3', '#f2a541', '#e63946', '#ffffff'][((x / 4) + (y / 3)) % 4 | 0]);
+    for (let x = 1; x < W - 1; x += 3) { r(x, 3, 2.5, 2.5, ['#e63946', '#f2a541', '#2bb3a3', '#9c5ce0', '#ffd166'][(x / 3 | 0) % 5]); r(x + 1, 5.5, 0.5, 0.5, '#fff'); }
+    r(0, 3, W, 0.25, '#333');
+    box(4, 9, 3, 8, '#3f8f4a'); box(2, 11, 2, 3, '#3f8f4a'); box(7, 10, 2, 3, '#3f8f4a'); box(3.5, 16.5, 4, 2, '#c8774a');
+    for (let x = 14; x + 9 <= W - 2; x += 15) { table(p, x, 9, '#f2a541'); chair(p, x - 3, '#e63946', 1); chair(p, x + 9, '#2bb3a3', -1); }
+  },
+  finedining(p, W, o) {
+    const { r, box } = p;
+    shell(p, W, '#2e2a3a', { floor: '#1d1a26' });
+    for (let x = 4; x < W; x += 10) { r(x, 4, 6, 12, '#38334a'); r(x + 0.5, 4.5, 5, 11, '#2e2a3a'); }
+    box(W - 24, 14, 18, 10.5, '#111'); r(W - 24, 13, 18, 1, '#222'); for (let k = 0; k < 16; k += 1.5) r(W - 23 + k, 14.5, 1, 2, k % 3 ? '#f5f5f5' : '#222');
+    for (let x = 4; x + 14 <= W - 30; x += 20) {
+      table(p, x, 14, '#ffffff', '#ffffff');
+      for (const g of [2, 5.5, 9, 12]) { r(x + g, 16.5, 1, 1.2, 'rgba(220,235,255,0.9)'); r(x + g + 0.25, 17.7, 0.5, 0.8, 'rgba(220,235,255,0.9)'); }
+      r(x + 6.5, 15, 0.5, 3, '#f2f2f2'); if (o.lit) r(x + 6.25, 14.3, 1, 0.8, '#ffd76a');
+      chair(p, x - 3, '#6b2f4a', 1); chair(p, x + 14, '#6b2f4a', -1);
+    }
+    for (let x = 12; x < W - 26; x += 30) chandelier(p, x, o.lit);
+  },
+
+  eventhall(p, W, o) {
+    const { r, box } = p;
+    shell(p, W, '#2a1838', { floor: '#1a1022', wainscot: false, texture: false });
+    for (let x = 0; x < W - 40; x += 8) { r(x, 24.5, 7.5, 1.5, (x / 8) % 2 ? '#3a1f52' : '#5a2f7a'); r(x, 24.5, 7.5, 0.5, '#7a4fa0'); }
+    box(W - 40, 16, 38, 8.5, '#4a2c1e'); r(W - 40, 16, 38, 0.5, '#8a5a3c');
+    for (let k = 0; k < 4; k += 1) { r(W - 40 + k, 4, 1, 20, k % 2 ? '#8a1a22' : '#a3202b'); r(W - 6 + k * 0.75, 4, 1, 20, k % 2 ? '#8a1a22' : '#a3202b'); }
+    r(W - 40, 3, 38, 2, '#a3202b'); for (let x = W - 40; x < W - 2; x += 3) r(x, 5, 1.5, 1, '#8a1a22');
+    r(W - 26, 10, 1, 6, '#222'); r(W - 27, 8, 3, 2, '#555'); box(W - 16, 12, 6, 4, '#222'); r(W - 15, 13, 4, 2, '#555');
+    for (let x = 10; x < W - 44; x += 22) { r(x + 1.75, 2, 0.5, 3, '#555'); p.circ(x + 2, 7, 2.5, '#d9d9e6'); for (let k = 0; k < 4; k++) r(x + 0.5 + k, 5.5 + (k % 2), 0.5, 0.5, '#ffffff'); }
+  },
+  // Square stalls (STALL_W units = 24 px wide, 24 px clear height), seen end-on. Cars are drawn live by the renderer.
+  parking(p, W) {
+    const { r, box } = p;
+    shell(p, W, '#a3a8af', { floor: '#5e636b', wainscot: false, texture: false });
+    const SW = STALL_W * U;
+    for (let i = 0, x = 0; x + SW <= W + 0.01; i++, x += SW) {
+      r(x + 1, 3.5, SW - 2, 20, '#989da5');
+      r(x + 1, 13, SW - 2, 1.2, '#f0c94a'); r(x + 1, 13, SW - 2, 0.3, '#ffe08a');
+      box(x + SW / 2 - 3, 5, 6, 4, '#2b4a7a'); r(x + SW / 2 - 2.2, 5.8, 1.2, 2.4, '#ffffff'); r(x + SW / 2 - 1, 5.8, 0.6, 1, '#ffffff');
+      const num = String(i + 1);
+      for (let k = 0; k < num.length; k++) r(x + SW / 2 + 0.2 + k * 1.1, 6, 0.8, 2, '#ffffff');
+      r(x, 3, 0.8, 21.5, '#7a7f87'); r(x + 0.8, 3, 0.4, 21.5, '#b5bac1');
+      r(x + 0.2, 23.5, 0.6, 1, '#f5f5f5');
+      r(x + 3, 23.6, SW - 6, 0.4, 'rgba(0,0,0,0.25)');
+      r(x + 4, 22.8, 1.5, 1.6, '#5a5f66'); r(x + SW - 5.5, 22.8, 1.5, 1.6, '#5a5f66');
+    }
+    r(W - 0.8, 3, 0.8, 21.5, '#7a7f87');
+    lamps(p, W, true, STALL_W * U, STALL_W * U / 2 - 2);
+  },
+  maintenance(p, W) {
+    const { r, box } = p;
+    shell(p, W, '#d7d2c4', { floor: '#555', wainscot: false });
+    for (let x = 0; x < W; x += 4) { r(x, 24.5, 2, 1.5, '#e0b14a'); r(x + 2, 24.5, 2, 1.5, '#222'); }
+    box(3, 5, 22, 10, '#a68c62'); for (let x = 4; x < 24; x += 1.5) for (let y = 6; y < 14; y += 1.5) r(x, y, 0.3, 0.3, '#7a6646');
+    r(5, 7, 1, 6, '#c0392b'); r(4, 7, 3, 1, '#7f8c8d'); r(9, 6.5, 1, 7, '#7f8c8d'); r(12, 7, 3, 3, '#e67e22'); r(17, 7, 1, 6, '#2c3e50'); r(20, 8, 3, 1.5, '#7f8c8d');
+    box(30, 17, 26, 2.5, '#6b5b4b'); r(31, 19.5, 1, 5, '#4b3b2b'); r(54, 19.5, 1, 5, '#4b3b2b'); box(34, 14, 6, 3, '#c0392b'); r(43, 15, 5, 2, '#7f8c8d');
+    box(W - 10, 8, 8, 16.5, '#7f8c8d'); for (let y = 10; y < 24; y += 3.5) r(W - 9, y, 6, 0.5, '#5d6b6c');
+  },
+  housekeeping(p, W) {
+    const { r, box, circ } = p;
+    shell(p, W, '#e3f3f0', { floor: '#9fb7b2' });
+    for (let x = 3; x + 9 <= W - 2; x += 12) { box(x, 13, 9, 11.5, '#f5f7f8'); circ(x + 4.5, 18.5, 3, '#8a9aa0'); circ(x + 4.5, 18.5, 2.3, '#9fd0f5'); circ(x + 4, 18, 0.7, '#e6f6ff'); r(x + 1, 14, 3, 0.5, '#8a9aa0'); r(x + 6.5, 14, 1, 0.5, '#21a36b'); }
+    r(2, 5, W - 4, 0.5, '#8a6a4a'); for (let x = 3; x < W - 4; x += 4) { const c = ['#ffffff', '#cde8f6', '#f6d9e3'][(x / 4) % 3 | 0]; r(x, 5.5, 3, 3.5, c); r(x, 8.5, 3, 0.5, shade(c, -0.15)); }
+  },
+  security(p, W, o) {
+    const { r, box } = p;
+    shell(p, W, '#cdd6e0', { floor: '#47566a' });
+    for (let i = 0; i < 4; i++) { const sx = 3 + (i % 2) * 11, sy = 4 + Math.floor(i / 2) * 7; box(sx, sy, 10, 6, '#1d2433'); r(sx + 0.5, sy + 0.5, 9, 5, o.lit ? ['#7fd1ff', '#9be37d', '#7fd1ff', '#c3d9f5'][i] : '#2e3a52'); if (o.lit) r(sx + 1, sy + 1, 3, 2, 'rgba(255,255,255,0.3)'); }
+    box(2, 18, 22, 6.5, '#3d4a5c'); r(5, 17, 4, 1, '#222'); r(14, 17, 5, 1, '#222');
+    box(W - 14, 6, 12, 18.5, '#6b7a8c'); r(W - 8.25, 6, 0.5, 18.5, '#4d5a6a'); r(W - 10, 14, 0.5, 2, '#ccc'); r(W - 6, 14, 0.5, 2, '#ccc');
+    r(28, 5, 12, 6, '#1d3557'); r(31, 7, 6, 2, '#f1c40f');
+  },
+  clinic(p, W) {
+    const { r, box } = p;
+    shell(p, W, '#f4f8fb', { floor: '#cfdde6' });
+    box(4, 5, 10, 10, '#ffffff'); r(8, 6, 2, 8, '#d94b4b'); r(5, 9, 8, 2, '#d94b4b');
+    for (let x = 20; x + 22 <= W - 2; x += 30) {
+      box(x, 17, 20, 3.5, '#e9eef2'); r(x, 15, 5, 2, '#ffffff'); r(x + 1, 20.5, 0.5, 4, '#8a9aa0'); r(x + 18.5, 20.5, 0.5, 4, '#8a9aa0');
+      r(x + 22, 3, 0.5, 21.5, '#c8d8e8'); for (let k = 0; k < 3; k += 1) r(x + 22.5 + k, 3, 1, 21, k % 2 ? 'rgba(150,190,220,0.55)' : 'rgba(170,210,235,0.55)');
+      r(x + 7, 8, 0.5, 9, '#999'); box(x + 6, 6, 3, 3, '#dfe7ec'); r(x + 6.5, 6.5, 2, 1, '#21a36b');
+    }
+    box(W - 10, 9, 8, 15.5, '#dfe7ec'); r(W - 9, 12, 6, 0.5, '#bfcbd3'); r(W - 9, 17, 6, 0.5, '#bfcbd3');
+  },
+  recycling(p, W) {
+    const { r, box } = p;
+    shell(p, W, '#b9c7b2', { floor: '#5b6652', wainscot: false, texture: false });
+    const cols = ['#3d7a45', '#2f6fa8', '#c9a227', '#7b7b7b', '#a84a3d'];
+    for (let x = 3, i = 0; x + 12 <= W - 2; x += 15, i++) {
+      const c = cols[i % 5];
+      box(x, 12, 12, 12.5, c); r(x - 1, 11, 14, 1.5, shade(c, -0.25)); r(x + 4, 15, 4, 4, shade(c, 0.35)); r(x + 5, 16, 2, 2, c);
+      r(x + 2, 24, 1.5, 0.5, '#222'); r(x + 8.5, 24, 1.5, 0.5, '#222');
+    }
+    r(0, 6, W, 1, '#4b5543'); r(0, 6, W, 0.5, '#6b7563');
+  },
+  garden(p, W, o) {
+    const { r, circ } = p;
+    r(0, 0, W, 2, '#5a5f69'); r(0, 0, W, 0.5, '#757b86');
+    r(0, 2, W, 21.5, o.night ? '#1c2a40' : '#bfe6f7');
+    for (let x = 0; x < W; x += 10) r(x, 2, 0.5, 19, 'rgba(255,255,255,0.45)');
+    r(0, 20.5, W, 3, '#4f9a52'); r(0, 20.5, W, 0.5, '#6fbf6f'); r(0, 23.5, W, 2.5, '#6b4a2b'); r(0, 26, W, 2, '#2d3038');
+    for (let x = 6; x < W - 4; x += 16) {
+      r(x + 1.5, 13, 2, 7.5, '#6b4a2b'); r(x + 2, 13, 0.5, 7.5, '#8a6a4a');
+      circ(x + 2.5, 9.5, 5, '#2f7a3a'); circ(x + 1, 8, 3, '#3f8f4a'); circ(x + 4.5, 7.5, 2.5, '#56aa5f'); circ(x + 2, 6, 1.5, '#6fc07a');
+    }
+    for (let x = 3; x < W; x += 3.5) { r(x, 20, 0.5, 1, '#3f8f4a'); circ(x + 0.25, 19.7, 0.7, o.rnd.pick(['#ff6b8b', '#ffd166', '#ffffff', '#c77dff'])); }
+    if (W > 40) { r(W / 2 - 6, 18, 12, 1, '#8a6a4a'); r(W / 2 - 6, 16, 12, 0.5, '#8a6a4a'); r(W / 2 - 5, 19, 0.5, 2, '#555'); r(W / 2 + 4.5, 19, 0.5, 2, '#555'); }
+  },
+  battery(p, W) {
+    const { r, box } = p;
+    shell(p, W, '#4a5a50', { floor: '#2f3a33', wainscot: false, texture: false });
+    for (let x = 1; x + 6 <= W; x += 8) { box(x, 5, 6, 19.5, '#2f4a37'); r(x + 2, 4, 2, 1, '#999'); r(x + 1, 6, 4, 0.5, '#9be37d'); r(x + 0.5, 23, 5, 0.5, '#1f3227'); }
+  },
+  metro(p, W) {
+    const { r, box } = p;
+    shell(p, W, '#e8e3d3', { floor: '#3c3c3c', wainscot: false, texture: false });
+    for (let x = 0; x < W; x += 4) for (let y = 3.5; y < 14; y += 3) { r(x + 0.25, y + 0.25, 3.5, 2.5, (x + y) % 7 ? '#f2eee2' : '#d8d2bf'); }
+    r(0, 14, W, 2, '#3d5a80'); r(0, 14, W, 0.5, '#5a7fb5');
+    box(6, 4.5, 36, 6, '#1d3557'); r(8, 6.5, 22, 2, '#ffd166'); r(32, 6.5, 8, 2, '#ffffff');
+    r(0, 16, W, 8.5, '#24282f'); r(0, 22, W, 0.5, '#999'); r(0, 23, W, 0.5, '#777');
+    for (let x = 60; x < W - 10; x += 50) box(x, 3, 3, 13, '#9aa3ad');
+  },
+  spire(p, W, o) {
+    const { r } = p;
+    r(0, 0, W, 2, '#5a5f69');
+    r(0, 2, W, 21.5, o.night ? 'rgba(30,45,80,0.85)' : 'rgba(190,228,255,0.75)');
+    for (let x = 0; x < W; x += 8) { r(x, 2, 0.5, 21.5, '#dfe9f2'); r(x + 0.5, 2, 0.5, 21.5, '#a9bccc'); }
+    r(0, 23.5, W, 2.5, '#9aa3ad'); r(0, 26, W, 2, '#2d3038');
+    for (let x = 12; x < W - 8; x += 40) { r(x, 16, 1, 7.5, '#444'); r(x - 2, 13, 6, 3, '#666'); r(x + 3.5, 13.5, 1.5, 2, '#9fd0f5'); }
+    r(0, 18, W, 0.5, '#c0c8d0');
+  },
+  stairs(p, W) {
+    const { r } = p;
+    shell(p, W, '#a7aeb8', { floor: '#6a717b', wainscot: false, texture: false });
+    const n = 8;
+    for (let i = 0; i < n; i++) {
+      const sx = 1 + (i * (W - 2)) / n, sy = 24.5 - ((i + 1) * 21) / n;
+      r(sx, sy, (W - 2) / n + 0.5, 24.5 - sy, i % 2 ? '#7a828d' : '#848c97');
+      r(sx, sy, (W - 2) / n + 0.5, 0.5, '#c3c9d1');
+    }
+    for (let i = 0; i <= n; i += 2) { const sx = 1 + (i * (W - 2)) / n; r(sx, 24.5 - ((i + 1) * 21) / n - 5, 0.5, 5, '#5a3d2b'); }
+    for (let i = 0; i < 40; i++) { const t = i / 40; r(1 + t * (W - 2), 19 - t * 21 - 0.5, 0.8, 0.5, '#7a5236'); }
+  },
+  escalator(p, W) {
+    const { r } = p;
+    shell(p, W, '#c9d2dc', { floor: '#77828f', wainscot: false, texture: false });
+    for (let i = 0; i < 60; i++) {
+      const t = i / 60, x = 1 + t * (W - 2);
+      r(x, 23 - t * 20, 0.8, 2.5, '#4b545f');
+      r(x, 17.5 - t * 19, 0.8, 0.8, '#2b2f3a');
+      r(x, 18.5 - t * 19, 0.8, 4, 'rgba(180,210,235,0.45)');
+    }
+  },
+};
+ROOM_ART.officelg = ROOM_ART.office;
+
+function chandelier2(p, x, lit) {
+  const { r } = p;
+  r(x, 2, 0.5, 7, '#caa54a');
+  for (const [yy, ww] of [[9, 10], [11.5, 14], [14, 8]]) { r(x - ww / 2, yy, ww, 0.8, '#caa54a'); for (let k = -ww / 2; k <= ww / 2; k += 2) { r(x + k, yy + 0.8, 0.4, 1.2, '#fff6cf'); } }
+  if (lit) { r(x - 9, 9, 18, 7, 'rgba(255,220,140,0.22)'); r(x - 6, 16, 12, 3, 'rgba(255,220,140,0.15)'); }
+}
+
+function chandelier(p, x, lit) {
+  const { r } = p;
+  r(x, 2, 0.5, 3, '#caa54a'); r(x - 4, 5, 9, 1, '#caa54a'); r(x - 3, 6, 7, 0.5, '#a8862f');
+  for (let k = -4; k <= 4; k += 2) { r(x + k, 4, 0.5, 1, '#fff6cf'); if (lit) r(x + k - 0.5, 3.5, 1.5, 0.5, 'rgba(255,240,180,0.8)'); }
+  if (lit) r(x - 5, 6.5, 11, 2, 'rgba(255,215,120,0.3)');
+}
+
+function hotelRoom(p, W, o, size) {
+  const { r, box } = p;
+  const wall = size === 3 ? '#efe2f6' : size === 2 ? '#e8e0f3' : '#ebe6f2';
+  shell(p, W, wall, { floor: size === 3 ? '#6b4f8a' : '#8f7fae' });
+  if (size === 3) chandelier(p, W / 2, o.lit);
+  windows(p, W, o.night, 40, 5, 8, size === 1 ? 18 : 24);
+  const bed = (x, w) => {
+    box(x, 15.5, 2, 9, '#6b4f3a'); box(x + 2, 18, w, 4.5, '#ffffff'); r(x + 2, 18, w, 0.5, '#e4e4f0');
+    r(x + 2.5, 22.5, 0.5, 2, '#6b4f3a'); r(x + w + 1, 22.5, 0.5, 2, '#6b4f3a');
+    r(x + 3, 16.5, 5, 1.5, '#f4f4fa'); r(x + 3, 16.5, 5, 0.5, '#ffffff');
+    r(x + 9, 18, w - 7, 3.5, size === 3 ? '#a77fd0' : '#7d9bd0'); r(x + 9, 18, w - 7, 0.5, shade(size === 3 ? '#a77fd0' : '#7d9bd0', 0.3));
+  };
+  if (size === 1) { bed(3, 18); box(W - 7, 19.5, 5, 5, '#8a6a4a'); r(W - 6, 15.5, 3, 3.5, o.lit ? '#ffe08a' : '#d8c8a0'); r(W - 4.75, 19, 0.5, 0.5, '#555'); }
+  else if (size === 2) { bed(2, 16); bed(W - 22, 16); box(21.5, 19.5, 4, 5, '#8a6a4a'); r(22, 16, 3, 3, o.lit ? '#ffe08a' : '#d8c8a0'); }
+  else {
+    bed(3, 24); box(34, 18.5, 16, 6, '#5d4a7a'); box(34, 16, 16, 2.5, '#4d3a6a'); r(36, 19.5, 4, 2, '#c9b6e4');
+    box(W - 24, 13.5, 10, 7, '#20232b'); r(W - 23.5, 14, 9, 6, o.lit ? '#6fb7e6' : '#303846'); plant(p, W - 8, 24.5, true);
+  }
+}
+
+// ---------- public API ----------
+export function roomSprite(e, night, lit) {
+  const variant = e.id % 3;
+  const leased = !!e.leased || !['office', 'officelg', 'cowork', 'apartment', 'condo', 'datacenter'].includes(e.type);
+  const key = `${e.type}|${e.w}|${night ? 1 : 0}|${lit ? 1 : 0}|${leased ? 1 : 0}|${variant}`;
+  let c = cache.get(key);
+  if (c) return c;
+  const W = e.w * U;
+  const HH = ((e.top ?? e.floor) - e.floor + 1) * H;
+  c = makeCanvas(W * SCALE, HH * SCALE);
+  const ctx = c.getContext('2d');
+  const paint = ROOM_ART[e.type];
+  const p = painter(ctx, SCALE);
+  if (paint) paint(p, W, { night, lit, leased, rnd: new Rng(variant * 7919 + e.type.length * 31 + 1) });
+  else shell(p, W, '#cccccc');
+  if (!OPEN_AIR.has(e.type)) finish(ctx, W, HH, { night, lit, seed: variant + e.type.length });
+  if (cache.size > 360) cache.delete(cache.keys().next().value);
+  cache.set(key, c);
+  return c;
+}
+
+const OPEN_AIR = new Set(['garden', 'spire', 'solar']);
+
+// Realism pass: ambient occlusion, light pools from ceiling fixtures, daylight wash, then a gentle
+// colour grade (less saturated, slightly warm) with fine grain so surfaces read as materials, not flat fills.
+function finish(c, W, HH, { night, lit, seed }) {
+  const S = SCALE, PW = W * S, PH = HH * S, FL = HH - 3.5;
+  const grad = (x0, y0, x1, y1, stops) => { const g = c.createLinearGradient(x0, y0, x1, y1); for (const [o, col] of stops) g.addColorStop(o, col); return g; };
+  c.save();
+  // Ceiling shadow, floor contact shadow and wall-corner occlusion.
+  c.fillStyle = grad(0, 2 * S, 0, 8 * S, [[0, 'rgba(0,0,0,0.32)'], [1, 'rgba(0,0,0,0)']]); c.fillRect(0, 2 * S, PW, 6 * S);
+  c.fillStyle = grad(0, (FL - 5.5) * S, 0, FL * S, [[0, 'rgba(0,0,0,0)'], [1, 'rgba(0,0,0,0.22)']]); c.fillRect(0, (FL - 5.5) * S, PW, 5.5 * S);
+  c.fillStyle = grad(0, 0, 4 * S, 0, [[0, 'rgba(0,0,0,0.28)'], [1, 'rgba(0,0,0,0)']]); c.fillRect(0, 2 * S, 4 * S, (FL - 2) * S);
+  c.fillStyle = grad(PW, 0, PW - 4 * S, 0, [[0, 'rgba(0,0,0,0.28)'], [1, 'rgba(0,0,0,0)']]); c.fillRect(PW - 4 * S, 2 * S, 4 * S, (FL - 2) * S);
+  // Light: warm pools under ceiling fixtures when lit; a cool daylight wash by day.
+  c.globalCompositeOperation = 'screen';
+  if (lit) {
+    for (let x = 8; x < W - 2; x += 16) {
+      const g = c.createRadialGradient(x * S, 3 * S, 0, x * S, 6 * S, 16 * S);
+      g.addColorStop(0, night ? 'rgba(255,214,150,0.34)' : 'rgba(255,236,200,0.2)'); g.addColorStop(1, 'rgba(255,214,150,0)');
+      c.fillStyle = g; c.fillRect(Math.max(0, (x - 17) * S), 2 * S, 34 * S, (FL - 2) * S);
+    }
+  }
+  if (!night) { c.fillStyle = grad(0, 3 * S, 0, (FL - 4) * S, [[0, 'rgba(190,215,240,0.12)'], [1, 'rgba(190,215,240,0)']]); c.fillRect(0, 3 * S, PW, (FL - 7) * S); }
+  c.restore();
+  // Colour grade + grain.
+  const img = c.getImageData(0, 0, PW, PH);
+  const d = img.data;
+  let n = (seed * 2654435761) >>> 0;
+  for (let i = 0; i < d.length; i += 4) {
+    if (!d[i + 3]) continue;
+    const r = d[i], g = d[i + 1], b = d[i + 2];
+    const l = 0.3 * r + 0.59 * g + 0.11 * b;
+    n = (n * 1664525 + 1013904223) >>> 0;
+    const grain = ((n >>> 24) / 255 - 0.5) * 9;
+    d[i] = Math.max(0, Math.min(255, l + (r - l) * 0.78 + grain + 3));
+    d[i + 1] = Math.max(0, Math.min(255, l + (g - l) * 0.78 + grain + 1));
+    d[i + 2] = Math.max(0, Math.min(255, l + (b - l) * 0.78 + grain - 2));
+  }
+  c.putImageData(img, 0, 0);
+}
+
+// Palette swatch: a tiny preview of a room type for the build menu.
+export function previewSprite(type, w, floors = 1) {
+  return roomSprite({ id: 1, type, w, leased: true, floor: 0, top: floors - 1 }, false, true);
+}
+
+function makeCanvas(w, h) {
+  return typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(w, h) : Object.assign(document.createElement('canvas'), { width: w, height: h });
+}
+
+// People at realistic proportions: ~15 world px tall (about 1.75 m against a 2.8 m storey),
+// built from quarter-pixel parts with simple shading, clothing by role and a two-frame walk.
+const SKIN = ['#e8bf9c', '#d6a682', '#b98260', '#8a5a3e', '#5f3d28', '#f0cfb2'];
+const HAIR = ['#2a2018', '#4a3424', '#8a6a42', '#1c1c1c', '#9a9a9a', '#6a3a22', '#c9a66b'];
+const CASUAL = ['#5b6f8a', '#8a5a4a', '#6f7d5a', '#a08a6a', '#4a5a6a', '#7a6a8a', '#b0a090', '#3f5f5a', '#9a6a5a', '#d0ccc4'];
+const SUITS = ['#2b3346', '#3a3d44', '#4a4f5a', '#2f3a33', '#3d3530'];
+export function drawPerson(ctx, x, y, kind, id, stress, frame) {
+  const skin = SKIN[id % SKIN.length], hair = HAIR[(id >> 2) % HAIR.length];
+  let top, bottom, accent = null;
+  switch (kind) {
+    case 'worker': top = SUITS[id % SUITS.length]; bottom = top; accent = 'shirt'; break;
+    case 'vip': top = '#1a1a1e'; bottom = '#1a1a1e'; accent = 'shirt'; break;
+    case 'security': top = '#20252e'; bottom = '#20252e'; break;
+    case 'mechanic': top = '#3a4a62'; bottom = '#3a4a62'; break;
+    case 'housekeeper': top = '#cfd8d6'; bottom = '#4a5058'; break;
+    default: top = CASUAL[(id * 7) % CASUAL.length]; bottom = ['#3a4256', '#4a4036', '#2e2e32', '#5a5a62'][(id >> 3) % 4];
+  }
+  const skirt = (kind === 'resident' || kind === 'guest' || kind === 'visitor') && id % 5 === 0;
+  const X = x - 1.75;
+  const f = (c, a, b, w, h) => { ctx.fillStyle = c; ctx.fillRect(X + a, y + b, w, h); };
+  const topD = shade(top, -0.28), topL = shade(top, 0.12);
+  // legs and shoes
+  const spread = frame ? 0.45 : 0;
+  if (skirt) { f(bottom, 0.45, -7, 2.6, 3.2); f(shade(bottom, -0.25), 2.55, -7, 0.5, 3.2); f(skin, 0.9 - spread, -3.8, 0.75, 3.3); f(skin, 1.85 + spread, -3.8, 0.75, 3.3); }
+  else { f(bottom, 0.55 - spread, -7, 1.15, 6.6); f(shade(bottom, -0.22), 1.85 + spread, -7, 1.15, 6.6); f(shade(bottom, 0.1), 0.55 - spread, -7, 0.3, 6.6); }
+  f('#151515', 0.35 - spread, -0.45, 1.5, 0.45); f('#151515', 1.75 + spread, -0.45, 1.5, 0.45);
+  // torso with shoulders, shading and role details
+  f(top, 0.15, -11.6, 3.2, 4.9); f(topL, 0.15, -11.6, 3.2, 0.3); f(topD, 2.85, -11.4, 0.5, 4.7);
+  f(shade(top, -0.1), 0.45, -7.1, 2.6, 0.45);
+  if (accent === 'shirt') { f('#e9ebee', 1.35, -11.6, 0.8, 1.6); f(kind === 'vip' ? '#b08a2a' : '#7a2a2a', 1.6, -11.3, 0.3, 2.4); }
+  if (kind === 'housekeeper') f('#ffffff', 0.6, -9.5, 2.3, 3);
+  if (kind === 'mechanic') f('#e0b14a', 0.15, -9.2, 3.2, 0.35);
+  if (kind === 'security') { f('#c9a227', 0.7, -10.6, 0.5, 0.4); f('#111', 0.15, -7.4, 3.2, 0.35); }
+  // arms (swing while walking) and hands
+  const sw = frame ? 0.5 : 0;
+  f(topD, -0.4, -11.3 + sw, 0.6, 4.1); f(skin, -0.4, -7.3 + sw, 0.6, 0.7);
+  f(shade(top, -0.38), 3.3, -11.3 - sw, 0.6, 4.1); f(shade(skin, -0.15), 3.3, -7.3 - sw, 0.6, 0.7);
+  // neck, head, hair, eyes
+  f(shade(skin, -0.12), 1.35, -12.3, 0.8, 0.8);
+  f(skin, 0.7, -15, 2.1, 2.8); f(shade(skin, -0.18), 2.5, -14.8, 0.3, 2.5);
+  const longHair = (id >> 4) % 3 === 0, bald = kind === 'worker' && id % 11 === 0;
+  if (!bald) { f(hair, 0.6, -15.3, 2.3, 0.85); f(hair, 0.55, -14.6, 0.35, longHair ? 2.6 : 1.1); f(hair, 2.6, -14.6, 0.35, longHair ? 2.6 : 0.8); }
+  f('#2a1f1a', 1.15, -13.75, 0.3, 0.3); f('#2a1f1a', 2.05, -13.75, 0.3, 0.3);
+  f(shade(skin, -0.25), 1.5, -12.75, 0.6, 0.2);
+  if (kind === 'security') { f('#1b2330', 0.45, -15.6, 2.6, 0.8); f('#1b2330', 0.3, -14.9, 3.1, 0.3); }
+  if (kind === 'vip') { f('#111', 0.95, -13.95, 1.6, 0.5); }
+  if (stress > 60) { f('#e04848', 1.45, -17.6, 0.6, 1.3); f('#e04848', 1.45, -16, 0.6, 0.5); }
+}
+
+// Dirt texture for the underground (also painted at double density).
+let dirt = null;
+export function dirtPattern(ctx) {
+  if (dirt) return dirt;
+  const c = makeCanvas(64, 64);
+  const g = c.getContext('2d');
+  g.fillStyle = '#4a3a2a'; g.fillRect(0, 0, 64, 64);
+  const r = new Rng(5);
+  for (let i = 0; i < 160; i++) { g.fillStyle = r.pick(['#5a4632', '#3e3022', '#6a5640', '#352a1e']); g.fillRect(r.int(0, 63), r.int(0, 63), r.int(1, 4), r.int(1, 2)); }
+  for (let i = 0; i < 10; i++) { const x = r.int(0, 58), y = r.int(0, 59); g.fillStyle = '#6a6258'; g.fillRect(x, y, 5, 3); g.fillStyle = '#958c80'; g.fillRect(x + 1, y, 3, 1); g.fillStyle = '#4d463e'; g.fillRect(x, y + 2, 5, 1); }
+  dirt = ctx.createPattern(c, 'repeat');
+  if (dirt.setTransform && typeof DOMMatrix !== 'undefined') dirt.setTransform(new DOMMatrix().scale(0.5));
+  return dirt;
+}
+
+// A parked car seen from behind (rear bumper view): body, rear glass, tail lights, plate, tyres.
+const CAR_COLORS = ['#b8bcc2', '#2b2f36', '#7a1f24', '#f2f2f0', '#1f3a5f', '#5a5f66', '#8a6a3a', '#2f4a3a', '#c9c3b5'];
+export function drawCarRear(ctx, cx, floorY, seed, night) {
+  const kind = seed % 4;                       // 0 sedan, 1 SUV, 2 hatchback, 3 van
+  const body = CAR_COLORS[(seed >> 2) % CAR_COLORS.length];
+  const w = kind === 1 || kind === 3 ? 17.5 : 16.5;
+  const h = kind === 3 ? 15.5 : kind === 1 ? 13.5 : kind === 2 ? 11.5 : 10.5;
+  const x = cx - w / 2, yb = floorY;               // yb = ground line
+  const f = (c, a, b, ww, hh) => { ctx.fillStyle = c; ctx.fillRect(x + a, yb + b, ww, hh); };
+  ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fillRect(x - 0.5, yb - 0.6, w + 1, 0.8);
+  // tyres
+  f('#111', 0.6, -2.4, 2.6, 2.4); f('#111', w - 3.2, -2.4, 2.6, 2.4);
+  // lower body + bumper
+  const g = ctx.createLinearGradient(0, yb - h, 0, yb);
+  g.addColorStop(0, shade(body, 0.18)); g.addColorStop(0.55, body); g.addColorStop(1, shade(body, -0.35));
+  const roofIn = kind === 3 ? 0.6 : kind === 1 ? 1.4 : 2.6;
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.moveTo(x, yb - 2); ctx.lineTo(x, yb - h * 0.55); ctx.lineTo(x + roofIn, yb - h); ctx.lineTo(x + w - roofIn, yb - h); ctx.lineTo(x + w, yb - h * 0.55); ctx.lineTo(x + w, yb - 2); ctx.closePath(); ctx.fill();
+  f(shade(body, -0.45), 0, -3.2, w, 1.6); f(shade(body, -0.25), 0, -3.2, w, 0.3);
+  // rear glass
+  const gy = -h + 1, gh = h * (kind === 3 ? 0.35 : 0.4);
+  const glass = ctx.createLinearGradient(0, yb + gy, 0, yb + gy + gh);
+  glass.addColorStop(0, '#2a3340'); glass.addColorStop(1, '#4a5a6c');
+  ctx.fillStyle = glass;
+  ctx.beginPath(); ctx.moveTo(x + roofIn + 0.6, yb + gy); ctx.lineTo(x + w - roofIn - 0.6, yb + gy); ctx.lineTo(x + w - roofIn * 0.3 - 1, yb + gy + gh); ctx.lineTo(x + roofIn * 0.3 + 1, yb + gy + gh); ctx.closePath(); ctx.fill();
+  f('rgba(255,255,255,0.18)', roofIn + 2, gy + 0.6, 2.5, 0.4);
+  // tail lights, plate, badge
+  const ty = gy + gh + 0.8;
+  const tl = night ? '#ff3b30' : '#c0262d';
+  f(tl, 0.4, ty, 3, 1.4); f(tl, w - 3.4, ty, 3, 1.4);
+  f('#ffb0a8', 0.8, ty + 0.3, 0.8, 0.4); f('#ffb0a8', w - 2.9, ty + 0.3, 0.8, 0.4);
+  if (night) { ctx.fillStyle = 'rgba(255,60,50,0.18)'; ctx.fillRect(x - 1, yb + ty - 1, 5, 3.4); ctx.fillRect(x + w - 4, yb + ty - 1, 5, 3.4); }
+  f('#f1f1ea', w / 2 - 2.2, ty + 1.8, 4.4, 1.6); f('#2b2f3a', w / 2 - 1.6, ty + 2.4, 3.2, 0.4);
+  f('#d0d4da', w / 2 - 0.5, ty + 0.4, 1, 0.5);
+  f(shade(body, -0.3), 0.3, ty + 3.8 > -3.2 ? -3.6 : ty + 3.8, w - 0.6, 0.25);
+}

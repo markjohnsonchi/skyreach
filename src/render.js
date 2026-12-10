@@ -1,0 +1,642 @@
+// Canvas renderer: sky, skyline, the cut-away tower, people, overlays and build previews.
+import { UNIT_W as U, FLOOR_H as H, ROOMS, TICKS_PER_DAY, TIERS, isShaft, STALL_W, stallsOf } from './config.js';
+import { solarExposed } from './economy.js';
+import { waitingCount, capacityOf } from './transit.js';
+import { Rng } from './rng.js';
+import { roomSprite, drawPerson, dirtPattern, shade, drawCarRear } from './sprites.js';
+
+const SKY = [ // minute, top, horizon
+  [0, '#070b1d', '#18203f'], [300, '#0d1330', '#2b2d57'], [370, '#33427a', '#f0a080'],
+  [450, '#5f9fe0', '#cfe7ff'], [1050, '#5a98dc', '#d6ebff'], [1130, '#3a4e8c', '#ff9b6a'],
+  [1210, '#141a3c', '#40366a'], [1440, '#070b1d', '#18203f'],
+];
+const AGENT_COLORS = { worker: '#2f6fe4', resident: '#e07a2f', guest: '#9c5ce0', visitor: '#21a36b', mechanic: '#e8c02a', housekeeper: '#5fd3c0', security: '#1d3557', vip: '#ffd700' };
+
+function hex(c) { const n = parseInt(c.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; }
+function mix(a, b, t) {
+  const A = hex(a), B = hex(b);
+  return `rgb(${A.map((v, i) => Math.round(v + (B[i] - v) * t)).join(',')})`;
+}
+function skyAt(m) {
+  for (let i = 0; i < SKY.length - 1; i++) {
+    const [m0, t0, h0] = SKY[i], [m1, t1, h1] = SKY[i + 1];
+    if (m >= m0 && m <= m1) { const t = (m - m0) / (m1 - m0); return [mix(t0, t1, t), mix(h0, h1, t)]; }
+  }
+  return [SKY[0][1], SKY[0][2]];
+}
+export function daylight(m) {
+  const h = m / 60;
+  if (h < 5.5 || h > 20.5) return 0;
+  if (h < 7) return (h - 5.5) / 1.5;
+  if (h > 19) return (20.5 - h) / 1.5;
+  return 1;
+}
+function isOpenNow(game, def) {
+  if (!def.open) return true;
+  const h = game.minuteOfDay / 60;
+  return h >= def.open[0] && h < def.open[1];
+}
+const satColor = (s) => `hsl(${Math.round(Math.max(0, Math.min(100, s)) * 1.2)},70%,48%)`;
+
+export class Renderer {
+  constructor(canvas) {
+    this.canvas = canvas;
+    this.ctx = canvas.getContext('2d');
+    this.overlay = 'none';
+    this.ghost = null;
+    this.selected = null;
+    this.showGrid = false;
+    this.cam = { x: 0, y: 0, zoom: 1.6 };
+    this.skyline = makeSkyline();
+    const cr = new Rng(77);
+    this.clouds = Array.from({ length: 9 }, () => ({ x: cr.next(), y: 0.1 + cr.next() * 0.5, s: 0.6 + cr.next() * 0.9, speed: 0.05 + cr.next() * 0.12 }));
+    this.stars = Array.from({ length: 120 }, (_, i) => ({ x: (i * 97.13) % 1, y: ((i * 57.31) % 1) * 0.6, r: (i % 3) * 0.4 + 0.4 }));
+    this.resize();
+  }
+
+  setGame(game) {
+    this.game = game;
+    this.cam.x = (game.lotWidth * U) / 2;
+    this.cam.y = -H * 6;
+    this.cam.zoom = Math.min(2, Math.max(0.6, (this.w * 0.8) / (game.lotWidth * U)));
+  }
+
+  resize() {
+    const dpr = window.devicePixelRatio || 1;
+    const r = this.canvas.getBoundingClientRect();
+    this.w = r.width; this.h = r.height; this.dpr = dpr;
+    this.canvas.width = Math.round(r.width * dpr);
+    this.canvas.height = Math.round(r.height * dpr);
+  }
+
+  toWorld(sx, sy) {
+    const z = this.cam.zoom;
+    return { x: (sx - this.w / 2) / z + this.cam.x, y: (sy - this.h / 2) / z + this.cam.y };
+  }
+
+  cellAt(sx, sy) {
+    const p = this.toWorld(sx, sy);
+    return { ux: Math.floor(p.x / U), fx: p.x / U, floor: Math.floor(-p.y / H) };
+  }
+
+  zoomAt(sx, sy, factor) {
+    const before = this.toWorld(sx, sy);
+    this.cam.zoom = Math.max(0.25, Math.min(5, this.cam.zoom * factor));
+    const after = this.toWorld(sx, sy);
+    this.cam.x += before.x - after.x;
+    this.cam.y += before.y - after.y;
+  }
+
+  draw(alpha = 1) {
+    const { ctx, game } = this;
+    if (!game) return;
+    const m = game.minuteOfDay;
+    const light = daylight(m);
+    const dpr = this.dpr, z = this.cam.zoom;
+
+    // Sky (screen space)
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const [top, hor] = skyAt(m);
+    const groundY = this.h / 2 - this.cam.y * z;
+    const g = ctx.createLinearGradient(0, 0, 0, Math.max(groundY, 1));
+    g.addColorStop(0, top); g.addColorStop(1, hor);
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, this.w, this.h);
+    if (light < 0.6) {
+      ctx.fillStyle = `rgba(255,255,255,${(0.6 - light) * 1.2})`;
+      for (const s of this.stars) ctx.fillRect(s.x * this.w, s.y * this.h, s.r, s.r);
+    }
+    this.drawSun(m, groundY);
+    this.drawClouds(light, game.tick, groundY);
+    this.drawSkyline(groundY, light, game.tick);
+
+    // World space
+    ctx.setTransform(dpr * z, 0, 0, dpr * z, dpr * (this.w / 2 - this.cam.x * z), dpr * (this.h / 2 - this.cam.y * z));
+    ctx.imageSmoothingEnabled = false;
+    const view = { x0: this.cam.x - this.w / 2 / z, x1: this.cam.x + this.w / 2 / z, y0: this.cam.y - this.h / 2 / z, y1: this.cam.y + this.h / 2 / z };
+    this.drawGround(view, light);
+    this.drawStreet(view, light, game.tick);
+    this.drawLot(view);
+
+    const night = light < 0.5;
+    const labels = z * H >= 34;
+    for (const e of game.entities.values()) {
+      if (isShaft(e)) continue;
+      const x = e.x * U, y = -((e.top ?? e.floor) + 1) * H, w = e.w * U;
+      if (x > view.x1 || x + w < view.x0 || y > view.y1 || -e.floor * H < view.y0) continue;
+      this.drawRoom(e, x, y, w, night, labels);
+    }
+    for (const e of game.entities.values()) if (isShaft(e)) this.drawShaft(e, view, labels, alpha);
+    this.drawAgents(view, alpha);
+    this.drawOverlay(view);
+    this.drawGhost();
+    if (this.selected && game.entities.has(this.selected.id)) this.drawSelection(this.selected);
+  }
+
+  drawSun(m, groundY) {
+    const { ctx } = this;
+    const h = m / 60;
+    const isDay = h >= 6 && h <= 19.5;
+    const t = isDay ? (h - 6) / 13.5 : ((h + 24 - 19.5) % 24) / 10.5;
+    const x = this.w * (0.1 + 0.8 * t);
+    const y = Math.min(groundY, this.h) - Math.sin(Math.PI * t) * Math.min(this.h * 0.7, Math.max(groundY, 200) * 0.85) + 10;
+    ctx.beginPath();
+    ctx.arc(x, y, isDay ? 16 : 11, 0, Math.PI * 2);
+    ctx.fillStyle = isDay ? 'rgba(255,236,170,0.95)' : 'rgba(235,240,255,0.85)';
+    ctx.shadowColor = isDay ? 'rgba(255,220,120,0.8)' : 'rgba(200,210,255,0.6)';
+    ctx.shadowBlur = 30;
+    ctx.fill();
+    ctx.shadowBlur = 0;
+  }
+
+  drawSkyline(groundY, light, tick) {
+    const { ctx } = this;
+    if (groundY < 0) return;
+    const off = (this.cam.x * this.cam.zoom * 0.3) % 2400;
+    const far = mix('#2a3352', '#8ea3c4', light), near = mix('#1d2540', '#6f84a8', light);
+    for (const layer of [0, 1]) {
+      ctx.fillStyle = layer ? near : far;
+      const o = layer ? off : off * 0.5;
+      for (const b of this.skyline[layer]) {
+        for (const rep of [-2400, 0, 2400]) {
+          const x = b.x - o + rep;
+          if (x > this.w || x + b.w < 0) continue;
+          ctx.fillRect(x, groundY - b.h, b.w, b.h);
+          if (light < 0.5) {
+            ctx.fillStyle = 'rgba(255,214,130,0.55)';
+            for (const l of b.lights) if ((l.k + (tick >> 6)) % 9) ctx.fillRect(x + l.x, groundY - b.h + l.y, 2, 2);
+            ctx.fillStyle = layer ? near : far;
+          }
+        }
+      }
+    }
+  }
+
+  drawGround(view, light) {
+    const { ctx } = this;
+    ctx.fillStyle = dirtPattern(ctx);
+    ctx.fillRect(view.x0, 0, view.x1 - view.x0, Math.max(0, view.y1) + 10);
+    if (light < 1) { ctx.fillStyle = `rgba(5,8,18,${(1 - light) * 0.45})`; ctx.fillRect(view.x0, 0, view.x1 - view.x0, Math.max(0, view.y1) + 10); }
+    // Grass verge, kerb and pavement on the surface.
+    ctx.fillStyle = mix('#2f4a2a', '#5f9a4a', light); ctx.fillRect(view.x0, -2, view.x1 - view.x0, 2);
+    ctx.fillStyle = mix('#3e4248', '#9aa0a8', light); ctx.fillRect(view.x0, 0, view.x1 - view.x0, 3);
+    ctx.fillStyle = mix('#2b2e33', '#6b7079', light); ctx.fillRect(view.x0, 3, view.x1 - view.x0, 1);
+  }
+
+  // Street furniture outside the lot: trees and lamp posts, lit at night.
+  drawStreet(view, light, tick) {
+    const { ctx, game } = this;
+    const lw = game.lotWidth * U;
+    const night = light < 0.5;
+    const start = Math.floor(view.x0 / 48) * 48;
+    for (let x = start; x < view.x1; x += 48) {
+      if (x > -24 && x < lw + 24) continue;
+      const k = Math.abs(Math.round(x / 48)) % 3;
+      if (k === 0) {
+        ctx.fillStyle = mix('#3a2a1a', '#6b4a2b', light); ctx.fillRect(x + 11, -14, 2, 12);
+        ctx.fillStyle = mix('#1d3a20', '#3f8f4a', light); ctx.fillRect(x + 5, -26, 14, 13); ctx.fillRect(x + 8, -29, 8, 4);
+        ctx.fillStyle = mix('#24472a', '#56aa5f', light); ctx.fillRect(x + 7, -24, 4, 3); ctx.fillRect(x + 13, -21, 3, 3);
+      } else if (k === 1) {
+        ctx.fillStyle = '#3a3f48'; ctx.fillRect(x + 20, -30, 1.5, 28); ctx.fillRect(x + 20, -30, 6, 1.5);
+        ctx.fillStyle = night ? '#ffe08a' : '#d8dde4'; ctx.fillRect(x + 24, -29, 3, 1.5);
+        if (night) { ctx.fillStyle = 'rgba(255,224,138,0.12)'; ctx.beginPath(); ctx.moveTo(x + 25.5, -28); ctx.lineTo(x + 16, -2); ctx.lineTo(x + 35, -2); ctx.fill(); }
+      } else {
+        ctx.fillStyle = mix('#1d3a20', '#4f8f45', light); ctx.fillRect(x + 4, -6, 12, 4); ctx.fillRect(x + 6, -8, 8, 2);
+      }
+    }
+  }
+
+  drawClouds(light, tick, groundY) {
+    const { ctx } = this;
+    const col = light > 0.5 ? 'rgba(255,255,255,0.85)' : `rgba(150,160,190,${0.15 + light * 0.4})`;
+    const shadeCol = light > 0.5 ? 'rgba(210,225,240,0.9)' : 'rgba(90,100,130,0.3)';
+    const span = this.w + 400;
+    for (const c of this.clouds) {
+      const x = ((c.x * span + tick * c.speed - this.cam.x * this.cam.zoom * 0.15) % span + span) % span - 200;
+      const y = c.y * Math.max(120, Math.min(this.h, groundY) * 0.6);
+      const s = c.s;
+      ctx.fillStyle = col;
+      ctx.fillRect(x, y, 60 * s, 10 * s); ctx.fillRect(x + 10 * s, y - 8 * s, 30 * s, 10 * s); ctx.fillRect(x + 30 * s, y - 13 * s, 18 * s, 8 * s);
+      ctx.fillStyle = shadeCol; ctx.fillRect(x + 2 * s, y + 7 * s, 56 * s, 3 * s);
+    }
+  }
+
+  drawLot(view) {
+    const { ctx, game } = this;
+    const t = TIERS[game.tier];
+    const lw = game.lotWidth * U;
+    ctx.fillStyle = 'rgba(0,0,0,0.18)';
+    ctx.fillRect(0, 0, lw, -t.minFloor * H);
+    ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+    ctx.lineWidth = 1 / this.cam.zoom;
+    ctx.setLineDash([4 / this.cam.zoom, 4 / this.cam.zoom]);
+    ctx.beginPath();
+    for (const x of [0, lw]) { ctx.moveTo(x, -(t.maxFloor + 1) * H); ctx.lineTo(x, -t.minFloor * H); }
+    ctx.moveTo(0, -(t.maxFloor + 1) * H); ctx.lineTo(lw, -(t.maxFloor + 1) * H);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    if (this.showGrid) {
+      ctx.strokeStyle = 'rgba(255,255,255,0.07)';
+      ctx.beginPath();
+      const f0 = Math.max(t.minFloor, Math.floor(-view.y1 / H) - 1), f1 = Math.min(t.maxFloor + 1, Math.ceil(-view.y0 / H) + 1);
+      for (let f = f0; f <= f1; f++) { ctx.moveTo(0, -f * H); ctx.lineTo(lw, -f * H); }
+      if (this.cam.zoom > 0.9) for (let x = 0; x <= game.lotWidth; x++) { ctx.moveTo(x * U, -f0 * H); ctx.lineTo(x * U, -(f1 + 1) * H); }
+      ctx.stroke();
+    }
+  }
+
+  drawRoom(e, x, y, w, night, labels) {
+    const { ctx, game } = this;
+    const def = ROOMS[e.type];
+    const kind = def.kind;
+    const t = game.tick;
+    const leasable = kind === 'office' || kind === 'residential' || kind === 'datacenter';
+    const hh = ((e.top ?? e.floor) - e.floor + 1) * H;
+    const occupied = e.leased || !(leasable || kind === 'hotel');
+    const hourNow = game.minuteOfDay / 60;
+    const workHours = hourNow >= 7 && hourNow < 20 && (Math.floor(game.tick / TICKS_PER_DAY) % 7 < 5 || def.flex);
+    const lit = e.powered !== false && occupied && !(kind === 'office' && !workHours) && !(kind === 'commercial' && !isOpenNow(game, def) && night);
+
+    if (kind === 'solar') { this.drawSolar(e, x, y, w); return; }
+    if (e.damaged) { this.drawDamaged(e, x, y, w, labels); return; }
+
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(roomSprite(e, night, lit), x, y, w, hh);
+
+    // Live details on top of the cached sprite.
+    const fy = y + H - 2;
+    switch (e.type) {
+      case 'escalator': {
+        ctx.fillStyle = '#e9eef3';
+        const n = 6;
+        for (let i = 0; i < n; i++) {
+          const f = ((i / n + (t % 12) / 12 / n) % 1);
+          ctx.fillRect(x + 1 + f * (w - 4), y + 22 - f * 20, 2, 1);
+        }
+        break;
+      }
+      case 'datacenter':
+        if (e.leased && e.powered) for (let i = 0; i + 9 <= w - 2; i += 12) for (let k = 0; k < 5; k++) {
+          ctx.fillStyle = ((t + i * 7 + k * 13) % 11) < 6 ? '#58f29a' : '#1f6b45';
+          ctx.fillRect(x + 3 + i + 6, y + 7 + k * 3, 1, 1);
+          ctx.fillStyle = ((t + i * 3 + k * 5) % 7) < 3 ? '#ffb347' : '#5a3a12';
+          ctx.fillRect(x + 3 + i + 2, y + 8 + k * 3, 1, 1);
+        }
+        break;
+      case 'parking': {
+        const SW = STALL_W * U, n = Math.min(e.parked || 0, stallsOf(e));
+        for (let i = 0; i < n; i++) drawCarRear(ctx, x + i * SW + SW / 2, y + H - 3.6, (e.id * 31 + i * 17 + (i * i)) >>> 0, night);
+        break;
+      }
+      case 'battery': {
+        const p = game.power, frac = p.batteryCap ? p.stored / p.batteryCap : 0;
+        for (let i = 1; i + 6 <= w; i += 8) { const hh = 15 * frac; ctx.fillStyle = frac > 0.2 ? '#9be37d' : '#e3b27d'; ctx.fillRect(x + i + 2, y + 22 - hh, 2, hh); }
+        break;
+      }
+      case 'metro': {
+        const tx = ((t * 6) % (w + 400)) - 200;
+        if (tx > -180 && tx < w) {
+          ctx.save(); ctx.beginPath(); ctx.rect(x, y, w, H); ctx.clip();
+          ctx.fillStyle = '#c0c8d8'; ctx.fillRect(x + tx, y + 15, 180, 8);
+          ctx.fillStyle = '#3d5a80'; ctx.fillRect(x + tx, y + 19, 180, 1);
+          ctx.fillStyle = '#9fd0f5'; for (let i = 6; i < 176; i += 10) ctx.fillRect(x + tx + i, y + 16, 6, 2);
+          ctx.restore();
+        }
+        break;
+      }
+      case 'eventhall':
+        if (isOpenNow(game, def)) for (let i = 0; i < 6; i++) {
+          ctx.fillStyle = ['rgba(255,94,168,0.5)', 'rgba(94,225,255,0.5)', 'rgba(255,224,102,0.5)'][(i + (t >> 1)) % 3];
+          ctx.beginPath(); const bx = x + 14 + i * ((w - 50) / 6); ctx.moveTo(bx, y + 9); ctx.lineTo(bx - 6, y + 24); ctx.lineTo(bx + 6, y + 24); ctx.fill();
+        }
+        break;
+      case 'spire':
+        ctx.fillStyle = '#5b6b80'; ctx.fillRect(x + w / 2 - 1.5, y - H * 3, 3, H * 3);
+        ctx.fillRect(x + w / 2 - 6, y - 6, 12, 6);
+        ctx.fillStyle = t % 40 < 20 ? '#ff4d4d' : '#992222'; ctx.fillRect(x + w / 2 - 1.5, y - H * 3 - 3, 3, 3);
+        break;
+    }
+
+    if (!occupied && leasable) { ctx.fillStyle = 'rgba(40,44,56,0.35)'; ctx.fillRect(x, y + 2, w, hh - 4); }
+    if (night && !lit) { ctx.fillStyle = 'rgba(8,12,28,0.58)'; ctx.fillRect(x, y, w, hh); }
+    if (e.powered === false) { ctx.fillStyle = 'rgba(10,10,20,0.55)'; ctx.fillRect(x, y, w, hh); }
+    if (e.dirty && kind === 'hotel') { ctx.fillStyle = '#7a5b2a'; for (let i = 0; i < 5; i++) ctx.fillRect(x + 6 + i * 5, fy - 1 - (i % 2), 2, 1); }
+    if (e.pests) { ctx.fillStyle = '#2a1a0a'; for (let i = 0; i < e.w * 2; i++) ctx.fillRect(x + ((i * 37 + t) % (w - 2)), y + H - 4 - (i * 13 % 9), 1.6, 1); }
+    if (e.fire) this.drawFire(x, y, w, t);
+
+    this.drawFacade(e, x, y, w);
+
+    if (labels) {
+      let tag = '';
+      if (leasable && !e.leased) tag = def.sale ? 'FOR SALE' : 'FOR LEASE';
+      else if (e.fire) tag = 'FIRE!';
+      else if (e.pests) tag = 'PESTS';
+      else if (e.dirty) tag = 'NEEDS CLEANING';
+      else if (e.powered === false) tag = 'NO POWER';
+      else if (e.accessible === false && !['parking', 'battery', 'recycling', 'stairs', 'escalator'].includes(kind)) tag = 'NO ACCESS';
+      if (tag) {
+        const fs = Math.min(5, 11 / this.cam.zoom);
+        ctx.font = `700 ${fs}px Inter, system-ui, sans-serif`;
+        const tw = ctx.measureText(tag).width;
+        ctx.fillStyle = tag.startsWith('FOR') ? 'rgba(20,24,34,0.75)' : 'rgba(150,20,20,0.85)';
+        ctx.fillRect(x + 2, y + 4, tw + fs * 0.8, fs * 1.4);
+        ctx.fillStyle = '#fff';
+        ctx.fillText(tag, x + 2 + fs * 0.4, y + 4 + fs * 1.05);
+      }
+    }
+  }
+
+  // Exterior walls where a room meets open air, a parapet on exposed roofs, and a few rooftop props.
+  drawFacade(e, x, y, w) {
+    const { ctx, game } = this;
+    const hh = ((e.top ?? e.floor) - e.floor + 1) * H;
+    if (e.floor < 0) return;
+    const r = game.grid.get(e.floor);
+    const left = r ? r[e.x - 1] : 0, right = r ? r[e.x + e.w] : 0;
+    ctx.fillStyle = '#8b919c';
+    if (!left) { ctx.fillRect(x - 2, y, 2, hh); ctx.fillStyle = '#5d636e'; ctx.fillRect(x - 2, y, 1, hh); ctx.fillStyle = '#8b919c'; }
+    if (!right) { ctx.fillRect(x + w, y, 2, hh); ctx.fillStyle = '#5d636e'; ctx.fillRect(x + w + 1, y, 1, hh); }
+    let exposed = 0;
+    for (let i = e.x; i < e.x + e.w; i++) {
+      if (!this.cellAbove(e.top ?? e.floor, i)) {
+        exposed++;
+        ctx.fillStyle = '#9aa0aa'; ctx.fillRect(i * U, y - 3, U, 3);
+        ctx.fillStyle = '#c3c8d0'; ctx.fillRect(i * U, y - 3, U, 1);
+      }
+    }
+    if (exposed === e.w && e.w >= 6 && ROOMS[e.type].kind !== 'solar' && e.type !== 'spire') {
+      const k = e.id % 5;
+      const px = x + ((e.id * 13) % Math.max(1, w - 20)) + 4;
+      if (k === 0) { ctx.fillStyle = '#7d848f'; ctx.fillRect(px, y - 9, 12, 6); ctx.fillStyle = '#5d636e'; ctx.fillRect(px + 2, y - 8, 8, 1); ctx.fillRect(px + 2, y - 6, 8, 1); }
+      else if (k === 1) { ctx.fillStyle = '#6b4a2b'; ctx.fillRect(px, y - 14, 10, 8); ctx.fillStyle = '#5a3d22'; ctx.fillRect(px + 1, y - 6, 1, 3); ctx.fillRect(px + 8, y - 6, 1, 3); ctx.fillRect(px - 1, y - 15, 12, 1); }
+      else if (k === 2) { ctx.fillStyle = '#9aa0aa'; ctx.fillRect(px + 3, y - 18, 1, 15); ctx.fillRect(px, y - 14, 7, 1); ctx.fillStyle = '#ff4d4d'; ctx.fillRect(px + 2.5, y - 19, 2, 1.5); }
+    }
+  }
+
+  drawFire(x, y, w, t) {
+    const { ctx } = this;
+    ctx.fillStyle = 'rgba(255,90,20,0.35)'; ctx.fillRect(x, y, w, H);
+    for (let i = 0; i < w; i += 5) {
+      const h = 8 + ((i * 7 + t * 3) % 11);
+      ctx.fillStyle = (i + t) % 3 ? '#ff8c1a' : '#ffd23f';
+      ctx.beginPath(); ctx.moveTo(x + i, y + H - 2); ctx.lineTo(x + i + 2.5, y + H - 2 - h); ctx.lineTo(x + i + 5, y + H - 2); ctx.fill();
+    }
+    ctx.fillStyle = 'rgba(60,60,60,0.5)'; ctx.fillRect(x, y - 6, w, 6);
+  }
+
+  drawDamaged(e, x, y, w, labels) {
+    const { ctx } = this;
+    ctx.fillStyle = '#2b2622'; ctx.fillRect(x, y, w, H);
+    ctx.strokeStyle = '#4a3f36'; ctx.lineWidth = 1;
+    ctx.beginPath(); for (let i = 0; i < w; i += 9) { ctx.moveTo(x + i, y + H); ctx.lineTo(x + i + 6, y + 4); } ctx.stroke();
+    ctx.fillStyle = '#2d3038'; ctx.fillRect(x, y + H - 2, w, 2);
+    if (labels) { ctx.font = '600 6px Inter, system-ui, sans-serif'; ctx.fillStyle = '#ff8a5b'; ctx.fillText('BURNED OUT: REBUILD', x + 3, y + 10); }
+  }
+
+  cellAbove(floor, x) {
+    const r = this.game.grid.get(floor + 1);
+    return r ? r[x] : 0;
+  }
+
+  drawSolar(e, x, y, w) {
+    const { ctx, game } = this;
+    const on = solarExposed(game, e);
+    ctx.fillStyle = '#5b606b';
+    ctx.fillRect(x, y + H - 3, w, 3);
+    for (let i = 0; i < e.w; i += 2) {
+      ctx.save();
+      ctx.translate(x + i * U + U, y + H - 6);
+      ctx.rotate(-0.45);
+      ctx.fillStyle = on ? '#24427a' : '#3c3f47';
+      ctx.fillRect(-U, -6, U * 2 - 1, 9);
+      ctx.strokeStyle = 'rgba(160,200,255,0.5)';
+      ctx.lineWidth = 0.5;
+      ctx.strokeRect(-U, -6, U * 2 - 1, 9);
+      ctx.restore();
+      ctx.fillStyle = '#777';
+      ctx.fillRect(x + i * U + U - 0.5, y + H - 7, 1, 4);
+    }
+  }
+
+  drawShaft(s, view, labels, alpha) {
+    const { ctx, game } = this;
+    const x = s.x * U, w = s.w * U;
+    const yTop = -(s.top + 1) * H, yBot = -s.floor * H;
+    if (x > view.x1 || x + w < view.x0 || yTop > view.y1 || yBot < view.y0) return;
+    const et = ROOMS[s.type].etype;
+    const wall = et === 'service' ? '#2e2a26' : et === 'express' ? '#22232f' : '#262a33';
+    ctx.fillStyle = wall;
+    ctx.fillRect(x, yTop, w, yBot - yTop);
+    // Brickwork hint, guide rails and the machine room cap.
+    ctx.fillStyle = shade(wall, 0.08);
+    for (let yy = yTop; yy < yBot; yy += 4) ctx.fillRect(x + ((yy / 4) % 2 ? 0 : 3), yy, w, 0.5);
+    ctx.fillStyle = '#4a505c'; ctx.fillRect(x + 1, yTop, 1, yBot - yTop); ctx.fillRect(x + w - 2, yTop, 1, yBot - yTop);
+    ctx.fillStyle = et === 'express' ? '#8a7020' : '#4a505c'; ctx.fillRect(x - 1, yTop - 4, w + 2, 4);
+    ctx.fillStyle = '#2d3038'; ctx.fillRect(x + 2, yTop - 3, w - 4, 2);
+    if (et === 'express') { ctx.fillStyle = '#c9a227'; ctx.fillRect(x, yTop, 1, yBot - yTop); ctx.fillRect(x + w - 1, yTop, 1, yBot - yTop); }
+    for (let f = s.floor; f <= s.top; f++) {
+      const fy = -(f + 1) * H;
+      ctx.fillStyle = '#2d3038'; ctx.fillRect(x, -f * H - 2, w, 2);
+      if (s.served[f]) {
+        const q = s.queues[f];
+        const calling = q && (q.up.length || q.down.length);
+        ctx.fillStyle = calling ? '#ffb347' : '#7fd1ff'; ctx.fillRect(x - 2, fy + 12, 1.5, 2);
+      }
+    }
+    // Landing doors and floor plates on every served floor.
+    const big = this.cam.zoom * H >= 40;
+    for (let f = s.floor; f <= s.top; f++) {
+      if (!s.served[f]) continue;
+      const fy = -(f + 1) * H;
+      ctx.fillStyle = '#8a909a'; ctx.fillRect(x + 1.5, fy + 6, w - 3, H - 8);
+      ctx.fillStyle = '#5d636e'; ctx.fillRect(x + 2, fy + 6.5, w - 4, H - 9);
+      ctx.fillStyle = '#727986'; ctx.fillRect(x + 2.5, fy + 7, (w - 5) / 2 - 0.25, H - 10); ctx.fillRect(x + w / 2 + 0.25, fy + 7, (w - 5) / 2 - 0.25, H - 10);
+      ctx.fillStyle = '#9aa1ac'; ctx.fillRect(x + 3, fy + 7, 0.5, H - 10); ctx.fillRect(x + w / 2 + 0.75, fy + 7, 0.5, H - 10);
+      ctx.fillStyle = '#1a1d24'; ctx.fillRect(x + w / 2 - 3, fy + 3, 6, 2.5);
+      if (big) { ctx.font = '700 2.2px Inter, system-ui, sans-serif'; ctx.fillStyle = '#ffb347'; ctx.textAlign = 'center'; ctx.fillText(String(f), x + w / 2, fy + 5); ctx.textAlign = 'left'; }
+    }
+    // Machine room sheave, turning while any car moves.
+    const moving = s.cars.some((c) => c.moving);
+    const sx = x + w / 2, sy = yTop - 2;
+    ctx.fillStyle = '#3a3f48'; ctx.beginPath(); ctx.arc(sx, sy, 2.2, 0, 7); ctx.fill();
+    ctx.strokeStyle = '#9aa0aa'; ctx.lineWidth = 0.4;
+    const ang = moving ? game.tick * 0.9 : 0;
+    ctx.beginPath(); for (let k = 0; k < 3; k++) { const a2 = ang + (k * Math.PI) / 3; ctx.moveTo(sx - Math.cos(a2) * 2, sy - Math.sin(a2) * 2); ctx.lineTo(sx + Math.cos(a2) * 2, sy + Math.sin(a2) * 2); } ctx.stroke();
+
+    const n = s.cars.length;
+    const cw = (w - 4) / n;
+    s.cars.forEach((c, i) => {
+      const fl = c.prev != null ? c.prev + (c.floor - c.prev) * alpha : c.floor;
+      const cx = x + 2 + i * cw, cy = -(fl + 1) * H + 3, ch = H - 5;
+      // Hoist cables and a counterweight that travels the other way.
+      ctx.fillStyle = '#6b717c'; ctx.fillRect(cx + cw / 2 - 0.4, yTop, 0.3, cy - yTop); ctx.fillRect(cx + cw / 2 + 0.1, yTop, 0.3, cy - yTop);
+      const cwY = yTop + (yBot - cy - ch) * 0.98;
+      ctx.fillStyle = '#4a4f59'; ctx.fillRect(cx + cw - 1.6, Math.min(cwY, yBot - 8), 1.2, 7);
+      ctx.fillStyle = '#6b717c'; ctx.fillRect(cx + cw - 1.15, yTop, 0.3, Math.max(0, Math.min(cwY, yBot - 8) - yTop));
+      const body = c.broken ? '#b84a4a' : et === 'express' ? '#c9a24a' : et === 'service' ? '#8a7a66' : '#b8bec8';
+      // Cab: crosshead, frame, lit interior.
+      ctx.fillStyle = shade(body, -0.45); ctx.fillRect(cx + 0.25, cy - 1, cw - 0.5, ch + 1.5);
+      ctx.fillStyle = shade(body, -0.15); ctx.fillRect(cx + 0.25, cy - 1, cw - 0.5, 1.5);
+      const ix = cx + 1, iw = cw - 2, iy = cy + 1.5, ih = ch - 2.5;
+      ctx.fillStyle = c.broken ? '#5a2a2a' : '#fff3d0'; ctx.fillRect(ix, iy, iw, ih);
+      ctx.fillStyle = 'rgba(255,255,255,0.55)'; ctx.fillRect(ix, iy, iw, 0.5);
+      ctx.fillStyle = '#c9b48a'; ctx.fillRect(ix, iy + ih * 0.55, iw, 0.4);
+      const shown = Math.max(0, Math.min(Math.floor((iw - 1) / 3.6), c.passengers.length));
+      for (let k = 0; k < shown; k++) { const a = c.passengers[k]; drawPerson(ctx, ix + 2.2 + k * 3.6, iy + ih, a.kind, a.id, a.stress, 0); }
+      // Doors slide apart while open; a vision strip shows who is inside.
+      const open = c.door > 0 ? 0.85 : 0;
+      const dw = (iw / 2) * (1 - open);
+      if (dw > 0.1) {
+        const steel = ctx.createLinearGradient(ix, 0, ix + iw, 0);
+        steel.addColorStop(0, shade(body, -0.15)); steel.addColorStop(0.3, shade(body, 0.25)); steel.addColorStop(0.5, shade(body, -0.05)); steel.addColorStop(0.75, shade(body, 0.2)); steel.addColorStop(1, shade(body, -0.2));
+        ctx.fillStyle = steel;
+        ctx.fillRect(ix, iy, dw, ih); ctx.fillRect(ix + iw - dw, iy, dw, ih);
+        ctx.fillStyle = shade(body, 0.3); ctx.fillRect(ix + 0.4, iy + 0.5, 0.4, ih - 1); ctx.fillRect(ix + iw - dw + 0.4, iy + 0.5, 0.4, ih - 1);
+        ctx.fillStyle = shade(body, -0.3); ctx.fillRect(ix + dw - 0.3, iy, 0.3, ih); ctx.fillRect(ix + iw - 0.3, iy, 0.3, ih);
+        // Re-reveal heads through a glazed strip near the top of each door.
+        ctx.save(); ctx.beginPath(); ctx.rect(ix, iy + ih - 16.5, iw, 5); ctx.clip();
+        ctx.fillStyle = '#fff3d0'; ctx.fillRect(ix, iy + ih - 16.5, iw, 5);
+        for (let k = 0; k < shown; k++) { const a = c.passengers[k]; drawPerson(ctx, ix + 2.2 + k * 3.6, iy + ih, a.kind, a.id, a.stress, 0); }
+        ctx.fillStyle = 'rgba(150,200,235,0.35)'; ctx.fillRect(ix, iy + ih - 16.5, iw, 5);
+        ctx.restore();
+        ctx.fillStyle = shade(body, -0.35); ctx.fillRect(ix, iy + ih - 16.75, iw, 0.25); ctx.fillRect(ix, iy + ih - 11.5, iw, 0.25);
+      }
+      ctx.fillStyle = shade(body, -0.5); ctx.fillRect(cx + 0.25, cy + ch - 0.5, cw - 0.5, 1);
+      // Direction display above the doors.
+      ctx.fillStyle = '#111'; ctx.fillRect(cx + cw / 2 - 1.5, cy - 0.75, 3, 1.25);
+      ctx.fillStyle = c.broken ? '#ff4d4d' : c.dir ? '#ffb347' : '#7fe08a';
+      if (c.dir > 0) { ctx.fillRect(cx + cw / 2 - 0.25, cy - 0.6, 0.5, 0.3); ctx.fillRect(cx + cw / 2 - 0.75, cy - 0.3, 1.5, 0.3); }
+      else if (c.dir < 0) { ctx.fillRect(cx + cw / 2 - 0.75, cy - 0.6, 1.5, 0.3); ctx.fillRect(cx + cw / 2 - 0.25, cy - 0.3, 0.5, 0.3); }
+      else ctx.fillRect(cx + cw / 2 - 0.5, cy - 0.55, 1, 0.5);
+      if (c.broken) {
+        ctx.strokeStyle = '#fff'; ctx.lineWidth = 0.8;
+        ctx.beginPath(); ctx.moveTo(cx + 1, cy + 2); ctx.lineTo(cx + cw - 2, cy + ch - 3); ctx.moveTo(cx + cw - 2, cy + 2); ctx.lineTo(cx + 1, cy + ch - 3); ctx.stroke();
+      }
+    });
+    for (const key in s.queues) {
+      const q = s.queues[key];
+      const count = q.up.length + q.down.length;
+      if (!count) continue;
+      const f = +key, fy = -f * H - 2;
+      const shown = Math.min(count, 10);
+      for (let k = 0; k < shown; k++) {
+        const a = (k < q.up.length ? q.up : q.down)[k < q.up.length ? k : k - q.up.length];
+        if (a) drawPerson(ctx, x - 3 - k * 3.6, fy, a.kind, a.id, a.stress, 0);
+      }
+      if (count > 10 && labels) {
+        ctx.font = '700 6px Inter, system-ui, sans-serif';
+        ctx.fillStyle = '#ff6b6b';
+        ctx.fillText('+' + (count - 10), x - 5 - shown * 3.6 - 10, fy - 6);
+      }
+    }
+  }
+
+  drawAgents(view, alpha) {
+    const { ctx, game } = this;
+    const f0 = Math.floor(-view.y1 / H) - 1, f1 = Math.ceil(-view.y0 / H) + 1;
+    const x0 = view.x0 / U - 2, x1 = view.x1 / U + 2;
+    const showInside = this.cam.zoom * H >= 22;
+    for (const a of game.agents) {
+      if (a.dead || a.floor < f0 || a.floor > f1) continue;
+      if (a.state === 'walking') {
+        const x = a.pf === a.floor && a.px != null ? a.px + (a.x - a.px) * alpha : a.x;
+        if (x < x0 || x > x1) continue;
+        drawPerson(ctx, x * U, -a.floor * H - 2, a.kind, a.id, a.stress, Math.floor(x * 1.5) % 2);
+      } else if (showInside && a.state === 'inRoom' && a.roomId) {
+        if (a.x < x0 || a.x > x1) continue;
+        const room = game.entities.get(a.roomId);
+        if (!room || room.fire || room.damaged) continue;
+        const kind = ROOMS[room.type].kind;
+        if (kind === 'parking' || kind === 'battery' || kind === 'recycling') continue;
+        // Residents and guests sleep at night: don't draw them in their rooms.
+        const m = game.minuteOfDay;
+        if ((kind === 'residential' || kind === 'hotel') && (m < 360 || m > 1380)) continue;
+        drawPerson(ctx, a.x * U, -a.floor * H - 2, a.kind, a.id, a.stress, 0);
+      }
+    }
+  }
+
+  drawOverlay(view) {
+    const { ctx, game } = this;
+    const ov = this.overlay;
+    if (ov === 'none') return;
+    for (const e of game.entities.values()) {
+      if (isShaft(e)) {
+        if (ov !== 'traffic') continue;
+        const wc = waitingCount(e);
+        ctx.fillStyle = `rgba(255,80,80,${Math.min(0.7, wc / 40)})`;
+        ctx.fillRect(e.x * U, -(e.top + 1) * H, e.w * U, (e.top - e.floor + 1) * H);
+        continue;
+      }
+      const def = ROOMS[e.type];
+      const x = e.x * U, y = -((e.top ?? e.floor) + 1) * H, w = e.w * U, hh = ((e.top ?? e.floor) - e.floor + 1) * H;
+      if (x > view.x1 || x + w < view.x0 || y > view.y1 || y + H < view.y0) continue;
+      let color = null;
+      if (ov === 'satisfaction') {
+        if (['office', 'residential', 'hotel'].includes(def.kind) && (e.leased || def.kind === 'hotel')) color = satColor(e.sat);
+        else color = 'rgba(30,30,40,0.6)';
+      } else if (ov === 'power') {
+        if (def.kind === 'solar') color = solarExposed(game, e) ? 'rgba(255,214,0,0.8)' : 'rgba(120,120,120,0.7)';
+        else if (def.kind === 'battery') color = 'rgba(120,230,140,0.7)';
+        else if (e.powered === false) color = 'rgba(230,40,40,0.75)';
+        else if (def.power) color = `rgba(255,190,60,${Math.min(0.7, 0.1 + def.power / 40)})`;
+        else color = 'rgba(30,30,40,0.5)';
+      } else if (ov === 'traffic') {
+        color = e.accessible === false ? 'rgba(230,40,40,0.7)' : 'rgba(20,25,40,0.45)';
+      }
+      if (color) {
+        ctx.globalAlpha = 0.6;
+        ctx.fillStyle = color;
+        ctx.fillRect(x, y, w, hh - 2);
+        ctx.globalAlpha = 1;
+      }
+    }
+  }
+
+  drawGhost() {
+    const gh = this.ghost;
+    if (!gh) return;
+    const { ctx } = this;
+    const lo = Math.min(gh.floor, gh.top ?? gh.floor), hi = Math.max(gh.floor, gh.top ?? gh.floor);
+    const x = gh.x * U, y = -(hi + 1) * H, w = gh.w * U, h = (hi - lo + 1) * H;
+    ctx.fillStyle = gh.ok ? 'rgba(90,220,140,0.30)' : 'rgba(240,80,80,0.30)';
+    ctx.fillRect(x, y, w, h);
+    ctx.strokeStyle = gh.ok ? '#5adc8c' : '#f05050';
+    ctx.lineWidth = 1.5 / this.cam.zoom;
+    ctx.strokeRect(x, y, w, h);
+    const z = this.cam.zoom;
+    ctx.font = `600 ${11 / z}px Inter, system-ui, sans-serif`;
+    const text = gh.ok ? `$${gh.cost.toLocaleString('en-US')}` : gh.reason;
+    const tw = ctx.measureText(text).width;
+    ctx.fillStyle = 'rgba(12,14,20,0.85)';
+    ctx.fillRect(x, y - 18 / z, tw + 10 / z, 15 / z);
+    ctx.fillStyle = gh.ok ? '#bff5d2' : '#ffb3b3';
+    ctx.fillText(text, x + 5 / z, y - 7 / z);
+  }
+
+  drawSelection(e) {
+    const { ctx } = this;
+    const top = e.top ?? e.floor;
+    ctx.strokeStyle = '#ffe066';
+    ctx.lineWidth = 2 / this.cam.zoom;
+    ctx.setLineDash([5 / this.cam.zoom, 3 / this.cam.zoom]);
+    ctx.strokeRect(e.x * U, -(top + 1) * H, e.w * U, (top - e.floor + 1) * H);
+    ctx.setLineDash([]);
+  }
+}
+
+function makeSkyline() {
+  const r = new Rng(42);
+  return [0, 1].map((layer) => {
+    const out = [];
+    for (let x = 0; x < 2400;) {
+      const w = r.int(30, 90), h = layer ? r.int(40, 160) : r.int(80, 260);
+      const lights = [];
+      for (let k = 0; k < (w * h) / 220; k++) lights.push({ x: r.int(3, w - 5), y: r.int(4, h - 4), k: r.int(0, 50) });
+      out.push({ x, w, h, lights });
+      x += w + r.int(2, layer ? 30 : 12);
+    }
+    return out;
+  });
+}

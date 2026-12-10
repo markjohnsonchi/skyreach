@@ -1,0 +1,634 @@
+// DOM user interface: top bar, build palette, inspector, side cards, toasts and modals.
+import { ROOMS, CATEGORIES, TIERS, RENT_LEVELS, SPEEDS, POWER, MAX_CARS, SKY_LOBBY_EVERY, SERVICES, MAX_TIER, isShaft, stallsOf } from './config.js';
+import { SCENARIOS } from './scenarios.js';
+import { tierProgress, solarExposed } from './economy.js';
+import { canDemolish, demolish } from './world.js';
+import { newCar, invalidateRoutes, ejectShaft, waitingCount, canStop } from './transit.js';
+import { occupantsOf } from './agents.js';
+import { EVENTS, repairCost } from './events.js';
+import { previewSprite } from './sprites.js';
+import { hasLocalSave } from './save.js';
+
+const $ = (s) => document.querySelector(s);
+const money = (n) => (n < 0 ? '−$' : '$') + Math.abs(Math.round(n)).toLocaleString('en-US');
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const OVERLAYS = [['none', 'View'], ['satisfaction', 'Mood'], ['power', 'Power'], ['traffic', 'Traffic']];
+
+export class UI {
+  constructor(app) {
+    this.app = app;
+    this.tool = 'inspect';
+    this.inspected = null;
+    this.buildSpeed();
+    this.buildOverlay();
+    $('#btn-finance').onclick = () => this.showFinance();
+    $('#btn-log').onclick = () => this.showLog();
+    $('#btn-menu').onclick = () => this.showPauseMenu();
+    $('#modal').addEventListener('click', (e) => { if (e.target.id === 'modal' && this.app.game) this.closeModal(); });
+  }
+
+  get game() { return this.app.game; }
+
+  // ---------- top bar ----------
+  buildSpeed() {
+    const el = $('#speed');
+    el.innerHTML = SPEEDS.map((s, i) => `<button data-i="${i}" title="${s ? s + '× speed' : 'Pause'} (${i === 0 ? 'Space' : i})">${s ? s + '×' : '❚❚'}</button>`).join('');
+    el.onclick = (e) => { const b = e.target.closest('button'); if (b) this.app.setSpeed(+b.dataset.i); };
+  }
+
+  buildOverlay() {
+    const el = $('#overlay');
+    el.innerHTML = OVERLAYS.map(([k, n]) => `<button data-k="${k}" title="Overlay: ${n} (O)">${n}</button>`).join('');
+    el.onclick = (e) => { const b = e.target.closest('button'); if (b) this.setOverlay(b.dataset.k); };
+    this.setOverlay('none');
+  }
+
+  setOverlay(k) {
+    this.app.renderer.overlay = k;
+    for (const b of document.querySelectorAll('#overlay button')) b.classList.toggle('on', b.dataset.k === k);
+  }
+
+  cycleOverlay() {
+    const i = OVERLAYS.findIndex(([k]) => k === this.app.renderer.overlay);
+    this.setOverlay(OVERLAYS[(i + 1) % OVERLAYS.length][0]);
+  }
+
+  syncSpeed() {
+    for (const b of document.querySelectorAll('#speed button')) b.classList.toggle('on', +b.dataset.i === this.app.speedIndex);
+  }
+
+  // ---------- palette ----------
+  buildPalette() {
+    const g = this.game;
+    this.styleOf = this.styleOf || {};
+    let html = `<div class="tools-top">
+      <button class="tool" data-t="inspect" title="Inspect (Esc)"><span class="nm">Inspect</span></button>
+      <button class="tool" data-t="demolish" title="Demolish (X)"><span class="nm">Demolish</span></button></div>`;
+    for (const cat of CATEGORIES) {
+      html += `<h4>${cat}</h4>`;
+      for (const [k, d] of Object.entries(ROOMS)) {
+        if (d.cat !== cat || d.variantOf) continue;
+        const locked = d.tier > g.tier;
+        const styles = d.group ? Object.values(ROOMS).filter((r) => r.group === d.group).length : 0;
+        const cost = styles ? `${styles} styles` : d.drag === 'h' ? `${money(d.cost)}/u` : money(d.cost);
+        html += `<button class="tool ${locked ? 'locked' : ''}" data-t="${k}" title="${esc(d.groupName ? d.groupName : d.desc)}">
+          <span class="sw" style="background:${d.color}"></span><span class="nm">${d.groupName || d.name}</span><span class="cost">${locked ? 'T' + d.tier : cost}</span></button>`;
+      }
+    }
+    html += `<div id="styles" class="styles hidden"></div><div class="desc" id="tool-desc"></div>`;
+    const el = $('#palette');
+    el.innerHTML = html;
+    el.onclick = (e) => {
+      const s = e.target.closest('[data-style]');
+      if (s) {
+        const t = s.dataset.style;
+        if (ROOMS[t].tier > this.game.tier) { this.toast({ msg: `${ROOMS[t].name} unlocks at Tier ${ROOMS[t].tier}.`, tone: 'warn' }); return; }
+        this.styleOf[ROOMS[t].group] = t;
+        this.setTool(t);
+        return;
+      }
+      const b = e.target.closest('.tool');
+      if (!b) return;
+      let t = b.dataset.t;
+      if (ROOMS[t] && ROOMS[t].tier > this.game.tier) { this.toast({ msg: `${ROOMS[t].name} unlocks at Tier ${ROOMS[t].tier}.`, tone: 'warn' }); return; }
+      if (ROOMS[t]?.group) t = this.styleOf[ROOMS[t].group] || t;
+      this.setTool(t);
+    };
+    this.paletteTier = g.tier;
+    this.setTool(this.tool);
+  }
+
+  // Style picker for grouped rooms (cafés, shops, restaurants): six variants with live previews.
+  renderStyles(t) {
+    const box = $('#styles');
+    if (!box) return;
+    const d = ROOMS[t];
+    if (!d?.group) { box.classList.add('hidden'); box.innerHTML = ''; this._stylesGroup = null; return; }
+    box.classList.remove('hidden');
+    const leaderBtn = document.querySelector(`#palette .tool[data-t="${d.variantOf || t}"]`);
+    if (leaderBtn && leaderBtn.nextElementSibling !== box) leaderBtn.after(box);
+    if (this._stylesGroup !== d.group || this._stylesTier !== this.game.tier) {
+      const members = Object.entries(ROOMS).filter(([, r]) => r.group === d.group);
+      box.innerHTML = `<div class="styles-h">Choose a style</div>` + members.map(([k, r]) => {
+        const locked = r.tier > this.game.tier;
+        return `<button class="style ${locked ? 'locked' : ''}" data-style="${k}" title="${esc(r.desc)}">
+          <canvas width="${r.w * 8 * 2}" height="56" data-prev="${k}"></canvas>
+          <span class="nm">${r.name}</span><span class="cost">${locked ? 'Tier ' + r.tier : money(r.cost)} · w${r.w}</span></button>`;
+      }).join('');
+      for (const c of box.querySelectorAll('canvas[data-prev]')) {
+        const k = c.dataset.prev;
+        const ctx = c.getContext('2d');
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(previewSprite(k, ROOMS[k].w), 0, 0, c.width, c.height);
+      }
+      this._stylesGroup = d.group;
+      this._stylesTier = this.game.tier;
+    }
+    for (const b of box.querySelectorAll('[data-style]')) b.classList.toggle('on', b.dataset.style === t);
+    box.scrollIntoView({ block: 'nearest' });
+  }
+
+  setTool(t) {
+    this.tool = t;
+    const leader = ROOMS[t]?.variantOf || t;
+    for (const b of document.querySelectorAll('#palette .tool')) b.classList.toggle('on', b.dataset.t === leader);
+    this.renderStyles(t);
+    const d = ROOMS[t];
+    const desc = $('#tool-desc');
+    if (desc) desc.textContent = d ? `${d.group ? d.name + ': ' : ''}${d.desc} Width ${d.w}${d.drag === 'h' ? ' per unit' : ''}.${d.group ? ` Spend ~$${d.spend}, ${d.open[0]}:00–${d.open[1]}:00.` : ''}` :
+      t === 'demolish' ? 'Click something to tear it down. No refunds.' : 'Click anything to inspect it. Drag to pan.';
+    this.app.renderer.showGrid = !!d;
+    this.app.renderer.ghost = null;
+    const hints = {
+      lobby: 'Drag horizontally to lay a lobby',
+      lobby2: 'Drag horizontally to lay a double-height lobby (2 floors)',
+      parking: 'Basement: drag horizontally to add stalls (3 units each)',
+      elevator: 'Drag vertically to set the shaft span (max 30 floors)',
+      express: 'Drag vertically: express cars stop only at lobby floors and basements',
+      service: 'Drag vertically: staff-only shaft, max 30 floors',
+      inspect: 'Drag to pan · scroll to pan · pinch/ctrl+scroll to zoom',
+      demolish: 'Click to demolish · Esc to cancel',
+    };
+    $('#hint').textContent = hints[t] || (d ? 'Click to build · drag sideways to build a row · right-click/Esc to cancel' : '');
+  }
+
+  // ---------- periodic refresh ----------
+  update() {
+    const g = this.game;
+    if (!g) return;
+    if (this.paletteTier !== g.tier) this.buildPalette();
+    $('#s-money').textContent = money(g.money);
+    $('#s-money').style.color = g.money < 0 ? 'var(--bad)' : '';
+    const t = g.stats.today;
+    const net = t.income - t.expense;
+    $('#s-delta').textContent = `today ${net >= 0 ? '+' : ''}${money(net)}`;
+    $('#s-clock').textContent = g.clock();
+    $('#s-pop').textContent = g.population().toLocaleString('en-US');
+    $('#s-tier').textContent = `${'★'.repeat(Math.min(5, g.tier))}${'☆'.repeat(Math.max(0, 5 - g.tier))}${g.tier >= MAX_TIER ? ' ✦' : ''}`;
+    $('#s-tier').title = `Tier ${g.tier}: ${TIERS[g.tier].name}`;
+    $('#s-sat').textContent = Math.round(g.avgSat) + '%';
+    const p = g.power;
+    const supply = p.gridCapNow + p.solar + (p.batteryCap ? POWER.batteryRate : 0);
+    const frac = supply ? Math.min(1, p.demand / supply) : 0;
+    const bar = $('#s-power-bar');
+    bar.style.width = frac * 100 + '%';
+    bar.style.background = p.shortage > 0 ? 'var(--bad)' : frac > 0.85 ? 'var(--warn)' : 'var(--good)';
+    $('#s-power').textContent = `${Math.round(p.demand)} / ${Math.round(p.gridCapNow + p.solar)} kW`;
+    this.updateProgress();
+    this.updatePower();
+    this.updateServices();
+    this.updateEvent();
+    this.refreshInspector();
+  }
+
+  updateEvent() {
+    const ev = this.game.activeEvent;
+    const el = $('#event');
+    if (!ev) { el.classList.add('hidden'); return; }
+    const d = EVENTS[ev.kind];
+    el.classList.remove('hidden');
+    el.innerHTML = `<h5 style="margin-top:0">Today</h5><h3>${d.name}</h3><div class="sub" style="margin:0">${d.desc}</div>`;
+  }
+
+  updateProgress() {
+    const g = this.game;
+    const sc = g.scenario;
+    let html = `<h5 style="margin-top:0">${esc(sc.tag)}</h5><h3>${esc(sc.name)}</h3>`;
+    if (sc.goals.length) {
+      html += `<h5>Objectives${g.goalsDone ? ' · complete' : ''}</h5>`;
+      for (const goal of sc.goals) {
+        const ok = goal.done(g);
+        html += `<div class="goal ${ok ? 'ok' : ''}"><span class="ck">${ok ? '✔' : '○'}</span><span>${esc(goal.label)}</span><small>${esc(goal.progress(g))}</small></div>`;
+      }
+    }
+    const tp = tierProgress(g);
+    if (tp) {
+      html += `<h5>Next: Tier ${tp.tier} · ${tp.name}</h5>`;
+      for (const it of tp.items) html += `<div class="goal ${it.ok ? 'ok' : ''}"><span class="ck">${it.ok ? '✔' : '○'}</span><span>${esc(it.label)}</span><small>${esc(it.now)}</small></div>`;
+      html += `<div class="sub" style="margin:4px 0 0">Checked every midnight. Unlocks height up to floor ${TIERS[tp.tier].maxFloor}.</div>`;
+    } else html += `<h5>Tier 5 · ${TIERS[5].name}</h5><div class="sub">Top tier reached. Height limit: floor ${TIERS[5].maxFloor}.</div>`;
+    if (html !== this._progHtml) { $('#progress').innerHTML = html; this._progHtml = html; }
+  }
+
+  updatePower() {
+    const g = this.game;
+    const p = g.power;
+    const el = $('#powercard');
+    if (!el.dataset.built) {
+      el.innerHTML = `<h5 style="margin-top:0">Energy</h5>
+        <div class="kv"><span>Demand</span><b data-p="demand"></b></div>
+        <div class="kv"><span>Solar</span><b data-p="solar"></b></div>
+        <div class="kv"><span>Battery</span><b data-p="battery"></b></div>
+        <div class="kv"><span>Grid draw / capacity</span><b data-p="grid"></b></div>
+        <div class="kv"><span>Price now</span><b data-p="price"></b></div>
+        <div class="kv"><span>Grid share yesterday</span><b data-p="share"></b></div>
+        <div class="chip bad hidden" data-p="short" style="margin-top:6px;display:inline-block"></div>
+        <div class="row"><button class="btn" data-p="upgrade">Upgrade grid +${POWER.gridStep} kW · ${money(POWER.gridStepCost)}</button></div>`;
+      el.dataset.built = '1';
+      el.querySelector('[data-p=upgrade]').onclick = () => { if (!this.game.upgradeGrid()) this.toast({ msg: 'Not enough money for a grid upgrade.', tone: 'bad' }); };
+    }
+    const set = (k, v) => { el.querySelector(`[data-p=${k}]`).textContent = v; };
+    set('demand', `${p.demand.toFixed(0)} kW`);
+    set('solar', `${p.solar.toFixed(0)} kW`);
+    set('battery', p.batteryCap ? `${Math.round((p.stored / p.batteryCap) * 100)}% ${p.battery > 0.5 ? '▼' : p.battery < -0.5 ? '▲' : ''}` : 'none');
+    set('grid', `${p.grid.toFixed(0)} / ${p.gridCapNow.toFixed(0)} kW`);
+    set('price', `$${p.price.toFixed(2)}/kWh${p.price > POWER.priceOffPeak * (g.scenario.priceMult || 1) ? ' · peak' : ''}`);
+    const share = g.gridShareYesterday();
+    set('share', isFinite(share) ? Math.round(share * 100) + '%' : '—');
+    const sh = el.querySelector('[data-p=short]');
+    sh.classList.toggle('hidden', !(p.shortage > 0));
+    sh.textContent = `Brownout: ${p.shortage.toFixed(0)} kW short`;
+    el.querySelector('[data-p=upgrade]').disabled = g.money < POWER.gridStepCost;
+  }
+
+  // ---------- inspector ----------
+  inspect(ent) {
+    this.inspected = ent;
+    this.app.renderer.selected = ent;
+    const el = $('#inspector');
+    if (!ent) { el.classList.add('hidden'); el.innerHTML = ''; return; }
+    el.classList.remove('hidden');
+    isShaft(ent) ? this.buildShaftInspector(ent, el) : this.buildRoomInspector(ent, el);
+    this.refreshInspector();
+  }
+
+  buildRoomInspector(e, el) {
+    const def = ROOMS[e.type];
+    const k = def.kind;
+    const leasable = k === 'office' || k === 'residential' || k === 'datacenter' || k === 'hotel';
+    let html = `<h3>${def.name}</h3><div class="sub">Floor ${e.floor} · ${e.w} units wide</div><div class="chips" data-i="chips"></div>`;
+    html += `<div class="row hidden" data-i="repairrow"><button class="btn primary" data-i="repair"></button></div>`;
+    if (k === 'office' || k === 'residential' || k === 'hotel') {
+      html += `<h5>Satisfaction</h5><div class="bar"><i data-i="satbar"></i></div>
+        <div class="kv"><span>Satisfaction</span><b data-i="sat"></b></div>
+        <div class="kv"><span>Occupants</span><b data-i="occ"></b></div>
+        <div class="kv"><span>Avg stress</span><b data-i="stress"></b></div>
+        <h5>Top complaints</h5><div data-i="reasons" class="sub" style="margin:0"></div>`;
+    }
+    if (def.sale) html += `<div class="kv"><span>Sale price</span><b data-i="sale"></b></div>`;
+    else if (leasable) html += `<div class="kv"><span>${k === 'hotel' ? 'Nightly rate' : 'Rent'}</span><b data-i="rent"></b></div>`;
+    if (leasable) html += `<h5>Pricing</h5><div class="seg" data-i="rentseg">${RENT_LEVELS.map((r, i) => `<button data-r="${i}">${r.name}</button>`).join('')}</div>`;
+    if (def.sale) html += `<div class="sub" style="margin-top:6px">Sold once. If the owners move out unhappy, you must buy the condo back.</div>`;
+    if (k === 'hotel') html += `<div class="sub" style="margin-top:6px">Guests check in 17:00–23:00 and pay at checkout. Housekeeping cleans 10:00–18:00. Rooms left dirty get pests, which spread.</div>`;
+    if (k === 'commercial') {
+      html += `<div class="kv"><span>Hours</span><b>${def.open[0]}:00–${def.open[1]}:00</b></div>
+        <div class="kv"><span>Customers now</span><b data-i="cust"></b></div>
+        <div class="kv"><span>Revenue today</span><b data-i="rev"></b></div>
+        <div class="kv"><span>Upkeep</span><b>${money(def.upkeep)}/day</b></div>`;
+      if (def.noisy) html += `<div class="sub" style="margin-top:6px">Loud: homes and hotel rooms one floor above or below will complain.</div>`;
+    }
+    if (k === 'datacenter') html += `<div class="kv"><span>Power draw</span><b>${def.power} kW constant</b></div>`;
+    if (k === 'solar') html += `<div class="kv"><span>Output now</span><b data-i="solar"></b></div>`;
+    if (k === 'battery') html += `<div class="kv"><span>Bank charge</span><b data-i="batt"></b></div>`;
+    if (def.staff) html += `<div class="kv"><span>Staff</span><b>${def.staff}</b></div><div class="kv"><span>Open jobs</span><b data-i="jobs"></b></div>`;
+    if (k === 'parking') html += `<div class="kv"><span>Stalls</span><b>${stallsOf(e)} (covers ${stallsOf(e) * SERVICES.parking.perStall} cars)</b></div><div class="kv"><span>Cars parked now</span><b data-i="parked"></b></div>`;
+    if (e.type === 'lobby2') html += `<div class="sub" style="margin-top:6px">Grand double-height lobby: people waiting for elevators on floor ${e.floor} build stress 40% slower.</div>`;
+    if (k === 'clinic' || k === 'recycling' || k === 'parking') html += `<div class="sub" style="margin-top:6px">See the Services card for building-wide coverage.</div>`;
+    if (k === 'garden') html += `<div class="sub" style="margin-top:6px">+8 satisfaction for tenants within 3 floors.</div>`;
+    html += `<div class="row"><button class="btn danger" data-i="demolish">Demolish</button></div>`;
+    el.innerHTML = html;
+    el.querySelector('[data-i=demolish]').onclick = () => this.tryDemolish(e);
+    el.querySelector('[data-i=repair]').onclick = () => {
+      const cost = repairCost(e);
+      if (this.game.money < cost) return this.toast({ msg: 'Not enough money to rebuild.', tone: 'bad' });
+      this.game.spend('construction', cost);
+      e.damaged = false; e.sat = 70; e.unhappy = 0;
+      this.game.venueVersion = -1;
+      this.refreshInspector();
+    };
+    const seg = el.querySelector('[data-i=rentseg]');
+    if (seg) seg.onclick = (ev) => { const b = ev.target.closest('button'); if (b) { e.rentLevel = +b.dataset.r; this.refreshInspector(); } };
+  }
+
+  buildShaftInspector(s, el) {
+    const d = ROOMS[s.type];
+    el.innerHTML = `<h3>${d.name}</h3><div class="sub">Floors ${s.floor} to ${s.top} · ${d.capacity} per car${d.speed > 1 ? ' · fast' : ''}${d.staffOnly ? ' · staff only' : ''}</div><div class="chips" data-i="chips"></div>
+      <div class="kv"><span>Cars</span><b data-i="cars"></b></div>
+      <div class="kv"><span>People waiting</span><b data-i="wait"></b></div>
+      <div class="kv"><span>Upkeep</span><b data-i="upkeep"></b></div>
+      <div class="row"><button class="btn" data-i="add">+ Car · ${money(d.perCar)}</button><button class="btn" data-i="rem">− Car</button></div>
+      <h5>Idle cars wait at</h5>
+      <div class="seg" data-i="park"><button data-p="lobby">Lobby</button><button data-p="spread">Spread out</button><button data-p="stay">Where they stop</button></div>
+      <label class="kv" style="cursor:pointer"><span>Morning rush: return empty cars to the lobby (weekdays 6:30–9:30)</span><input type="checkbox" data-i="rush"></label>
+      <h5>Served floors</h5>
+      ${d.etype === 'express' ? '' : `<div class="row" style="margin-top:0"><button class="btn" data-z="all">All</button><button class="btn" data-z="lobbies">Lobbies only</button><button class="btn" data-z="odd">Odd</button><button class="btn" data-z="even">Even</button></div>`}
+      <div class="floors" data-i="floors"></div>
+      <div class="sub" style="margin-top:6px">${d.etype === 'express'
+        ? `Express cars only stop at the ground lobby, sky lobbies (every ${SKY_LOBBY_EVERY} floors) and basements.`
+        : 'People change vehicles at most twice per trip. Put sky lobbies every 15 floors and zone shafts around them.'}</div>
+      <div class="row"><button class="btn danger" data-i="demolish">Demolish</button></div>`;
+    const floors = el.querySelector('[data-i=floors]');
+    let fh = '';
+    for (let f = s.top; f >= s.floor; f--) fh += canStop(s, f) ? `<button data-f="${f}">${f}</button>` : '';
+    floors.innerHTML = fh;
+    floors.onclick = (ev) => {
+      const b = ev.target.closest('button');
+      if (!b) return;
+      const f = +b.dataset.f;
+      const servedCount = Object.values(s.served).filter(Boolean).length;
+      if (s.served[f] && servedCount <= 2) { this.toast({ msg: 'An elevator must serve at least two floors.', tone: 'warn' }); return; }
+      this.setServed(s, (g) => (g === f ? !s.served[g] : s.served[g]));
+    };
+    el.querySelectorAll('[data-z]').forEach((b) => (b.onclick = () => {
+      const z = b.dataset.z;
+      const lobby = (f) => f <= 0 || f % SKY_LOBBY_EVERY === 0;
+      this.setServed(s, (f) => f === s.floor || f === s.top || z === 'all' || (z === 'odd' && (f % 2 !== 0 || lobby(f))) ||
+        (z === 'even' && (f % 2 === 0 || lobby(f))) || (z === 'lobbies' && lobby(f)));
+    }));
+    el.querySelector('[data-i=park]').onclick = (ev) => { const b = ev.target.closest('button'); if (b) { s.park = b.dataset.p; this.refreshInspector(); } };
+    el.querySelector('[data-i=rush]').onchange = (ev) => { s.rush = ev.target.checked; };
+    el.querySelector('[data-i=add]').onclick = () => {
+      if (s.cars.length >= MAX_CARS) return this.toast({ msg: `Max ${MAX_CARS} cars per shaft.`, tone: 'warn' });
+      if (this.game.money < d.perCar) return this.toast({ msg: 'Not enough money.', tone: 'bad' });
+      this.game.spend('construction', d.perCar);
+      s.cars.push(newCar(s.floor));
+      invalidateRoutes(this.game);
+      this.refreshInspector();
+    };
+    el.querySelector('[data-i=rem]').onclick = () => {
+      const idx = s.cars.findIndex((c) => !c.passengers.length);
+      if (s.cars.length <= 1 || idx < 0) return this.toast({ msg: s.cars.length <= 1 ? 'A shaft needs at least one car.' : 'All cars are carrying passengers. Try again in a moment.', tone: 'warn' });
+      s.cars.splice(idx, 1);
+      this.game.jobs = this.game.jobs.filter((j) => !(j.targetId === s.id && j.car === idx)).map((j) => (j.targetId === s.id && j.car > idx ? { ...j, car: j.car - 1 } : j));
+      invalidateRoutes(this.game);
+      this.refreshInspector();
+    };
+    el.querySelector('[data-i=demolish]').onclick = () => this.tryDemolish(s);
+  }
+
+  setServed(s, fn) {
+    const dropped = new Set();
+    for (let f = s.floor; f <= s.top; f++) {
+      const v = !!fn(f) && canStop(s, f);
+      if (s.served[f] && !v) dropped.add(f);
+      s.served[f] = v;
+    }
+    if (dropped.size) ejectShaft(this.game, s, dropped);
+    invalidateRoutes(this.game);
+    this.refreshInspector();
+  }
+
+  refreshInspector() {
+    const e = this.inspected;
+    const el = $('#inspector');
+    if (!e) return;
+    if (!this.game.entities.has(e.id)) { this.inspect(null); return; }
+    const q = (k) => el.querySelector(`[data-i=${k}]`);
+    const setT = (k, v) => { const n = q(k); if (n) n.textContent = v; };
+    const chips = [];
+    if (isShaft(e)) {
+      const broken = e.cars.filter((c) => c.broken).length;
+      if (broken) chips.push(['bad', `${broken} broken`]);
+      const wc = waitingCount(e);
+      chips.push(wc > 30 ? ['bad', 'Overloaded'] : wc > 12 ? ['warn', 'Busy'] : ['good', 'Flowing']);
+      setT('cars', `${e.cars.length} / ${MAX_CARS}`);
+      setT('wait', wc);
+      setT('upkeep', `${money(ROOMS[e.type].upkeepCar * e.cars.length)}/day`);
+      el.querySelectorAll('.floors button').forEach((b) => b.classList.toggle('on', !!e.served[+b.dataset.f]));
+      q('park')?.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.p === (e.park || 'spread')));
+      const rush = q('rush');
+      if (rush) rush.checked = e.rush !== false;
+    } else {
+      const def = ROOMS[e.type];
+      const k = def.kind;
+      if (e.damaged) chips.push(['bad', 'Burned out']);
+      if (e.fire) chips.push(['bad', 'ON FIRE']);
+      if (['office', 'residential', 'datacenter'].includes(k) && !e.damaged) chips.push(e.leased ? ['good', def.sale ? 'Sold' : 'Leased'] : ['warn', def.sale ? 'For sale' : 'For lease']);
+      if (k === 'hotel' && !e.damaged) chips.push(e.pests ? ['bad', 'Pests!'] : e.dirty ? ['warn', 'Needs cleaning'] : e.leased ? ['good', 'Occupied'] : ['', 'Vacant']);
+      if (this.game.vip?.suiteId === e.id) chips.push(['good', 'VIP staying']);
+      if (e.powered === false) chips.push(['bad', 'No power']);
+      if (e.accessible === false && !['battery', 'solar', 'recycling', 'parking'].includes(k)) chips.push(['bad', 'No access: connect with stairs/elevator']);
+      if (e.unhappy) chips.push(['bad', 'Threatening to leave']);
+      if (k === 'solar' && !solarExposed(this.game, e)) chips.push(['bad', 'Covered: no sun']);
+      const rr = q('repairrow');
+      if (rr) { rr.classList.toggle('hidden', !e.damaged); setT('repair', `Rebuild · ${money(repairCost(e))}`); }
+      if (k === 'office' || k === 'residential' || k === 'hotel') {
+        const occ = occupantsOf(this.game, e);
+        const st = occ.length ? occ.reduce((s, a) => s + a.stress, 0) / occ.length : 0;
+        setT('sat', Math.round(e.sat) + '%');
+        const sb = q('satbar');
+        if (sb) { sb.style.width = e.sat + '%'; sb.style.background = `hsl(${e.sat * 1.2},70%,50%)`; }
+        setT('occ', occ.length);
+        setT('stress', occ.length ? Math.round(st) : '—');
+        const rs = q('reasons');
+        if (rs) {
+          const html = (e.reasons || []).length
+            ? e.reasons.map(([label, v]) => `<div class="kv"><span>${esc(label)}</span><b style="color:var(--bad)">−${Math.round(v)}</b></div>`).join('')
+            : 'No complaints.';
+          if (rs.innerHTML !== html) rs.innerHTML = html;
+        }
+      }
+      if (q('rent')) setT('rent', `${money(def.rent * RENT_LEVELS[e.rentLevel ?? 1].mult)}${k === 'hotel' ? '/night' : '/day'}`);
+      if (q('sale')) setT('sale', e.leased && e.salePrice ? `${money(e.salePrice)} (sold)` : money(def.sale * (1 + 0.012 * Math.max(0, e.floor)) * RENT_LEVELS[e.rentLevel ?? 1].mult));
+      q('rentseg')?.querySelectorAll('button').forEach((b) => b.classList.toggle('on', +b.dataset.r === (e.rentLevel ?? 1)));
+      setT('cust', `${e.customers} / ${def.capacity}`);
+      setT('rev', money(e.revenueToday));
+      setT('parked', `${Math.min(e.parked || 0, stallsOf(e))} stall${(e.parked || 0) === 1 ? '' : 's'} in use`);
+      setT('solar', `${(solarExposed(this.game, e) ? POWER.solarPeak * this.game.power.sun : 0).toFixed(1)} kW`);
+      const p = this.game.power;
+      setT('batt', p.batteryCap ? `${Math.round(p.stored)} / ${p.batteryCap} kWh` : '—');
+      const jobType = { maintenance: 'repair', housekeeping: 'clean', security: 'fire' }[k];
+      setT('jobs', this.game.jobs.filter((j) => j.type === jobType).length);
+    }
+    const ch = q('chips');
+    const html = chips.map(([c, t]) => `<span class="chip ${c}">${esc(t)}</span>`).join('');
+    if (ch && ch.innerHTML !== html) ch.innerHTML = html;
+  }
+
+  updateServices() {
+    const g = this.game;
+    const el = $('#servicescard');
+    let html = `<h5 style="margin-top:0">Services</h5>`;
+    for (const [k, sv] of Object.entries(g.services || {})) {
+      const pct = Math.round(sv.coverage * 100);
+      const state = sv.need === 0 ? `not needed yet (${SERVICES[k].from}+ people)` : SERVICES[k].perStall ? `${pct}% · ${sv.units} stalls for ${sv.need} cars` : `${pct}% · ${sv.units} × ${ROOMS[SERVICES[k].room].name}`;
+      html += `<div class="kv"><span>${sv.label}</span><b style="color:${sv.need === 0 ? 'var(--muted)' : pct >= 100 ? 'var(--good)' : pct >= 60 ? 'var(--warn)' : 'var(--bad)'}">${state}</b></div>`;
+    }
+    const jobs = { repair: 0, clean: 0, fire: 0 };
+    for (const j of g.jobs) jobs[j.type]++;
+    html += `<div class="kv"><span>Open jobs: repairs / cleaning / fires</span><b>${jobs.repair} / ${jobs.clean} / ${jobs.fire}</b></div>`;
+    if (html !== this._svcHtml) { el.innerHTML = html; this._svcHtml = html; }
+  }
+
+  tryDemolish(e) {
+    const c = canDemolish(this.game, e);
+    if (!c.ok) { this.toast({ msg: `Can't demolish: ${c.reason}.`, tone: 'warn' }); return false; }
+    demolish(this.game, e);
+    if (this.inspected === e) this.inspect(null);
+    return true;
+  }
+
+  // ---------- tooltip ----------
+  tooltip(ent, sx, sy) {
+    const el = $('#tooltip');
+    if (!ent) { el.classList.add('hidden'); return; }
+    const def = ROOMS[ent.type];
+    let t = `<b>${def.name}</b> · floor ${isShaft(ent) ? `${ent.floor}–${ent.top}` : ent.floor}`;
+    if (isShaft(ent)) t += `<br>${ent.cars.length} car(s) · ${waitingCount(ent)} waiting`;
+    else if (['office', 'residential', 'hotel'].includes(def.kind)) t += `<br>${ent.leased ? 'Satisfaction ' + Math.round(ent.sat) + '%' : ent.dirty ? 'Needs cleaning' : 'Vacant'}`;
+    else if (def.kind === 'commercial') t += `<br>${ent.customers} customers · ${money(ent.revenueToday)} today`;
+    el.innerHTML = t;
+    el.style.left = sx + 14 + 'px';
+    el.style.top = sy + 14 + 'px';
+    el.classList.remove('hidden');
+  }
+
+  // ---------- toasts ----------
+  toast(n) {
+    const el = document.createElement('div');
+    el.className = `toast ${n.tone || ''}`;
+    el.textContent = n.msg;
+    const box = $('#toasts');
+    box.prepend(el);
+    while (box.children.length > 4) box.lastChild.remove();
+    setTimeout(() => el.classList.add('fade'), n.tone === 'tier' || n.tone === 'win' ? 8000 : 4500);
+    setTimeout(() => el.remove(), n.tone === 'tier' || n.tone === 'win' ? 8700 : 5200);
+    if (n.tone === 'win') this.showWin();
+  }
+
+  // ---------- modals ----------
+  openModal(html, kind = '') {
+    $('#modal .modal-body').innerHTML = html;
+    $('#modal .modal-body').className = 'modal-body ' + kind;
+    $('#modal').classList.remove('hidden');
+    this.app.modalOpen = true;
+  }
+
+  closeModal() {
+    $('#modal').classList.add('hidden');
+    this.app.modalOpen = false;
+  }
+
+  // The home screen: only shown with no game running (on launch, or after "Exit to main menu").
+  showStart() {
+    const cont = hasLocalSave();
+    const cards = SCENARIOS.map((s) => `<button class="scn" data-s="${s.id}"><span class="tag">${s.tag}</span><b>${s.name}</b><p>${s.desc}</p></button>`).join('');
+    this.openModal(`<div class="hero"><img class="logo-full" src="assets/logo.svg" alt="Skyreach: Vertical City Builder"></div><p class="tagline">Build a vertical city. Keep the elevators moving, the lights on and the tenants happy.</p>
+      <div class="row" style="margin:0 0 16px">
+        ${cont ? '<button class="btn primary" data-a="continue">Continue saved game</button>' : ''}
+        <button class="btn" data-a="demo">Explore demo tower</button>
+        <button class="btn" data-a="help">How to play</button>
+      </div>
+      <h5 style="color:var(--muted);text-transform:uppercase;letter-spacing:.1em;font-size:10px">New game</h5>
+      <div class="scenarios">${cards}</div>`, 'home');
+    const body = $('#modal .modal-body');
+    body.onclick = (e) => {
+      const s = e.target.closest('[data-s]');
+      if (s) { this.app.newGame(s.dataset.s); this.closeModal(); return; }
+      const a = e.target.closest('[data-a]')?.dataset.a;
+      if (a === 'continue') { if (this.app.loadGame()) this.closeModal(); }
+      if (a === 'demo') { this.app.newGame('sandbox', true); this.closeModal(); }
+      if (a === 'help') this.showHelp();
+    };
+  }
+
+  // In-game menu (hamburger / Esc): pauses the game.
+  showPauseMenu() {
+    const g = this.game;
+    if (!g) { this.showStart(); return; }
+    const cont = hasLocalSave();
+    this.openModal(`<div class="pause">
+      <img class="pause-emblem" src="assets/emblem.svg" alt="">
+      <h2>Paused</h2>
+      <p class="tagline">${esc(g.scenario.name)} · ${g.clock()} · ${g.population().toLocaleString('en-US')} people · ${money(g.money)}</p>
+      <div class="menu-list">
+        <button class="btn primary" data-a="resume">Resume</button>
+        <button class="btn" data-a="save">Save game</button>
+        <button class="btn" data-a="load" ${cont ? '' : 'disabled'}>Load last save</button>
+        <button class="btn" data-a="finance">Finances</button>
+        <button class="btn" data-a="help">How to play</button>
+        <button class="btn danger" data-a="exit">Exit to main menu</button>
+      </div>
+      <p class="sub" style="margin-top:12px">Exiting saves your progress automatically. Pick "Continue saved game" on the main menu to return.</p>
+    </div>`, 'pause');
+    $('#modal .modal-body').onclick = (e) => {
+      const a = e.target.closest('[data-a]')?.dataset.a;
+      if (a === 'resume') this.closeModal();
+      if (a === 'save') { this.app.saveGame(); this.showPauseMenu(); }
+      if (a === 'load') { if (this.app.loadGame()) this.closeModal(); }
+      if (a === 'finance') this.showFinance();
+      if (a === 'help') this.showHelp();
+      if (a === 'exit') this.app.exitToMenu();
+    };
+  }
+
+  showHelp() {
+    this.openModal(`<h2>How to play</h2>
+      <p class="tagline">Lay a lobby on the ground floor and connect floors with stairs and elevators. Then add offices and apartments. Tenants lease space when they can reach it, so check the Traffic overlay for rooms marked "no access".
+      Everyone needs to get around. Slow elevators raise stress, and stressed tenants move out. Grow your population and satisfaction to climb tiers and build taller.</p>
+      <div class="keys">
+        <kbd>Drag</kbd><span>Pan (with Inspect tool), or right/middle-drag with any tool</span>
+        <kbd>Scroll</kbd><span>Pan · pinch or Ctrl+scroll to zoom · <kbd>+</kbd>/<kbd>−</kbd> zoom</span>
+        <kbd>W A S D</kbd><span>Pan the camera</span>
+        <kbd>Space</kbd><span>Pause / resume</span>
+        <kbd>1–4</kbd><span>Game speed</span>
+        <kbd>Esc</kbd><span>Back to Inspect tool</span>
+        <kbd>X</kbd><span>Demolish tool</span>
+        <kbd>O</kbd><span>Cycle overlays: mood, power, traffic</span>
+        <kbd>F</kbd><span>Finances</span>
+        <kbd>Ctrl/⌘ S</kbd><span>Save</span>
+      </div>
+      <h5 style="margin-top:18px;color:var(--muted);text-transform:uppercase;font-size:10px;letter-spacing:.1em">Tips</h5>
+      <ul style="color:var(--muted);line-height:1.6;margin:0;padding-left:18px">
+        <li>People walk at most 4 flights of stairs (7 escalators) in a row, and change vehicles at most twice per trip.</li>
+        <li>Standard elevators span 30 floors. Express elevators (Tier 3) stop only at lobbies: put sky lobbies on floors 15, 30, 45 and run local shafts from them.</li>
+        <li>Hotels need Housekeeping. Rooms still dirty at 18:00 get pests, which spread to neighbours.</li>
+        <li>Past 800 people, tenants expect a Medical Clinic and Recycling, and later Parking. Check the Services card.</li>
+        <li>Fires spread. Security Offices send officers to put them out; without them the city charges a hefty fee.</li>
+        <li>Tiers 4 and 5 need a favourable review from a VIP critic who stays in your best Hotel Suite.</li>
+        <li>Set some shafts to <b>Express</b>, serving only the lobbies. Put sky lobbies every 15 floors and run local shafts from them.</li>
+        <li>Solar arrays need open sky. Batteries charge cheaply overnight and discharge at peak price (16:00–21:00).</li>
+        <li>Cafés and shops next to apartments are noisy. Sky Gardens calm everyone within 3 floors.</li>
+        <li>A Maintenance Hub fixes elevators far more cheaply than contractors. Service elevators keep staff out of tenant traffic.</li>
+      </ul>
+      <div class="row" style="margin-top:16px"><button class="btn primary" data-a="back">Back</button></div>`);
+    $('#modal .modal-body').onclick = (e) => { if (e.target.closest('[data-a=back]')) this.app.game ? this.showPauseMenu() : this.showStart(); };
+  }
+
+  showFinance() {
+    const g = this.game;
+    const cats = new Set([...Object.keys(g.stats.today.byCat), ...Object.keys(g.stats.yesterday.byCat)]);
+    const label = { condo: 'Condo sales', buyback: 'Condo buybacks', rent: 'Rent', hotel: 'Hotel nights', sales: 'Shop & café sales', export: 'Solar export', grants: 'Grants', construction: 'Construction', power: 'Electricity', upkeep: 'Upkeep & staff', contractors: 'Contractors', penalties: 'SLA penalties' };
+    const cell = (v) => (v ? `<span class="${v >= 0 ? 'pos' : 'neg'}">${money(v)}</span>` : '—');
+    let rows = '';
+    for (const c of cats) rows += `<tr><td>${label[c] || c}</td><td>${cell(g.stats.today.byCat[c])}</td><td>${cell(g.stats.yesterday.byCat[c])}</td></tr>`;
+    const tN = g.stats.today.income - g.stats.today.expense, yN = g.stats.yesterday.income - g.stats.yesterday.expense;
+    rows += `<tr><td><b>Net</b></td><td><b>${cell(tN)}</b></td><td><b>${cell(yN)}</b></td></tr>`;
+    const hist = g.history.slice(-30);
+    const max = Math.max(1, ...hist.map((h) => Math.abs(h.profit)));
+    const spark = hist.map((h) => `<i class="${h.profit < 0 ? 'n' : ''}" style="height:${(Math.abs(h.profit) / max) * 100}%" title="Day ${h.day + 1}: ${money(h.profit)}"></i>`).join('');
+    const y = g.stats.yesterday;
+    this.openModal(`<h2>Finances</h2>
+      <table class="fin"><tr><th></th><th>Today so far</th><th>Yesterday</th></tr>${rows}</table>
+      <h5 style="margin-top:18px;color:var(--muted);text-transform:uppercase;font-size:10px;letter-spacing:.1em">Daily profit, last ${hist.length || 0} days</h5>
+      <div class="spark">${spark || '<span style="color:var(--muted)">No full days yet.</span>'}</div>
+      <div class="kv"><span>Yesterday: avg elevator wait</span><b>${g.avgWaitYesterday().toFixed(1)} min</b></div>
+      <div class="kv"><span>Yesterday: shop & café visits</span><b>${y.visits} (${y.turnedAway} turned away)</b></div>
+      <div class="kv"><span>Yesterday: brownout minutes</span><b>${y.brownoutMin}</b></div>
+      <div class="kv"><span>Market demand: office / residential / hotel / retail</span><b>${['office', 'residential', 'hotel', 'retail'].map((k) => Math.round(g.market[k] * 100) + '%').join(' / ')}</b></div>
+      <div class="row" style="margin-top:16px"><button class="btn primary" data-a="close">Close</button></div>`);
+    $('#modal .modal-body').onclick = (e) => { if (e.target.closest('[data-a=close]')) this.closeModal(); };
+  }
+
+  showLog() {
+    const g = this.game;
+    const items = [...g.notifications].reverse().map((n) => {
+      const d = Math.floor(n.tick / 1440) + 1, m = n.tick % 1440;
+      return `<div><small>Day ${d} ${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}</small>${esc(n.msg)}</div>`;
+    }).join('');
+    this.openModal(`<h2>Messages</h2><div class="log">${items || '<span style="color:var(--muted)">Nothing yet.</span>'}</div>
+      <div class="row" style="margin-top:16px"><button class="btn primary" data-a="close">Close</button></div>`);
+    $('#modal .modal-body').onclick = (e) => { if (e.target.closest('[data-a=close]')) this.closeModal(); };
+  }
+
+  showWin() {
+    const g = this.game;
+    this.openModal(`<h1 style="font-size:24px">Scenario complete</h1><p class="tagline">${esc(g.scenario.name)}, finished on day ${g.day + 1} with ${g.population()} people and ${money(g.money)} in the bank.</p>
+      <div class="row"><button class="btn primary" data-a="keep">Keep building</button><button class="btn" data-a="menu">Main menu</button></div>`);
+    $('#modal .modal-body').onclick = (e) => {
+      const a = e.target.closest('[data-a]')?.dataset.a;
+      if (a === 'keep') this.closeModal();
+      if (a === 'menu') this.app.exitToMenu();
+    };
+  }
+}
