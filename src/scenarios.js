@@ -32,7 +32,7 @@ export const SCENARIOS = [
   {
     id: 'sandbox', name: 'Sandbox', tag: 'Free build',
     desc: '$25M, Tier 5 unlocked, a wide lot. Build whatever you like, Sky Spire included.',
-    money: 25_000_000, lotWidth: 160, tier: 5, gridCap: 600,
+    money: 25_000_000, lotWidth: 160, tier: 5,
     goals: [],
   },
 ];

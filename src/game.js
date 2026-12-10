@@ -115,14 +115,6 @@ export class Game {
     }
   }
 
-  upgradeGrid() {
-    if (this.money < POWER.gridStepCost) return false;
-    this.spend('construction', POWER.gridStepCost);
-    this.power.gridCap += POWER.gridStep;
-    this.notify(`Grid connection upgraded to ${this.power.gridCap} kW.`, 'good');
-    return true;
-  }
-
   gridShareYesterday() {
     const y = this.stats.yesterday;
     return y.totalKWh ? y.gridKWh / y.totalKWh : Infinity;

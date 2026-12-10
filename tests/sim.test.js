@@ -424,7 +424,7 @@ test('office suites rotate through four designs as they are placed', () => {
   assert([...back.entities.values()].filter((e) => e.look != null).length === placed.length && back.officeLook === g.officeLook, 'designs survive save/load');
 });
 
-test('utility upgrades: up to two, each +50% capacity for 50% of the price', () => {
+test('utility upgrades: up to four, each +50% capacity for 50% of the price', () => {
   const g = new Game('sandbox', 57);
   place(g, 'lobby', 0, 0, 90);
   const sub = place(g, 'substation', -1, 0, 12), pump = place(g, 'pump', -1, 12, 12), tel = place(g, 'telecom', -1, 24, 8);
@@ -439,10 +439,13 @@ test('utility upgrades: up to two, each +50% capacity for 50% of the price', () 
   for (const e of [sub, pump, tel]) { delete e.upgraded; e.upgrades = 2; }
   run(g, 20);
   assert(g.power.substationCap === 800 && g.water.cap === 120 && g.data.cap === 120, `second upgrade: 800 kW, 120 rooms, 120 units (${g.power.substationCap}/${g.water.cap}/${g.data.cap})`);
-  assert(UTILITY_UPGRADE.costRate === 0.5 && UTILITY_UPGRADE.capStep === 0.5 && UTILITY_UPGRADE.max === 2, 'two upgrades, each 50% of the price for +50%');
+  for (const e of [sub, pump, tel]) e.upgrades = 4;
+  run(g, 20);
+  assert(g.power.substationCap === 1200 && g.water.cap === 180 && g.data.cap === 180, `fourth upgrade: 1200 kW, 180 rooms, 180 units (${g.power.substationCap}/${g.water.cap}/${g.data.cap})`);
+  assert(UTILITY_UPGRADE.costRate === 0.5 && UTILITY_UPGRADE.capStep === 0.5 && UTILITY_UPGRADE.max === 4, 'four upgrades, each 50% of the price for +50%');
   assert(ROOMS.telecom.serves === 60, 'telecom base capacity 60');
   const back = deserialize(serialize(g));
-  assert([...back.entities.values()].filter((e) => e.upgrades === 2).length === 3, 'upgrades survive save/load');
+  assert([...back.entities.values()].filter((e) => e.upgrades === 4).length === 3, 'upgrades survive save/load');
 });
 
 test('shuttle stop: beside the B1 ramp only; cuts parking demand 10%, then 20% and 30% upgraded', () => {
@@ -469,6 +472,41 @@ test('shuttle stop: beside the B1 ramp only; cuts parking demand 10%, then 20% a
   computeServices(g);
   assert(g.services.parking.need === Math.round(base * 0.7), `30% cut at the second upgrade: ${g.services.parking.need} of ${base}`);
   assert(ROOMS.shuttle.cost === 60000, 'upgrade costs the same as the stop');
+});
+
+test('every extra substation, pump room and telecom room adds to the tower\'s supply', () => {
+  const g = new Game('sandbox', 59);
+  place(g, 'lobby', 0, 0, 100);
+  place(g, 'substation', -1, 0, 12); place(g, 'pump', -1, 12, 12); place(g, 'telecom', -1, 24, 8);
+  for (let x = 0; x + 9 <= 99; x += 9) for (let f = 1; f <= 6; f++) { const o = place(g, 'datacenter', f, x, 18); if (o) o.leased = true; }
+  run(g, 30);
+  const one = { grid: g.power.gridCapNow, water: g.water.cap, data: g.data.cap };
+  assert(one.grid === 400 && g.power.shortage > 0, `one substation: 400 kW of grid and a shortage (${one.grid} kW, short ${g.power.shortage.toFixed(0)})`);
+  place(g, 'substation', -1, 32, 12); place(g, 'substation', -1, 44, 12); place(g, 'pump', -1, 56, 12); place(g, 'telecom', -1, 68, 8);
+  run(g, 30);
+  assert(g.power.gridCapNow === 1200, `three substations: 1200 kW of grid (${g.power.gridCapNow})`);
+  assert(g.water.cap === 2 * one.water && g.data.cap === 2 * one.data, `second pump and telecom double water and data (${g.water.cap}, ${g.data.cap})`);
+});
+
+test('recycling center: 16 wide, 2 floors, must reach the parking network for trucks', () => {
+  const g = new Game('sandbox', 60);
+  place(g, 'lobby', 0, 0, 100);
+  utilities(g, 76);
+  place(g, 'floorpanel', -1, 32, 44);                          // basement floor to hang lower levels from
+  assert(!checkPlacement(g, 'recycling', -3, 40, 16).ok, 'needs a ramp or parking space beside it');
+  assert(!checkPlacement(g, 'recycling', -1, 40, 16).ok, 'both floors must be underground');
+  const r1 = place(g, 'ramp', -1, 16, 16), r2 = place(g, 'ramp', -2, 16, 16);
+  const lone = place(g, 'parking', -2, 41, 9);                  // a space nobody can drive to (a 9-unit gap from the ramp)
+  const rc = place(g, 'recycling', -3, 50, 16);                 // floors −3..−2, touching the lone space on −2
+  assert(rc && rc.w === 16 && rc.top === -2, `placed: 16 wide, floors −3 to −2 (${rc?.w}, ${rc?.floor}..${rc?.top})`);
+  refreshVenues(g);
+  assert(rc.linked === false && g.truckLinked === 0, 'a space with no route to the street gives no truck access');
+  assert(place(g, 'parking', -2, 32, 9), 'fill the gap with parking');
+  refreshVenues(g);
+  assert(r1.linked && r2.linked && lone.linked && rc.linked && g.truckLinked === 1, 'linked through the parking spaces: trucks get in');
+  g._pop = 850; g._popKey = g.tick * 1e6 + g.agents.length;   // above the 800 threshold, within one centre's 900
+  computeServices(g);
+  assert(g.services.recycling.units === 1 && g.services.recycling.coverage === 1, 'and it counts toward recycling');
 });
 
 test('stairs: at most 3 flights in a row; escalators up to 5', () => {

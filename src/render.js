@@ -528,7 +528,7 @@ export class Renderer {
       else if (e.powered === false) tag = 'NO POWER';
       else if (e.watered === false) tag = 'NO WATER';
       else if (e.connected === false) tag = 'NO DATA';
-      else if (e.linked === false && (kind === 'parking' || kind === 'ramp')) tag = kind === 'ramp' ? 'NO STREET ACCESS' : 'NO RAMP ACCESS';
+      else if (e.linked === false && (kind === 'parking' || kind === 'ramp' || kind === 'recycling')) tag = kind === 'ramp' ? 'NO STREET ACCESS' : kind === 'recycling' ? 'NO TRUCK ACCESS' : 'NO RAMP ACCESS';
       else if (e.accessible === false && !NO_ACCESS_NEEDED.has(kind)) tag = 'NO ACCESS';
       if (tag) {
         let fs = Math.min(5, 11 / this.cam.zoom);

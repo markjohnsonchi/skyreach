@@ -254,9 +254,8 @@ export class UI {
         <div class="kv"><span>Price now</span><b data-p="price"></b></div>
         <div class="kv"><span>Grid share yesterday</span><b data-p="share"></b></div>
         <div class="chip bad hidden" data-p="short" style="margin-top:6px;display:inline-block"></div>
-        <div class="row"><button class="btn" data-p="upgrade">Upgrade grid +${POWER.gridStep} kW · ${money(POWER.gridStepCost)}</button></div>`;
+        <div class="sub" style="margin-top:6px">Grid capacity comes from your Electric Substations: build more, or upgrade them, for more power.</div>`;
       el.dataset.built = '1';
-      el.querySelector('[data-p=upgrade]').onclick = () => { if (!this.game.upgradeGrid()) this.toast({ msg: 'Not enough money for a grid upgrade.', tone: 'bad' }); };
     }
     const set = (k, v) => { el.querySelector(`[data-p=${k}]`).textContent = v; };
     set('demand', `${p.demand.toFixed(0)} kW`);
@@ -283,7 +282,6 @@ export class UI {
       : dn.cut > 0 ? `${dn.cut} business unit(s) without data` : '';
     sh.classList.toggle('hidden', !msg);
     sh.textContent = msg;
-    el.querySelector('[data-p=upgrade]').disabled = g.money < POWER.gridStepCost;
   }
 
   // ---------- inspector ----------
@@ -352,7 +350,9 @@ export class UI {
       const base = k === 'substation' ? def.capacity : def.serves, cost = Math.round(def.cost * UTILITY_UPGRADE.costRate);
       html += `<div class="kv"><span>Capacity</span><b>${Math.round(base * utilMult(e))} ${unit}${k === 'pump' ? `, up to floor ${e.floor + def.lift}` : ''}</b></div>
         <div class="kv"><span>Upgrades</span><b>${utilLevel(e)} / ${UTILITY_UPGRADE.max}</b></div>
-        <div class="row"><button class="btn" data-i="upgrade" ${utilLevel(e) >= UTILITY_UPGRADE.max ? 'disabled' : ''}>${utilLevel(e) >= UTILITY_UPGRADE.max ? 'Fully upgraded (+100% capacity)' : `⬆ Upgrade ${utilLevel(e) + 1}/${UTILITY_UPGRADE.max}: +50% capacity · ${money(cost)}`}</button></div>`;
+        ${e.powered === false && k !== 'substation' ? '<div class="sub" style="color:var(--bad)">Not powered: it supplies nothing until power is restored.</div>' : ''}
+        <div class="sub" style="margin-top:4px">${k === 'substation' ? 'Every substation adds to the tower\'s grid capacity.' : k === 'pump' ? 'Every pump room adds capacity for the rooms within its reach (30 floors up); put booster pumps higher up for tall towers.' : 'Every telecom room adds to the tower\'s data capacity.'}</div>
+        <div class="row"><button class="btn" data-i="upgrade" ${utilLevel(e) >= UTILITY_UPGRADE.max ? 'disabled' : ''}>${utilLevel(e) >= UTILITY_UPGRADE.max ? `Fully upgraded (+${UTILITY_UPGRADE.max * 50}% capacity)` : `⬆ Upgrade ${utilLevel(e) + 1}/${UTILITY_UPGRADE.max}: +50% capacity · ${money(cost)}`}</button></div>`;
     }
     if (k === 'shuttle') {
       const lv = shuttleLevel(e), max = def.parkCuts.length - 1;
@@ -525,6 +525,7 @@ export class UI {
       if (k === 'parking') chips.push(e.linked ? ['good', 'Linked to a ramp'] : ['bad', 'Not linked to a Parking Ramp']);
       if (k === 'restroom') { setT('uses', `${e.uses || 0} / ${def.uses}`); if (e.full) chips.push(['bad', 'Closed: needs cleaning']); }
       if (k === 'ramp' && e.floor === -1) q('parkfee')?.querySelectorAll('button').forEach((b) => b.classList.toggle('on', +b.dataset.fee === (this.game.parkingFee || 0)));
+      if (k === 'recycling') chips.push(e.linked ? ['good', 'Trucks can reach it'] : ['bad', 'No truck access: link it to the parking network']);
       if (k === 'ramp') chips.push(e.linked ? ['good', 'Open to the street'] : ['bad', 'Not connected to the street: link it to a ramp with Parking Spaces']);
       if (k !== 'floor' && decorNear(this.game, e)) chips.push(['good', 'Pleasant surroundings']);
       if (def.critical) chips.push(['warn', 'Critical utility']);

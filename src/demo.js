@@ -29,8 +29,9 @@ export function buildDemo(game) {
   place(game, 'floorpanel', -1, X + 44, 1, -1, { free: true });
   put('ramp', -2, 16); place(game, 'floorpanel', -2, X, 1, -2, { free: true }); place(game, 'parking', -2, X + 1, 15, -2, { free: true }); place(game, 'parking', -2, X + 32, 12, -2, { free: true });
   place(game, 'floorpanel', -2, X + 44, 1, -2, { free: true });
-  row(-3, 0, ['recycling'], 16);
-  row(-3, 16, ['substation', 'battery', 'battery']);
+  // A third ramp on B3 gives trucks a way to the two-floor Recycling Center (B3–B4) beside it.
+  put('ramp', -3, 16); put('recycling', -4, 0); put('substation', -3, 32);
+  put('battery', -4, 16); put('battery', -4, 21);
   row(-1, 53, ['sushibar', 'pizzeria', 'steakhouse', 'florist'], R);
   row(-2, 53, ['pump', 'pump', 'substation', 'telecom']);   // utilities: water for 120 rooms up to floor 28, 800 kW, data for 60 units
   row(1, 53, ['taqueria', 'security', 'eventhall'], R);
@@ -39,7 +40,7 @@ export function buildDemo(game) {
     row(f, 53, f === 5 ? ['officelg', 'conference', 'office'] : f % 2 ? ['officelg', 'office', 'office', 'officelg'] : f === 4 ? ['office', 'datacenter', 'office'] : ['office', 'cowork', 'office', 'office'], R);
   }
   row(7, 0, ['garden', 'cafe', 'bakery', 'shop', 'office'], L);
-  row(7, 53, ['garden', 'clinic', 'restroom', 'housekeeping', 'security'], R);
+  row(7, 53, ['clinic', 'restroom', 'housekeeping', 'security'], R);
   for (let f = 8; f <= 12; f++) {
     row(f, 0, ['apartment', 'apartment', 'apartment', 'office'], L);
     row(f, 53, ['apartment', f % 2 ? 'condo' : 'apartment', 'apartment', 'twin'], R);
@@ -64,7 +65,6 @@ export function buildDemo(game) {
     if (e.type === 'housekeeping') while (hireStaff(game, e));
     if (e.type === 'security') { hireStaff(game, e); hireStaff(game, e); }
   }
-  game.power.gridCap = 520;
 
   refreshVenues(game);
   const hour = (game.tick % TICKS_PER_DAY) / 60;

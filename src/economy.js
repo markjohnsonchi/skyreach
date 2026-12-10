@@ -43,7 +43,8 @@ export function tickPower(game) {
     demand += roomDraw(e, hour, weekday, game);
   }
   if (ev === 'heatwave') demand *= 1.3;
-  const gridCap = p.gridCap * (ev === 'storm' ? 0.75 : 1);
+  // The substations are the grid connection: their combined capacity is how much the tower can draw.
+  const gridCap = substationCap * (ev === 'storm' ? 0.75 : 1);
   const peak = hour >= POWER.peakStart && hour < POWER.peakEnd;
   const price = (peak ? POWER.pricePeak : POWER.priceOffPeak) * (game.scenario.priceMult || 1);
   const rate = POWER.batteryRate * banks;
@@ -209,6 +210,17 @@ export function linkParking(game) {
     for (const x of [e.x - 1, e.x + e.w]) visit(game.entities.get(cellAt(game, e.floor, x)));   // along the level
     if (e.type === 'ramp') for (const q of parts) if (q.type === 'ramp' && Math.abs(q.floor - e.floor) === 1 && q.x === e.x) visit(q);   // down (or up) a ramp
   }
+  // Rooms trucks must reach (Recycling Centers) work when a linked ramp or space sits beside them.
+  game.truckLinked = 0;
+  for (const e of game.entities.values()) {
+    if (!ROOMS[e.type].truckAccess) continue;
+    e.linked = false;
+    for (let f = e.floor; f <= (e.top ?? e.floor) && !e.linked; f++) for (const ex of [e.x - 1, e.x + e.w]) {
+      const n = game.entities.get(cellAt(game, f, ex));
+      if (n && n.linked && (n.type === 'ramp' || n.type === 'parking')) e.linked = true;
+    }
+    if (e.linked && !e.damaged && e.type === 'recycling') game.truckLinked++;
+  }
 }
 
 export function refreshVenues(game) {
@@ -243,7 +255,7 @@ export function computeServices(game) {
   const out = {};
   for (const [k, d] of Object.entries(SERVICES)) {
     // Parking is counted in spaces (stalls) against what offices and restaurants need; the rest in people.
-    const units = d.perStall ? game.stalls || 0 : game.counts[d.room] || 0;
+    const units = d.perStall ? game.stalls || 0 : d.room === 'recycling' ? game.truckLinked || 0 : game.counts[d.room] || 0;
     const cap = units * (d.perStall || d.per);
     const need = d.perStall ? parkingDemand(game) : pop >= d.from ? pop : 0;
     out[k] = { units, cap, need, coverage: need ? Math.min(1, cap / need) : 1, label: d.label };

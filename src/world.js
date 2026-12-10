@@ -132,8 +132,17 @@ export function checkPlacement(game, type, floor, x, w, top = floor) {
 
   if (def.placement === 'lobby' && !(floor === 0 || (floor > 0 && floor % SKY_LOBBY_EVERY === 0)))
     return fail(`Lobbies go on the ground floor or every ${SKY_LOBBY_EVERY}th floor`);
-  if (def.placement === 'basement' && floor >= 0) return fail('Basement only');
+  if (def.placement === 'basement' && hi >= 0) return fail(def.floors > 1 ? `Basement only (both of its ${def.floors} floors)` : 'Basement only');
   if (def.placement === 'low' && floor > 0) return fail('Ground floor or basement only');
+  if (def.truckAccess) {
+    // Trucks reach it through the parking network: it must touch a ramp or parking space on one of its floors.
+    let touches = false;
+    for (let f = lo; f <= hi && !touches; f++) for (const ex of [x - 1, x + w]) {
+      const n = game.entities.get(cellAt(game, f, ex));
+      if (n && (n.type === 'ramp' || n.type === 'parking')) touches = true;
+    }
+    if (!touches) return fail('Must be placed next to a Parking Ramp or Parking Space (trucks come through the parking)');
+  }
   if (def.placement === 'b1ramp') {
     if (floor !== -1) return fail('B1 (floor −1) only');
     const touches = [...game.entities.values()].some((r) => r.type === 'ramp' && r.floor === -1 && (r.x + r.w === x || x + w === r.x));

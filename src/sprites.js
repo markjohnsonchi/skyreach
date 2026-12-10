@@ -599,27 +599,68 @@ const ROOM_ART = {
     box(W - 14, 6, 12, 18.5, '#6b7a8c'); r(W - 8.25, 6, 0.5, 18.5, '#4d5a6a'); r(W - 10, 14, 0.5, 2, '#ccc'); r(W - 6, 14, 0.5, 2, '#ccc');
     r(28, 5, 12, 6, '#1d3557'); r(31, 7, 6, 2, '#f1c40f');
   },
-  clinic(p, W) {
-    const { r, box } = p;
-    shell(p, W, '#f4f8fb', { floor: '#cfdde6' });
-    box(4, 5, 10, 10, '#ffffff'); r(8, 6, 2, 8, '#d94b4b'); r(5, 9, 8, 2, '#d94b4b');
-    for (let x = 20; x + 22 <= W - 2; x += 30) {
-      box(x, 17, 20, 3.5, '#e9eef2'); r(x, 15, 5, 2, '#ffffff'); r(x + 1, 20.5, 0.5, 4, '#8a9aa0'); r(x + 18.5, 20.5, 0.5, 4, '#8a9aa0');
-      r(x + 22, 3, 0.5, 21.5, '#c8d8e8'); for (let k = 0; k < 3; k += 1) r(x + 22.5 + k, 3, 1, 21, k % 2 ? 'rgba(150,190,220,0.55)' : 'rgba(170,210,235,0.55)');
-      r(x + 7, 8, 0.5, 9, '#999'); box(x + 6, 6, 3, 3, '#dfe7ec'); r(x + 6.5, 6.5, 2, 1, '#21a36b');
-    }
-    box(W - 10, 9, 8, 15.5, '#dfe7ec'); r(W - 9, 12, 6, 0.5, '#bfcbd3'); r(W - 9, 17, 6, 0.5, '#bfcbd3');
+  // Medical Clinic: a small waiting lobby with reception on the left, a big red cross on the wall in the
+  // centre, and a private patient room behind a glass partition at the far end.
+  clinic(p, W, o) {
+    const { r, box, circ } = p;
+    shell(p, W, '#f4f8fb', { floor: '#cfdde6', wainscot: false });
+    r(0, 17.5, W, 0.6, '#9fd8cf');                                                             // teal wall stripe
+    lamps(p, W, o.lit, 18, 8);
+    // Waiting lobby: chairs, a plant, a magazine rack and the reception desk.
+    for (let k = 0; k < 4; k++) { const cx = 3 + k * 4.6; box(cx, 19.8, 3.6, 1.4, '#2bb3a3'); r(cx, 16.6, 0.8, 3.4, '#1f8a7d'); r(cx + 0.4, 21.2, 0.4, 3.3, '#555'); r(cx + 2.8, 21.2, 0.4, 3.3, '#555'); }
+    plant(p, 22, 24.5);
+    box(3, 8, 5, 6, '#e8e2d8'); for (let k = 0; k < 3; k++) r(3.6 + k * 1.5, 8.8, 1.1, 4.4, ['#e07a2f', '#2f6fe4', '#21a36b'][k]);   // magazines
+    box(30, 17, 16, 7.5, '#dfe7ec'); r(30, 17, 16, 0.8, '#ffffff'); r(31, 19.5, 14, 0.4, '#bfcbd3');                            // reception desk
+    box(33, 13.4, 4, 3.4, '#2b2f3a'); r(33.4, 13.8, 3.2, 2.4, o.lit ? '#9ed8ff' : '#3a4558');
+    box(31, 5, 14, 3.6, '#2bb3a3'); r(32, 6.2, 12, 1.2, '#ffffff');                                // "Reception" sign
+    // Centre: a large red cross on a white panel, with a sanitiser station below.
+    const cx = W / 2;
+    box(cx - 7, 3.5, 14, 12, '#ffffff');
+    r(cx - 1.8, 4.8, 3.6, 9.4, '#d94b4b'); r(cx - 5.7, 7.7, 11.4, 3.6, '#d94b4b');
+    r(cx - 1.8, 4.8, 3.6, 0.5, '#ef7a7a'); r(cx - 5.7, 7.7, 11.4, 0.5, '#ef7a7a');
+    box(cx - 1.5, 18.5, 3, 4, '#e9eef2'); r(cx - 0.4, 22.5, 0.8, 2, '#9aa3ad'); r(cx - 0.6, 19.2, 1.2, 1, '#2f6fe4');
+    // Private patient room behind a frosted glass partition with a door.
+    const px = W - 44;
+    r(px, 2.5, 1, 21.5, '#9aa3ad');
+    r(px + 1, 2.5, 6, 21.5, 'rgba(190,220,235,0.55)'); for (let y = 4; y < 23; y += 3) r(px + 1, y, 6, 0.4, 'rgba(255,255,255,0.5)');
+    box(px + 7.5, 7, 6, 17.5, '#c9d6de'); r(px + 12, 15, 0.6, 1.2, '#7a8a96');                       // door
+    r(px + 14, 2.5, W - px - 14, 21.5, 'rgba(232,242,248,0.6)');                                    // room tint
+    // Hospital bed with a patient's blanket, an IV stand and a heart monitor.
+    const bx = W - 26;
+    box(bx, 17, 20, 2.2, '#e9eef2'); box(bx + 0.5, 15.2, 19, 2, '#8fb8e0'); box(bx + 15, 14, 4.5, 2.4, '#ffffff');
+    r(bx + 1, 19.2, 0.8, 5.3, '#8a9aa0'); r(bx + 18, 19.2, 0.8, 5.3, '#8a9aa0'); box(bx - 1, 13, 1.4, 6.5, '#d6dde3');
+    r(bx - 4, 5.5, 0.5, 19, '#9aa3ad'); box(bx - 5.4, 5, 3, 4, 'rgba(200,230,250,0.8)'); r(bx - 4.1, 9, 0.3, 6, '#cfe8f7');   // IV
+    box(W - 6, 6, 5, 4.5, '#2b2f3a'); r(W - 5.6, 6.4, 4.2, 3.6, '#10231a');
+    for (let k = 0; k < 8; k++) r(W - 5.4 + k * 0.5, 8.2 - ((k === 3) ? 1.6 : k === 4 ? -0.8 : 0), 0.5, 0.35, '#59e37d');   // heartbeat line
+    r(px + 15, 2.5, 3, 21.5, 'rgba(159,216,207,0.75)'); for (let k = 0; k < 4; k++) r(px + 15.5 + k * 0.7, 2.5, 0.3, 21.5, 'rgba(31,138,125,0.4)');   // privacy curtain
   },
-  recycling(p, W) {
-    const { r, box } = p;
-    shell(p, W, '#b9c7b2', { floor: '#5b6652', wainscot: false, texture: false });
-    const cols = ['#3d7a45', '#2f6fa8', '#c9a227', '#7b7b7b', '#a84a3d'];
-    for (let x = 3, i = 0; x + 12 <= W - 2; x += 15, i++) {
-      const c = cols[i % 5];
-      box(x, 12, 12, 12.5, c); r(x - 1, 11, 14, 1.5, shade(c, -0.25)); r(x + 4, 15, 4, 4, shade(c, 0.35)); r(x + 5, 16, 2, 2, c);
-      r(x + 2, 24, 1.5, 0.5, '#222'); r(x + 8.5, 24, 1.5, 0.5, '#222');
-    }
-    r(0, 6, W, 1, '#4b5543'); r(0, 6, W, 0.5, '#6b7563');
+  // Recycling Center: a double-height sorting hall with a conveyor, a baler and a truck bay with bins.
+  recycling(p, W, o) {
+    const { r, box, circ } = p;
+    const HH = 56, fl = HH - 4.5;
+    r(0, 0, W, 2, '#5a5f69'); r(0, 0, W, 0.5, '#757b86');
+    r(0, 2, W, HH - 6, '#b9c7b2'); r(0, 2, W, 0.5, '#8fa088');
+    for (let x = 0; x < W; x += 8) r(x, 2.5, 0.4, HH - 7, '#a9b8a2');                       // wall panels
+    r(0, fl, W, 1, '#4b5543'); r(0, fl + 1, W, 3.5, '#2d3038');
+    // Mezzanine with a sorting conveyor and pickers' rail.
+    r(0, 24, W * 0.72, 1.4, '#4b5543'); r(0, 25.4, W * 0.72, 0.6, '#2d3038');
+    for (let x = 4; x < W * 0.72; x += 14) r(x, 26, 0.8, fl - 26, '#59625a');
+    box(4, 19.5, W * 0.62, 2.6, '#3a3f47');
+    for (let x = 6, i = 0; x < W * 0.62; x += 4.5, i++) box(x, 17.6, 2.6, 1.9, ['#3d7a45', '#2f6fa8', '#c9a227', '#a84a3d', '#7b7b7b'][i % 5]);   // items on the belt
+    for (let x = 6; x < W * 0.62; x += 6) circ(x, 22.1, 0.7, '#22262c');
+    r(2, 15, W * 0.66, 0.5, '#e8c22a'); for (let x = 3; x < W * 0.66; x += 8) r(x, 15, 0.5, 4.5, '#e8c22a');   // safety rail
+    // Baler: a big press with a finished bale.
+    const bx = W * 0.5;
+    box(bx, 32, 18, 19, '#6f9a6a'); r(bx, 32, 18, 1, '#8fbf88'); box(bx + 2, 36, 14, 8, '#3a4a38'); r(bx + 4, 33.5, 10, 1, '#e8c22a');
+    box(bx + 20, 42, 9, 9.5, '#8a7a5a'); for (let k = 0; k < 3; k++) r(bx + 20, 44 + k * 2.6, 9, 0.4, '#5a4a32');
+    // Colour-coded collection bins at floor level.
+    const cols = ['#3d7a45', '#2f6fa8', '#c9a227', '#a84a3d'];
+    for (let i = 0, x = 3; i < 4 && x + 9 <= bx - 2; i++, x += 11) { box(x, 41, 9, 10.5, cols[i]); r(x - 0.5, 40, 10, 1.4, shade(cols[i], -0.25)); r(x + 3, 44, 3, 3, shade(cols[i], 0.35)); r(x + 1.5, fl, 1.2, 0.6, '#222'); r(x + 6.3, fl, 1.2, 0.6, '#222'); }
+    // Truck bay roller door on the right.
+    const dx = W - 26;
+    if (dx > bx + 30) { r(dx, 26, 22, fl - 26, '#8a8f97'); for (let y = 27; y < fl; y += 1.6) r(dx, y, 22, 0.4, '#6f747c'); r(dx, 26, 22, 1, '#e8c22a'); for (let x = dx; x < dx + 22; x += 4) r(x, 26, 2, 1, '#222'); }
+    else { r(W - 9, 30, 6, fl - 30, '#8a8f97'); }
+    r(W - 3, 6, 2, 8, '#3d7a45'); r(W - 2.6, 7, 1.2, 1.2, '#fff');                               // recycling sign
   },
   garden(p, W, o) {
     const { r, circ } = p;
