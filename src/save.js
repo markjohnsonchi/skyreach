@@ -54,7 +54,7 @@ export function deserialize(json) {
       Object.assign(e, { customers: 0, guests: 0, powered: true, reasons: [] });
     }
     game.entities.set(e.id, e);
-    if (PEDESTRIAN.has(e.type)) continue;   // overlays: not in the grid
+    if (PEDESTRIAN.has(e.type) || isShaft(e)) continue;   // overlays: not in the grid
     for (let f = e.floor; f <= topOf(e); f++) {
       const r = row(game, f);
       for (let x = e.x; x < e.x + e.w; x++) r[x] = e.id;

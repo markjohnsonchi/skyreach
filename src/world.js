@@ -22,9 +22,24 @@ export function pedestrianAt(game, floor, x) {
   return null;
 }
 
+// Elevator shafts are overlays too: they run in front of the rooms on each floor they pass.
+export function shaftOverlayAt(game, floor, x) {
+  for (const e of game.entities.values())
+    if (isShaft(e) && floor >= e.floor && floor <= e.top && x >= e.x && x < e.x + e.w) return e;
+  return null;
+}
+
+function shaftOverlaps(game, lo, hi, x, w, except = null) {
+  for (const e of game.entities.values())
+    if (isShaft(e) && e !== except && lo <= e.top && hi >= e.floor && x < e.x + e.w && x + w > e.x) return e;
+  return null;
+}
+
 export function entityAt(game, floor, x) {
   const ped = pedestrianAt(game, floor, x);
   if (ped) return ped;
+  const sh = shaftOverlayAt(game, floor, x);
+  if (sh) return sh;
   const id = cellAt(game, floor, Math.floor(x));
   return id ? game.entities.get(id) : null;
 }
@@ -48,6 +63,7 @@ export function shaftAt(game, floor, x) {
 export function topOf(ent) { return ent.top ?? ent.floor; }
 
 function setCells(game, ent, val) {
+  if (isShaft(ent) || PEDESTRIAN.has(ent.type)) return;   // overlays never occupy grid cells
   for (let f = ent.floor; f <= topOf(ent); f++) {
     const r = row(game, f);
     for (let x = ent.x; x < ent.x + ent.w; x++) r[x] = val;
@@ -129,8 +145,15 @@ export function checkPlacement(game, type, floor, x, w, top = floor) {
   if (w < 1) return fail('Too small');
   if (x < 0 || x + w > game.lotWidth) return fail('Outside the lot');
   if (PEDESTRIAN.has(type)) return checkPedestrian(game, type, floor, x, w, cost, fail);
-  // Rooms may be built over blank floor (it is replaced); floor panels cannot be laid over each other.
-  for (let f = lo; f <= hi; f++) if (!spanEmpty(game, f, x, w, SHAFT_TYPES.has(type), def.kind !== 'floor')) return fail('Space is occupied');
+  if (SHAFT_TYPES.has(type)) {
+    // Shafts stand in front of rooms: they only clash with other shafts and with stairs/escalators.
+    if (shaftOverlaps(game, lo, hi, x, w, ext)) return fail('Overlaps another elevator');
+    for (const e of game.entities.values())
+      if (PEDESTRIAN.has(e.type) && e.floor + 1 >= lo && e.floor <= hi && x < e.x + e.w && x + w > e.x) return fail('Blocked by stairs/escalator');
+  } else {
+    // Rooms may be built over blank floor (it is replaced); floor panels cannot be laid over each other.
+    for (let f = lo; f <= hi; f++) if (!spanEmpty(game, f, x, w, false, def.kind !== 'floor')) return fail('Space is occupied');
+  }
 
   if (def.placement === 'lobby' && !(floor === 0 || (floor > 0 && floor % SKY_LOBBY_EVERY === 0)))
     return fail(`Lobbies go on the ground floor or every ${SKY_LOBBY_EVERY}th floor`);
@@ -169,8 +192,11 @@ export function checkPlacement(game, type, floor, x, w, top = floor) {
     if (stops < 2) return fail('Express stops only at lobbies (0, 15, 30…) and basements: span two of them');
   }
   // Structural support: above ground needs a full floor below; basements hang from a full floor above.
-  if (lo > 0 && !spanFilled(game, lo - 1, x, w)) return fail('Needs support below');
-  if (hi < 0 && !spanFilled(game, hi + 1, x, w)) return fail('Basements need a floor above');
+  // (Shafts need it only where they start: they run in front of whatever is built on each floor.)
+  if (!(SHAFT_TYPES.has(type) && ext)) {   // an extension simply continues the existing shaft
+    if (lo > 0 && !spanFilled(game, lo - 1, x, w)) return fail('Needs support below');
+    if (hi < 0 && !spanFilled(game, hi + 1, x, w)) return fail('Basements need a floor above');
+  }
   if (cost > game.money) return fail('Not enough money');
   return { ok: true, reason: '', cost, extends: ext?.id };
 }
@@ -180,11 +206,8 @@ export function checkPlacement(game, type, floor, x, w, top = floor) {
 function checkPedestrian(game, type, floor, x, w, cost, fail) {
   for (const e of game.entities.values())
     if (PEDESTRIAN.has(e.type) && e.floor === floor && x < e.x + e.w && x + w > e.x) return fail('Overlaps other stairs/escalator');
+  if (shaftOverlaps(game, floor, floor + 1, x, w)) return fail('Blocked by an elevator shaft');
   for (let i = x; i < x + w; i++) {
-    for (const f of [floor, floor + 1]) {
-      const id = cellAt(game, f, i);
-      if (id && isShaft(game.entities.get(id))) return fail('Blocked by an elevator shaft');
-    }
     if (cellAt(game, floor, i)) continue;
     if (floor > 0 && !cellAt(game, floor - 1, i)) return fail('Needs support below');
     if (floor < 0 && !cellAt(game, floor + 1, i)) return fail('Basements need a floor above');
@@ -196,7 +219,6 @@ function checkPedestrian(game, type, floor, x, w, cost, fail) {
 function extendShaft(game, ent, lo, hi, cost, free) {
   const add = defaultServed(ent.type, lo, hi);
   Object.assign(ent.served, add);
-  for (let f = lo; f <= hi; f++) carveLobby(game, f, ent.x, ent.w);
   ent.floor = Math.min(ent.floor, lo);
   ent.top = Math.max(ent.top, hi);
   setCells(game, ent, ent.id);
@@ -228,8 +250,7 @@ export function place(game, type, floor, x, w, top = floor, { free = false } = {
     Object.assign(ent, { leased: false, rentLevel: 1, sat: 70, unhappy: 0, powered: true, dirty: false, pests: false,
       fire: false, damaged: false, customers: 0, revenueToday: 0, outageMin: 0, reasons: [] });
   }
-  if (SHAFT_TYPES.has(type)) for (let f = lo; f <= hi; f++) carveLobby(game, f, x, ent.w);
-  else if (!PEDESTRIAN.has(type) && def.kind !== 'floor') for (let f = lo; f <= hi; f++) carveLobby(game, f, x, ent.w, true);
+  if (!SHAFT_TYPES.has(type) && !PEDESTRIAN.has(type) && def.kind !== 'floor') for (let f = lo; f <= hi; f++) carveLobby(game, f, x, ent.w, true);
   game.entities.set(ent.id, ent);
   if (!PEDESTRIAN.has(type)) setCells(game, ent, ent.id);
   const merged = mergeAdjacent(game, ent);
@@ -271,7 +292,7 @@ function mergeAdjacent(game, ent) {
 const leavesFloor = (ent) => !isShaft(ent) && !PEDESTRIAN.has(ent.type) && ROOMS[ent.type].kind !== 'floor';
 
 export function canDemolish(game, ent, ux = null) {
-  if (PEDESTRIAN.has(ent.type) || leavesFloor(ent)) return { ok: true, reason: '' };
+  if (PEDESTRIAN.has(ent.type) || isShaft(ent) || leavesFloor(ent)) return { ok: true, reason: '' };
   if (ux != null && ROOMS[ent.type].kind === 'floor') {
     // A single floor tile: only that column needs to be free above and below.
     if (ent.floor >= 0) { const above = cellAt(game, ent.floor + 1, ux); if (above) return { ok: false, reason: 'Something is built on top of it' }; }

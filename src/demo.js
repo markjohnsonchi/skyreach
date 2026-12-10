@@ -33,14 +33,15 @@ export function buildDemo(game) {
   put('ramp', -3, 16); put('recycling', -4, 0); put('substation', -3, 32);
   put('battery', -4, 16); put('battery', -4, 21);
   row(-1, 53, ['sushibar', 'pizzeria', 'steakhouse', 'florist'], R);
-  row(-2, 53, ['pump', 'pump', 'substation', 'telecom']);   // utilities: water for 120 rooms up to floor 28, 800 kW, data for 60 units
-  row(1, 53, ['taqueria', 'security', 'maintenance', 'eventhall'], R);
+  row(-2, 53, ['pump', 'pump', 'substation']);   // utilities: water for 120 rooms up to floor 28, 800 kW
+  put('telecom', -3, 53);                          // data for 60 units, under the pump rooms
+  row(1, 53, ['taqueria', 'maintenance', 'eventhall'], R);
   for (let f = 2; f <= 6; f++) {
     row(f, 0, f % 2 ? ['officelg', 'officelg', 'officelg', 'office'] : ['office', 'office', 'office', 'office', 'office'], L);
     row(f, 53, f === 5 ? ['officelg', 'conference', 'office'] : f % 2 ? ['officelg', 'office', 'office', 'officelg'] : f === 4 ? ['office', 'datacenter', 'office'] : ['office', 'cowork', 'office', 'office'], R);
   }
   row(7, 0, ['garden', 'cafe', 'bakery', 'shop', 'office'], L);
-  row(7, 53, ['clinic', 'restroom', 'housekeeping', 'security'], R);
+  row(7, 53, ['clinic', 'housekeeping', 'security'], R);   // one 12-wide security office, fully staffed
   for (let f = 8; f <= 12; f++) {
     row(f, 0, ['apartment', 'apartment', 'apartment', 'office'], L);
     row(f, 53, ['apartment', f % 2 ? 'condo' : 'apartment', 'apartment', 'twin'], R);
@@ -49,6 +50,11 @@ export function buildDemo(game) {
   row(13, 53, ['housekeeping', 'twin', 'twin', 'twin', 'twin', 'twin'], R);
   row(14, 0, ['suite', 'suite', 'suite', 'twin', 'office'], L);
   row(14, 53, ['hotel', 'hotel', 'hotel', 'twin', 'twin', 'twin', 'twin', 'twin'], R);
+  // Fill the floor behind the elevator shafts (they run in front of it): lobby on the ground floor, blank
+  // floor above and below.
+  place(game, 'lobby', 0, X + 45, 8, 0, { free: true });
+  for (const f of [1, -1, -2]) place(game, 'floorpanel', f, X + 45, 8, f, { free: true });
+  for (let f = 2; f <= 14; f++) place(game, 'floorpanel', f, X + 45, 8, f, { free: true });
   row(15, 0, Array(7).fill('solar'));
   row(15, 53, Array(7).fill('solar'));
 
@@ -63,7 +69,7 @@ export function buildDemo(game) {
   // Two full housekeeping teams (6 each) and two security offices with 4 officers each (20 patrols per officer).
   for (const e of game.entities.values()) {
     if (e.type === 'housekeeping') while (hireStaff(game, e));
-    if (e.type === 'security') { hireStaff(game, e); hireStaff(game, e); }
+    if (e.type === 'security') for (let k = 0; k < 4; k++) hireStaff(game, e);
     if (e.type === 'maintenance') hireStaff(game, e);
   }
 

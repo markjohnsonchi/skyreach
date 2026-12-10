@@ -58,12 +58,18 @@ test('blank floor: corridor, built over, bulldozed tile by tile; demolished room
   assert(!demolishTile(g, under, 15), 'tile under a room stays');
 });
 
-test('transit carves through a lobby', () => {
+test('elevators run in front of rooms without breaking up the floor', () => {
   const g = new Game('climb', 7);
   place(g, 'lobby', 0, 10, 40);
-  assert(place(g, 'elevator', 0, 20, 4, 5), 'elevator dropped onto lobby');
+  const el = place(g, 'elevator', 0, 20, 4, 5);
+  assert(el, 'elevator dropped onto lobby');
   const lobbies = [...g.entities.values()].filter((e) => e.type === 'lobby').map((e) => [e.x, e.w]);
-  assert(JSON.stringify(lobbies) === '[[10,10],[24,26]]', 'lobby split into two: ' + JSON.stringify(lobbies));
+  assert(JSON.stringify(lobbies) === '[[10,40]]', 'lobby stays whole behind the elevator: ' + JSON.stringify(lobbies));
+  assert(place(g, 'office', 1, 18, 9), 'a room can be built behind the shaft on an upper floor');
+  assert(entityAt(g, 1, 21) === el, 'clicking the shaft selects the elevator, not the room behind');
+  assert(!checkPlacement(g, 'elevator', 0, 22, 4, 3).ok, 'elevators cannot overlap each other');
+  assert(!checkPlacement(g, 'stairs', 1, 21, 4).ok, 'stairs cannot overlap a shaft');
+  assert(demolish(g, el) && [...g.entities.values()].filter((e) => e.type === 'office').length === 1, 'removing the elevator leaves the room behind it');
   assert(place(g, 'stairs', 0, 30, 4), 'stairs dropped onto lobby');
   assert(!checkPlacement(g, 'office', 0, 40, 9).ok, 'rooms still cannot overlap a lobby');
 });
@@ -248,8 +254,8 @@ test('lobbies laid next to a lobby extend it instead of starting a new one', () 
   place(g, 'lobby2', 0, 40, 8);
   assert(ents(g, 'lobby').length === 1 && ents(g, 'lobby2').length === 1, 'different lobby types stay separate');
   place(g, 'elevator', 0, 14, 4, 3);
-  assert(ents(g, 'lobby').length === 2, 'an elevator still splits a lobby');
-  assert(ROOMS.substation.w === 12 && ROOMS.pump.w === 12 && ROOMS.security.w === 10 && ROOMS.housekeeping.w === 10 && ROOMS.ramp.w === 16 && ROOMS.cowork.w === 18 && ROOMS.datacenter.w === 18, 'room widths');
+  assert(ents(g, 'lobby').length === 1, 'an elevator no longer splits a lobby');
+  assert(ROOMS.substation.w === 12 && ROOMS.pump.w === 12 && ROOMS.security.w === 12 && ROOMS.housekeeping.w === 10 && ROOMS.ramp.w === 16 && ROOMS.cowork.w === 18 && ROOMS.datacenter.w === 18, 'room widths');
 });
 
 test('land: buy 12 units on either side for $250,000; buying left shifts the tower intact', () => {
@@ -262,7 +268,7 @@ test('land: buy 12 units on either side for $250,000; buying left shifts the tow
   assert(expandLot(g, 'left') && g.lotWidth === w0 + 12 && g.money === m0 - 250000, 'left purchase widens and charges');
   assert(before.every(([id, x]) => g.entities.get(id).x === x + 12), 'everything shifts 12 right');
   assert(agentX.every(([a, x, d]) => a.x === x + 12 && a.destX === d + 12), 'people move with the building');
-  for (const e of g.entities.values()) if (!e.cars && !['stairs', 'escalator'].includes(e.type)) assert(entityAt(g, e.floor, e.x) === e, 'grid matches entities after the shift');
+  for (const e of g.entities.values()) if (!e.cars && !['stairs', 'escalator'].includes(e.type)) assert(cellAt(g, e.floor, e.x) === e.id, 'grid matches entities after the shift');
   assert(findRoute(g, 0, 10)?.length === routeBefore?.length, 'routes still work');
   const m1 = g.money;
   assert(expandLot(g, 'right') && g.lotWidth === w0 + 24, 'right purchase widens');
@@ -453,7 +459,7 @@ test('office suites rotate through four designs as they are placed', () => {
 test('utility upgrades: up to four, each +50% capacity for 50% of the price', () => {
   const g = new Game('sandbox', 57);
   place(g, 'lobby', 0, 0, 90);
-  const sub = place(g, 'substation', -1, 0, 12), pump = place(g, 'pump', -1, 12, 12), tel = place(g, 'telecom', -1, 24, 8);
+  const sub = place(g, 'substation', -1, 0, 12), pump = place(g, 'pump', -1, 12, 12), tel = place(g, 'telecom', -1, 24, 10);
   for (let f = 1; f <= 20; f++) { place(g, 'apartment', f, 40, 12); place(g, 'apartment', f, 52, 12); place(g, 'apartment', f, 64, 12); place(g, 'officelg', f, 76, 12); }
   run(g, 20);
   assert(g.power.substationCap === 400 && g.water.cap === 60 && g.data.cap === 60, 'base capacities');
@@ -508,7 +514,7 @@ test('every extra substation, pump room and telecom room adds to the tower\'s su
   run(g, 30);
   const one = { grid: g.power.gridCapNow, water: g.water.cap, data: g.data.cap };
   assert(one.grid === 400 && g.power.shortage > 0, `one substation: 400 kW of grid and a shortage (${one.grid} kW, short ${g.power.shortage.toFixed(0)})`);
-  place(g, 'substation', -1, 32, 12); place(g, 'substation', -1, 44, 12); place(g, 'pump', -1, 56, 12); place(g, 'telecom', -1, 68, 8);
+  place(g, 'substation', -1, 34, 12); place(g, 'substation', -1, 46, 12); place(g, 'pump', -1, 58, 12); place(g, 'telecom', -1, 70, 10);
   run(g, 30);
   assert(g.power.gridCapNow === 1200, `three substations: 1200 kW of grid (${g.power.gridCapNow})`);
   assert(g.water.cap === 2 * one.water && g.data.cap === 2 * one.data, `second pump and telecom double water and data (${g.water.cap}, ${g.data.cap})`);
@@ -781,9 +787,9 @@ test('Lobby - 2 FLR spans two floors, supports rooms above and is carved by elev
   assert(l && l.floor === 0 && l.top === 1, 'double lobby spans floors 0–1');
   assert(!checkPlacement(g, 'office', 1, 12, 9).ok, 'floor 1 is taken by the lobby void');
   assert(place(g, 'office', 2, 12, 9), 'rooms sit on top of the double lobby');
-  assert(place(g, 'elevator', 0, 30, 4, 4), 'elevator carves through both floors of the lobby');
+  assert(place(g, 'elevator', 0, 30, 4, 4), 'elevator runs in front of both floors of the lobby');
   const pieces = ents(g, 'lobby2');
-  assert(pieces.length === 2 && pieces.every((p) => p.top === 1), 'lobby split into two double-height pieces');
+  assert(pieces.length === 1 && pieces[0].top === 1, 'lobby stays one double-height piece');
   assert(!checkPlacement(g, 'lobby2', 3, 60, 10).ok, 'only on ground or sky-lobby floors');
   const d = deserialize(serialize(g));
   assert(ents(d, 'lobby2').every((p) => p.top === 1), 'survives save/load');

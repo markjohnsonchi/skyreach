@@ -610,7 +610,15 @@ const ROOM_ART = {
     for (let i = 0; i < 4; i++) { const sx = 3 + (i % 2) * 11, sy = 4 + Math.floor(i / 2) * 7; box(sx, sy, 10, 6, '#1d2433'); r(sx + 0.5, sy + 0.5, 9, 5, o.lit ? ['#7fd1ff', '#9be37d', '#7fd1ff', '#c3d9f5'][i] : '#2e3a52'); if (o.lit) r(sx + 1, sy + 1, 3, 2, 'rgba(255,255,255,0.3)'); }
     box(2, 18, 22, 6.5, '#3d4a5c'); r(5, 17, 4, 1, '#222'); r(14, 17, 5, 1, '#222');
     box(W - 14, 6, 12, 18.5, '#6b7a8c'); r(W - 8.25, 6, 0.5, 18.5, '#4d5a6a'); r(W - 10, 14, 0.5, 2, '#ccc'); r(W - 6, 14, 0.5, 2, '#ccc');
-    r(28, 5, 12, 6, '#1d3557'); r(31, 7, 6, 2, '#f1c40f');
+    // Gold badge under the SECURITY sign (the sign itself is drawn by drawRoomSign), a site-plan board and a
+    // radio charging rack in the middle of the room.
+    const mx = W / 2;
+    r(mx - 2.2, 11.6, 4.4, 3.2, '#d4a933'); r(mx - 1.6, 14.8, 3.2, 1, '#d4a933'); r(mx - 0.8, 15.8, 1.6, 0.8, '#d4a933'); r(mx - 0.8, 12.4, 1.6, 1.6, '#1d3557');
+    box(mx + 7, 11, 14, 8, '#e8e2d4'); r(mx + 8, 12, 12, 6, '#cfd8c8');
+    for (let k = 0; k < 4; k++) r(mx + 8.5 + k * 2.8, 12.6 + (k % 2) * 2.4, 2.2, 1.8, ['#9fb7d6', '#d6b49f', '#b7d69f', '#d69fb7'][k]);
+    r(mx + 13, 14.5, 0.8, 0.8, '#d23b2e');
+    box(mx - 22, 16, 12, 2.2, '#3a4150');
+    for (let k = 0; k < 5; k++) { r(mx - 21 + k * 2.3, 13, 1.1, 3, '#222'); r(mx - 20.8 + k * 2.3, 12.6, 0.4, 0.5, '#222'); r(mx - 20.8 + k * 2.3, 16.6, 0.6, 0.4, o.lit ? '#59e37d' : '#2e6b3c'); }
   },
   // Medical Clinic: a small waiting lobby with reception on the left, a big red cross on the wall in the
   // centre, and a private patient room behind a glass partition at the far end.
@@ -674,6 +682,23 @@ const ROOM_ART = {
     if (dx > bx + 30) { r(dx, 26, 22, fl - 26, '#8a8f97'); for (let y = 27; y < fl; y += 1.6) r(dx, y, 22, 0.4, '#6f747c'); r(dx, 26, 22, 1, '#e8c22a'); for (let x = dx; x < dx + 22; x += 4) r(x, 26, 2, 1, '#222'); }
     else { r(W - 9, 30, 6, fl - 30, '#8a8f97'); }
     r(W - 3, 6, 2, 8, '#3d7a45'); r(W - 2.6, 7, 1.2, 1.2, '#fff');                               // recycling sign
+    // Long galvanised air ducts running along the ceiling, with seams, hangers and grilles.
+    const duct = (y, h, col) => {
+      r(0, y, W, h, col); r(0, y, W, 0.4, shade(col, 0.25)); r(0, y + h - 0.5, W, 0.5, shade(col, -0.3));
+      for (let x = 5; x < W; x += 10) { r(x, y, 0.35, h, shade(col, -0.2)); r(x + 0.35, y, 0.2, h, shade(col, 0.2)); }   // seams
+      for (let x = 9; x < W; x += 20) r(x, 2, 0.4, y - 2, '#4b4f57');                                                     // hangers
+    };
+    duct(3.2, 3.6, '#a7adb5');
+    duct(7.6, 2.2, '#8f969f');
+    for (let x = 14; x < W - 6; x += 24) { r(x, 6.8, 4, 1, '#5a6068'); for (let k = 0; k < 4; k++) r(x + 0.3 + k, 6.9, 0.5, 0.8, '#3a3f46'); }   // grilles
+    r(W - 12, 6.8, 3, 8, '#a7adb5'); r(W - 12, 6.8, 0.4, 8, '#c4c9d0'); r(W - 12.6, 14.4, 4.2, 1, '#7c838c');          // a drop to the floor
+    // Grime: drip streaks under the ducts, stains and scuffs on the walls, puddles and smears on the floor.
+    const rn = o.rnd;
+    for (let i = 0; i < 26; i++) { const x = rn.next() * W, y = 10 + rn.next() * 6, h = 2 + rn.next() * 7; r(x, y, 0.3 + rn.next() * 0.5, h, `rgba(70,62,40,${0.2 + rn.next() * 0.15})`); }
+    for (let i = 0; i < 14; i++) { const x = rn.next() * (W - 8), y = 26 + rn.next() * (fl - 30); r(x, y, 3 + rn.next() * 6, 1.5 + rn.next() * 3, `rgba(80,72,50,${0.14 + rn.next() * 0.12})`); }
+    r(0, fl - 3, W, 3, 'rgba(60,55,40,0.26)');                                                                    // dirt line along the skirting
+    for (let i = 0; i < 9; i++) { const x = rn.next() * (W - 10); r(x, fl + 1.2, 4 + rn.next() * 8, 0.8 + rn.next() * 0.8, `rgba(20,22,18,${0.25 + rn.next() * 0.2})`); }
+    for (let i = 0; i < 18; i++) r(rn.next() * W, fl - 0.4 - rn.next() * 0.6, 0.6, 0.5, ['#3d7a45', '#c9a227', '#7b7b7b', '#a84a3d'][i % 4]);   // stray bits of litter
   },
   garden(p, W, o) {
     const { r, circ } = p;
@@ -790,9 +815,8 @@ const ROOM_ART = {
     fibre.forEach((c, k) => { r(4 + k * 1.1, 0, 0.6, 4.4, c); r(4 + k * 1.1, 4.4, 0.6, 2.5, c); });
     // Carrier demarcation boxes on the wall, one per provider.
     for (let k = 0; k < 3; k++) { const x = 3 + k * 5; box(x, 8, 4, 5, ['#d9d2c3', '#c8d6e8', '#e4d4e8'][k]); r(x + 0.6, 8.8, 2.8, 0.5, '#555'); circ(x + 2, 11.5, 0.5, o.lit ? '#59e37d' : '#2e6b3c'); r(x + 1.8, 7, 0.4, 1, fibre[k]); }
-    // Two patch racks with port lights.
-    for (const x of [21, 31]) {
-      if (x + 8 > W - 10) continue;
+    // Patch racks with port lights, centred between the carrier boxes and the UPS: two, or three once upgraded.
+    for (const x of telecomRacks(W, o.look2 ? 3 : 2)) {
       box(x, 5, 8, 19.5, '#20232c');
       for (let y = 6.5; y < 22; y += 2.2) { r(x + 0.8, y, 6.4, 1.4, '#30343f'); for (let k = 0; k < 5; k++) r(x + 1.2 + k * 1.25, y + 0.45, 0.5, 0.5, o.lit && (k + y) % 3 < 2 ? '#7bf0a0' : '#2b5a3a'); }
       r(x + 3.5, 4.4, 1, 0.6, '#f2c230');
@@ -1125,6 +1149,13 @@ function hotelRoom(p, W, o, size) {
 }
 
 // ---------- public API ----------
+// Left edges of the telecom room's server racks (8 wide, 2 apart), centred in the space between the
+// carrier boxes on the left and the UPS cabinet on the right.
+export function telecomRacks(W, n) {
+  const lo = 19, hi = W - 11, span = n * 8 + (n - 1) * 2, x0 = lo + Math.max(0, (hi - lo - span) / 2);
+  return Array.from({ length: n }, (_, i) => x0 + i * 10).filter((x) => x + 8 <= hi + 0.01);
+}
+
 export function roomSprite(e, night, lit) {
   const variant = e.look ?? e.id % 3;
   const leased = !!e.leased || !['office', 'officelg', 'cowork', 'apartment', 'condo', 'datacenter'].includes(e.type);
@@ -1134,7 +1165,8 @@ export function roomSprite(e, night, lit) {
   const flight = e.type === 'stairs' || e.type === 'escalator';
   const flip = flight && Math.abs(e.floor) % 2 === 1;
   const turn = e.type === 'ramp' && Math.abs(e.floor) % 2 === 0;   // stacked ramps alternate their curve, forming a spiral
-  const look2 = e.type === 'shuttle' && (e.upgrades ?? (e.upgraded ? 1 : 0)) >= 1;   // level 2+ shuttle stops get a second shelter
+  // Level 2+ shuttle stops get a second shelter; an upgraded telecom room a third server rack.
+  const look2 = (e.type === 'shuttle' || e.type === 'telecom') && (e.upgrades ?? (e.upgraded ? 1 : 0)) >= 1;
   const key = `${e.type}|${e.w}|${night ? 1 : 0}|${lit ? 1 : 0}|${leased ? 1 : 0}|${variant}${gate ? '|gate' : ''}${flip ? '|flip' : ''}${turn ? '|turn' : ''}${look2 ? '|l2' : ''}`;
   let c = cache.get(key);
   if (c) return c;
@@ -1158,6 +1190,7 @@ export function roomSprite(e, night, lit) {
 const ROOM_SIGNS = {
   cafe: { text: 'Java', board: '#3a2418', ink: '#f3e2c4', edge: '#c9a77a', box: (W) => [W - 28, 10.2, 21, 5.6], font: 'italic 800' },
   pizzeria: { text: 'Pizza', board: '#b8322a', ink: '#ffe27a', edge: '#f2f2f2', box: (W) => [W / 2 - 12, 8.4, 24, 5.6], font: '800' },
+  security: { text: 'SECURITY', board: '#1d3557', ink: '#f2f2f2', edge: '#d4a933', box: (W) => [W / 2 - 15, 4.4, 30, 5.6], font: '800', face: 'Inter, system-ui, sans-serif' },
   taqueria: { text: 'La Fiesta', board: '#2bb3a3', ink: '#ffffff', edge: '#e85d75', box: (W) => [W / 2 - 17, 6.6, 34, 5.8], font: '800', fiesta: true },
 };
 
@@ -1171,7 +1204,7 @@ function drawRoomSign(c, W, sign, lit) {
     const dots = ['#f5a623', '#e85d75', '#7a6fd0', '#ffffff'];
     for (let k = 0; k < 12; k++) { c.fillStyle = dots[k % 4]; c.fillRect((x + 1.3 + k * (w - 2.6) / 11) * S - S * 0.3, (y + 0.9) * S, S * 0.6, S * 0.6); c.fillRect((x + 1.3 + k * (w - 2.6) / 11) * S - S * 0.3, (y + h - 1.5) * S, S * 0.6, S * 0.6); }
   }
-  c.font = `${sign.font} ${(h - 1.8) * S}px Georgia, 'Times New Roman', serif`;
+  c.font = `${sign.font} ${(h - 1.8) * S}px ${sign.face || "Georgia, 'Times New Roman', serif"}`;
   c.textAlign = 'center'; c.textBaseline = 'middle';
   if (lit) { c.shadowColor = sign.ink; c.shadowBlur = 2 * S; }
   c.fillStyle = sign.ink;

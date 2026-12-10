@@ -4,7 +4,7 @@ import { solarExposed } from './economy.js';
 import { waitingCount, capacityOf } from './transit.js';
 import { Rng } from './rng.js';
 import { landCost } from './world.js';
-import { roomSprite, drawPerson, drawSeated, drawShuttleBus, dirtPattern, shade, drawCarRear } from './sprites.js';
+import { roomSprite, drawPerson, drawSeated, drawShuttleBus, dirtPattern, shade, drawCarRear, telecomRacks } from './sprites.js';
 
 const SKY = [ // minute, top, horizon
   [0, '#070b1d', '#18203f'], [300, '#0d1330', '#2b2d57'], [370, '#33427a', '#f0a080'],
@@ -610,8 +610,7 @@ export class Renderer {
         // A quarter of the port lights on the patch racks slowly pulse on and off.
         if (e.powered !== false) {
           const T = this.anim;
-          for (const [rk, rx] of [[0, 21], [1, 31]]) {
-            if (rx + 8 > w - 10) continue;
+          for (const [rk, rx] of telecomRacks(w, (e.upgrades ?? (e.upgraded ? 1 : 0)) >= 1 ? 3 : 2).entries()) {
             let n = 0;
             for (let yy = 6.5; yy < 22; yy += 2.2) for (let k = 0; k < 5; k++, n++) {
               if ((n * 7 + rk * 3) % 4) continue;
@@ -790,11 +789,13 @@ export class Renderer {
     if (x > view.x1 || x + w < view.x0 || yTop > view.y1 || yBot < view.y0) return;
     const et = ROOMS[s.type].etype;
     const wall = et === 'service' ? '#2e2a26' : et === 'express' ? '#22232f' : '#262a33';
+    // The shaft runs in front of the rooms: a tinted glass enclosure, so whatever is built behind shows through.
+    ctx.globalAlpha = 0.5;
     ctx.fillStyle = wall;
     ctx.fillRect(x, yTop, w, yBot - yTop);
-    // Brickwork hint, guide rails and the machine room cap.
-    ctx.fillStyle = shade(wall, 0.08);
-    for (let yy = yTop; yy < yBot; yy += 4) ctx.fillRect(x + ((yy / 4) % 2 ? 0 : 3), yy, w, 0.5);
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = 'rgba(200,225,245,0.08)'; ctx.fillRect(x + 2, yTop, 1.2, yBot - yTop);   // glass sheen
+    // Guide rails and the machine room cap.
     ctx.fillStyle = '#4a505c'; ctx.fillRect(x + 1, yTop, 1, yBot - yTop); ctx.fillRect(x + w - 2, yTop, 1, yBot - yTop);
     ctx.fillStyle = et === 'express' ? '#8a7020' : '#4a505c'; ctx.fillRect(x - 1, yTop - 4, w + 2, 4);
     ctx.fillStyle = '#2d3038'; ctx.fillRect(x + 2, yTop - 3, w - 4, 2);

@@ -419,7 +419,28 @@ export function beepSound(ctx, out, noise, t0) {
   tone(ctx, out, t0 + 1.25, 0.25, 1200, { type: 'square', peak: 0.06, to: 2400 });                      // modem chirp
 }
 
-const INSPECT_SOUNDS = { elevator: elevatorSound, flush: flushSound, typing: typingSound, honk: honkSound, washer: washerSound, hum: humSound, pump: pumpSound, beeps: beepSound };
+// Office desk phone: two electronic trills (a warbling tone flipping between two pitches ~20 times a second).
+export function phoneSound(ctx, out, noise, t0) {
+  for (let ring = 0; ring < 2; ring++) {
+    const start = t0 + ring * 1.35, dur = 0.9;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0, start);
+    g.gain.linearRampToValueAtTime(0.09, start + 0.02);
+    g.gain.setValueAtTime(0.09, start + dur - 0.04);
+    g.gain.linearRampToValueAtTime(0, start + dur);
+    const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 1300; bp.Q.value = 1.2;   // small phone speaker
+    g.connect(bp); bp.connect(out);
+    for (const [type, mult, level] of [['square', 1, 0.5], ['sine', 2, 0.35]]) {
+      const o = ctx.createOscillator(), og = ctx.createGain();
+      o.type = type; og.gain.value = level;
+      for (let k = 0, t = start; t < start + dur; k++, t += 1 / 40) o.frequency.setValueAtTime((k % 2 ? 1400 : 1100) * mult, t);
+      o.connect(og); og.connect(g);
+      o.start(start); o.stop(start + dur + 0.05);
+    }
+  }
+}
+
+const INSPECT_SOUNDS = { phone: phoneSound, elevator: elevatorSound, flush: flushSound, typing: typingSound, honk: honkSound, washer: washerSound, hum: humSound, pump: pumpSound, beeps: beepSound };
 
 // ---------- player ----------
 const store = {
@@ -527,7 +548,7 @@ export class MusicPlayer {
     buildSound(ctx, this.sfxBus, this.mixer.noise, now + 0.02);
   }
 
-  // Short sound effects played when inspecting rooms (elevator chime, toilet flush, typing).
+  // Short sound effects played when inspecting rooms (elevator chime, toilet flush, office phone).
   playSfx(name) {
     const fn = INSPECT_SOUNDS[name];
     if (!fn || !this.sfxOn || !this.ensureCtx()) return;

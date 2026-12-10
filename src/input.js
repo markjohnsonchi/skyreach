@@ -169,9 +169,9 @@ export function attachInput(app) {
     if (drag.mode === 'pan-or-select' && !drag.moved) {
       const ent = entityAt(app.game, cell.floor, cell.ux);
       app.ui.inspect(ent);
-      // Inspecting makes a sound: elevators chime, restrooms flush, offices type, and so on.
+      // Inspecting makes a sound: elevators chime, restrooms flush, office phones ring, and so on.
       const kind = ent && ROOMS[ent.type].kind;
-      const sfx = ent?.cars ? 'elevator' : { restroom: 'flush', office: 'typing', parking: 'honk', housekeeping: 'washer', substation: 'hum', pump: 'pump', telecom: 'beeps' }[kind] || null;
+      const sfx = ent?.cars ? 'elevator' : { restroom: 'flush', office: 'phone', parking: 'honk', housekeeping: 'washer', substation: 'hum', pump: 'pump', telecom: 'beeps' }[kind] || null;
       if (sfx) app.music?.playSfx(sfx);
     }
     if (drag.mode === 'pan-or-cancel' && !drag.moved) {
