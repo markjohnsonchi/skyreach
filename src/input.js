@@ -28,6 +28,11 @@ export function attachInput(app) {
       const top = cur.floor === start.floor ? start.floor + 1 : cur.floor;
       return [{ floor: start.floor, x, w: def.w, top }];
     }
+    // Ramps snap onto the ramp directly above them.
+    if (tool === 'ramp') {
+      const above = [...g.entities.values()].find((e) => e.type === 'ramp' && e.floor === start.floor + 1 && start.ux >= e.x - 2 && start.ux < e.x + e.w + 2);
+      if (above) return [{ floor: start.floor, x: above.x, w: def.w, top: start.floor }];
+    }
     const anchor = start.ux - Math.floor(def.w / 2);
     const dx = cur.fx - start.fx;
     const n = 1 + Math.floor(Math.abs(dx) / def.w + 0.25);

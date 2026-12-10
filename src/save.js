@@ -6,7 +6,7 @@ import { row, topOf } from './world.js';
 import { spawnTenants, spawnGuests, spawnStaff, placeAgent } from './agents.js';
 import { refreshVenues } from './economy.js';
 
-const RUNTIME = new Set(['queues', 'cars', 'accessible', 'customers', 'guests', 'powered', 'watered', 'connected', 'reasons', 'nightly']);
+const RUNTIME = new Set(['queues', 'cars', 'accessible', 'customers', 'guests', 'powered', 'watered', 'connected', 'linked', 'reasons', 'nightly']);
 export const SAVE_VERSION = 2;
 
 export function serialize(game) {

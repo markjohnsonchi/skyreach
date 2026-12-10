@@ -191,6 +191,25 @@ export function tickVisitors(game) {
   }
 }
 
+// Parking: ramps chain straight down from floor −1; a Parking Space works only if it touches a working
+// ramp on its floor, directly or through a run of other Parking Spaces.
+export function linkParking(game) {
+  const ramps = [...game.entities.values()].filter((e) => e.type === 'ramp' && !e.damaged).sort((a, b) => b.floor - a.floor);
+  const live = new Set();
+  for (const r of ramps) if (r.floor === -1 || ramps.some((q) => live.has(q) && q.floor === r.floor + 1 && q.x === r.x)) live.add(r);
+  for (const r of ramps) r.linked = live.has(r);
+  const queue = [...live];
+  const seen = new Set(queue);
+  for (const e of game.entities.values()) if (e.type === 'parking') e.linked = false;
+  while (queue.length) {
+    const e = queue.shift();
+    for (const x of [e.x - 1, e.x + e.w]) {
+      const n = game.entities.get(cellAt(game, e.floor, x));
+      if (n && n.type === 'parking' && !n.damaged && !seen.has(n)) { seen.add(n); n.linked = true; queue.push(n); }
+    }
+  }
+}
+
 export function refreshVenues(game) {
   const hasLobby = !!lobbyExtent(game);
   const venues = [];
@@ -207,10 +226,11 @@ export function refreshVenues(game) {
   }
   game.venues = venues;
   game.counts = new Proxy(counts, { get: (o, k) => o[k] || 0 });
+  linkParking(game);
   game.stalls = 0;
   game.grandLobby = new Set();
   for (const e of game.entities.values()) {
-    if (e.type === 'parking' && !e.damaged) game.stalls += stallsOf(e);
+    if (e.type === 'parking' && !e.damaged && e.linked) game.stalls += stallsOf(e);
     if (e.type === 'lobby2') game.grandLobby.add(e.floor);
   }
   game.venueVersion = game.routeVersion;
@@ -432,7 +452,8 @@ export function parkCars(game) {
   let present = 0;
   for (const a of game.agents) if (!a.dead && a.state !== 'away' && a.kind !== 'mechanic' && a.kind !== 'housekeeper' && a.kind !== 'security') present++;
   let stalls = Math.ceil((present * SERVICES.parking.carRate) / SERVICES.parking.perStall);
-  const decks = [...game.entities.values()].filter((e) => e.type === 'parking' && !e.damaged).sort((a, b) => b.floor - a.floor || a.x - b.x);
+  const decks = [...game.entities.values()].filter((e) => e.type === 'parking' && !e.damaged && e.linked).sort((a, b) => b.floor - a.floor || a.x - b.x);
+  for (const e of game.entities.values()) if (e.type === 'parking' && !e.linked) e.parked = 0;
   for (const d of decks) { d.parked = Math.min(stallsOf(d), stalls); stalls -= d.parked; }
 }
 

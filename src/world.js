@@ -88,6 +88,12 @@ function carveLobby(game, floor, x, w) {
   }
 }
 
+// A ramp on the floor above covering exactly these tiles (ramps stack straight down from floor −1).
+export function rampAbove(game, floor, x, w) {
+  for (const e of game.entities.values()) if (e.type === 'ramp' && e.floor === floor + 1 && e.x === x && e.w === w) return e;
+  return null;
+}
+
 export function buildCost(type, w, lo, hi, extending = false) {
   const def = ROOMS[type];
   if (extending) return Math.round(def.cost * EXTEND_RATE) * (hi - lo + 1);
@@ -120,6 +126,7 @@ export function checkPlacement(game, type, floor, x, w, top = floor) {
     return fail(`Lobbies go on the ground floor or every ${SKY_LOBBY_EVERY}th floor`);
   if (def.placement === 'basement' && floor >= 0) return fail('Basement only');
   if (def.placement === 'low' && floor > 0) return fail('Ground floor or basement only');
+  if (type === 'ramp' && floor !== -1 && !rampAbove(game, floor, x, w)) return fail('The first ramp goes on floor −1; deeper ramps must sit directly under another ramp');
   if (def.placement === 'roof') {
     if (floor < 0) return fail('Needs open sky');
     if (!spanEmpty(game, floor + 1, x, w)) return fail('Needs open sky above');
@@ -199,7 +206,7 @@ export function place(game, type, floor, x, w, top = floor, { free = false } = {
   if (!PEDESTRIAN.has(type)) setCells(game, ent, ent.id);
   const merged = mergeAdjacent(game, ent);
   if (!free) game.spend('construction', check.cost);
-  if (SHAFT_TYPES.has(type) || PEDESTRIAN.has(type) || isCarvable(type)) invalidateRoutes(game);
+  if (SHAFT_TYPES.has(type) || PEDESTRIAN.has(type) || isCarvable(type) || type === 'ramp' || type === 'parking') invalidateRoutes(game);
   if (def.staff) spawnStaff(game, ent);
   game.dirty = true;
   return merged;

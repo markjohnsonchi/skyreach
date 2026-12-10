@@ -143,7 +143,8 @@ export class UI {
     const hints = {
       lobby: 'Drag horizontally to lay a lobby',
       lobby2: 'Drag horizontally to lay a double-height lobby (2 floors)',
-      parking: 'Basement: drag horizontally to add stalls (3 units each)',
+      parking: 'Basement: drag horizontally to add stalls (3 units each) · must touch a Parking Ramp',
+      ramp: 'First ramp on floor −1; deeper ramps snap directly under the ramp above',
       elevator: 'Drag vertically to set the shaft span (max 30 floors)',
       express: 'Drag vertically: express cars stop only at lobby floors and basements',
       service: 'Drag vertically: staff-only shaft, max 30 floors',
@@ -450,6 +451,8 @@ export class UI {
       if (e.powered === false) chips.push(['bad', 'No power']);
       if (e.watered === false) chips.push(['bad', 'No water']);
       if (e.connected === false) chips.push(['bad', 'No internet']);
+      if (k === 'parking') chips.push(e.linked ? ['good', 'Linked to a ramp'] : ['bad', 'Not linked to a Parking Ramp']);
+      if (k === 'ramp') chips.push(e.linked ? ['good', 'Open to the street'] : ['bad', 'No ramp above it']);
       if (k !== 'floor' && decorNear(this.game, e)) chips.push(['good', 'Pleasant surroundings']);
       if (def.critical) chips.push(['warn', 'Critical utility']);
       if (e.accessible === false && !['battery', 'solar', 'recycling', 'parking'].includes(k)) chips.push(['bad', 'No access: connect with stairs/elevator']);
@@ -760,6 +763,7 @@ export class UI {
       </div>
       <h5 style="margin-top:18px;color:var(--muted);text-transform:uppercase;font-size:10px;letter-spacing:.1em">Tips</h5>
       <ul style="color:var(--muted);line-height:1.6;margin:0;padding-left:18px">
+        <li>Parking: build a Parking Ramp on floor −1 (deeper ramps go straight below it), then Parking Spaces touching the ramp or each other.</li>
         <li>Need more room? Hover just past either edge of the lot and click to buy 12 more units of land for $250,000.</li>
         <li>Office Suite LG, Co-work Hubs and Data Centers need a Telecom Room (ground floor or basement) for internet; each connects 30 units.</li>
         <li>Drag the ▲/▼ arrows on an elevator to extend it (10% of its price per floor). Right-click an elevator to buy speed upgrades or extra cars. Stairs and escalators stand in front of rooms.</li>

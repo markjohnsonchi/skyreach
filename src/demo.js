@@ -22,8 +22,11 @@ export function buildDemo(game) {
   const b = put('elevator', 0, 49, 14);
   
 
-  row(-1, 0, ['parking', 'parking', 'battery', 'battery'], L);   // 2 × 5 stalls
-  row(-2, 0, ['parking', 'recycling', 'substation'], L);
+  // Parking: a ramp from the street on −1 with a second ramp straight below it; spaces run off each ramp.
+  put('ramp', -1, 0); place(game, 'parking', -1, X + 6, 12, -1, { free: true }); place(game, 'parking', -1, X + 18, 12, -1, { free: true });
+  row(-1, 30, ['battery', 'battery'], L);
+  put('ramp', -2, 0); place(game, 'parking', -2, X + 6, 15, -2, { free: true });
+  row(-2, 21, ['recycling', 'substation'], L);
   row(-1, 53, ['sushibar', 'pizzeria', 'steakhouse', 'florist'], R);
   row(-2, 53, ['pump', 'pump', 'substation', 'telecom']);   // utilities: water for 120 rooms up to floor 28, 800 kW, data for 30 units
   row(1, 53, ['restaurant', 'maintenance', 'security', 'eventhall'], R);

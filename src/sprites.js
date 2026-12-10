@@ -677,6 +677,26 @@ const ROOM_ART = {
     box(ux, 10, 8, 14.5, '#3a3f4c'); r(ux + 1, 11.5, 6, 2.5, o.lit ? '#1f6b45' : '#24332b'); if (o.lit) r(ux + 1.5, 12.3, 3, 0.4, '#9be37d');
     for (let y = 16; y < 23; y += 1.4) r(ux + 1, y, 6, 0.5, '#2a2e38');
   },
+  ramp(p, W, o) {
+    const { r, c, S } = p;
+    shell(p, W, '#9a9488', { floor: '#5a564e', wainscot: false });
+    const poly = (pts, col) => { c.fillStyle = col; c.beginPath(); pts.forEach(([x, y], i) => (i ? c.lineTo(x * S, y * S) : c.moveTo(x * S, y * S))); c.closePath(); c.fill(); };
+    // Concrete ramp sloping down from the ceiling on the left to the floor on the right.
+    poly([[0, 2.5], [W, 24.5], [W, 26], [0, 26]], '#6e6a62');
+    poly([[0, 2.5], [W, 24.5], [W, 25.3], [0, 3.6]], '#8d887e');
+    poly([[0, 3.6], [W, 25.3], [W, 26], [0, 26]], 'rgba(0,0,0,0.18)');
+    // Lane chevrons and a kerb line along the slope.
+    for (let k = 0; k < 4; k++) {
+      const x = 5 + k * (W - 10) / 4, y = 2.5 + (x / W) * 22;
+      r(x, y - 0.3, 2.2, 0.6, '#f2c230'); r(x + 1.6, y + 0.2, 0.6, 1.1, '#f2c230');
+    }
+    for (let i = 0; i < 40; i++) { const t = i / 40; r(t * W, 2.2 + t * 22 - 0.25, W / 40 + 0.2, 0.25, '#d8d2c4'); }
+    // Height bar, a P sign and IN/OUT arrows on the back wall.
+    r(1, 3, W - 2, 0.8, '#f2c230'); for (let x = 1; x < W - 1; x += 3) r(x, 3, 1.5, 0.8, '#222');
+    r(W - 9, 6, 6, 6, '#2f6fe4'); r(W - 7.6, 7.2, 1, 3.6, '#fff'); r(W - 6.6, 7.2, 1.6, 0.8, '#fff'); r(W - 6.6, 8.8, 1.6, 0.8, '#fff'); r(W - 5.2, 7.6, 0.6, 1.4, '#fff');
+    r(3, 7, 6, 2.6, '#1f2228'); r(3.6, 7.6, 2, 1.4, '#59e37d'); r(6.4, 7.6, 2, 1.4, '#e3593d');
+    if (o.lit) r(0, 4, W, 3, 'rgba(255,240,200,0.08)');
+  },
   restroom(p, W) {
     const { r, box } = p;
     shell(p, W, '#e6eef1', { floor: '#9aa7ad', wainscot: false, texture: false });

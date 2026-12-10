@@ -263,6 +263,29 @@ test('telecom: Office Suite LG, Co-work and Data Centers need the data network',
   assert(ROOMS.telecom.serves === 30, 'one telecom room serves 30 units');
 });
 
+test('parking ramps: first on −1, then straight down; spaces link through each other', () => {
+  const g = new Game('sandbox', 91);
+  place(g, 'lobby', 0, 0, 80);
+  utilities(g, 50);
+  assert(!checkPlacement(g, 'ramp', -2, 0, 6).ok, 'no ramp on −2 without one above');
+  const r1 = place(g, 'ramp', -1, 0, 6);
+  assert(r1, 'first ramp on −1');
+  assert(!checkPlacement(g, 'ramp', -2, 8, 6).ok, 'deeper ramps must be directly below');
+  const a = place(g, 'parking', -1, 6, 9), b = place(g, 'parking', -1, 15, 9), lone = place(g, 'parking', -1, 30, 9);
+  const r2 = place(g, 'ramp', -2, 0, 6);
+  assert(r2, 'second ramp directly under the first');
+  const deep = place(g, 'parking', -2, 6, 12);
+  refreshVenues(g);
+  assert(a.linked && b.linked, 'spaces link to the ramp directly or through other spaces');
+  assert(!lone.linked, 'a space with a gap to the ramp is not linked');
+  assert(deep.linked && r2.linked, 'the lower level works through the ramp stack');
+  assert(g.stalls === 3 + 3 + 4, `only linked stalls count (${g.stalls})`);
+  for (let i = 0; i < 40; i++) g.agents.push({ dead: false, state: 'inRoom', kind: 'resident' });
+  parkCars(g);
+  assert(lone.parked === 0, 'unlinked spaces stay empty');
+  assert(ROOMS.parking.name === 'Parking Space', 'renamed');
+});
+
 test('stairs: at most 4 flights in a row; escalators up to 7', () => {
   for (const [type, ok, refused] of [['stairs', 4, 5], ['escalator', 7, 8]]) {
     const g = new Game('sandbox', 10);
@@ -459,7 +482,10 @@ test('parking: square stalls, 5 cars of demand each, filled by people present', 
   const deck = place(g, 'parking', -1, 0, 30);
   assert(deck, 'ten-stall deck');
   refreshVenues(g);
-  assert(g.stalls === 10, 'stall count ' + g.stalls);
+  assert(g.stalls === 0 && deck.linked === false, 'no ramp: parking spaces do not work');
+  assert(place(g, 'ramp', -1, 30, 6), 'ramp next to the spaces');
+  refreshVenues(g);
+  assert(g.stalls === 10 && deck.linked, 'stall count ' + g.stalls);
   g._pop = 2000; g._popKey = g.tick * 1e6 + g.agents.length;
   computeServices(g);
   const pk = g.services.parking;
