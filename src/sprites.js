@@ -580,7 +580,7 @@ const ROOM_ART = {
   },
   housekeeping(p, W) {
     const { r, box, circ } = p;
-    shell(p, W, '#e3f3f0', { floor: '#9fb7b2' });
+    shell(p, W, '#d8c4a2', { floor: '#7d6248' });   // warm beige walls over a brown floor
     // Three stacked dryer-over-washer towers.
     const drum = (x, cy) => { circ(x + 4.5, cy, 3, '#8a9aa0'); circ(x + 4.5, cy, 2.3, '#9fd0f5'); circ(x + 4, cy - 0.5, 0.7, '#e6f6ff'); };
     for (let i = 0, x = 2; i < 3 && x + 9 <= W - 2; i++, x += 10) {
@@ -917,12 +917,39 @@ const ROOM_ART = {
     r(0, 23.6, W, 0.9, '#f2c230'); for (let x = 0; x < W; x += 4) r(x, 23.6, 2, 0.9, '#2b2b2b');                     // kerb
     // The shuttle bus itself is drawn live (it comes and goes); see drawShuttleBus.
     // Shelter with a bench, a timetable and a stop sign.
+    const shelter = (sx) => {
+      r(sx, 7, 26, 1.2, '#3a4150'); r(sx + 1, 8.2, 0.8, 15.4, '#3a4150'); r(sx + 24.2, 8.2, 0.8, 15.4, '#3a4150');
+      r(sx + 1.8, 8.2, 22.4, 13, 'rgba(185,220,240,0.25)');
+      box(sx + 4, 19, 14, 1.2, '#7a5236'); r(sx + 5, 20.2, 0.6, 3.4, '#333'); r(sx + 16.4, 20.2, 0.6, 3.4, '#333');
+    };
     const sx = W - 36;
-    r(sx, 7, 26, 1.2, '#3a4150'); r(sx + 1, 8.2, 0.8, 15.4, '#3a4150'); r(sx + 24.2, 8.2, 0.8, 15.4, '#3a4150');
-    r(sx + 1.8, 8.2, 22.4, 13, 'rgba(185,220,240,0.25)');
-    box(sx + 4, 19, 14, 1.2, '#7a5236'); r(sx + 5, 20.2, 0.6, 3.4, '#333'); r(sx + 16.4, 20.2, 0.6, 3.4, '#333');
+    shelter(sx);
+    if (o.look2) shelter(sx - 28);   // a second shelter and bench once the stop reaches level 2
     box(sx + 19, 11, 4, 6, '#f5f5f5'); for (let y = 12; y < 16.5; y += 1.1) r(sx + 19.6, y, 2.8, 0.4, '#8a8f97');
     r(W - 6, 6, 0.8, 17.6, '#555'); circ(W - 5.6, 6.5, 2.4, '#2f9e8f'); r(W - 7, 6, 2.8, 1, '#fff');
+  },
+  // Reception: a long marble-topped front desk, key-card rack, bell, lounge chairs and a backlit sign.
+  reception(p, W, o) {
+    const { r, box, circ, c, S } = p;
+    shell(p, W, '#e9dcc4', { floor: '#8a6a4a' });
+    // Warm wood wall panels behind the desk with a backlit RECEPTION sign.
+    const dx = W * 0.25, dw = W * 0.5;
+    r(dx - 2, 3, dw + 4, 12, '#7a5236'); for (let x = dx - 2; x < dx + dw + 2; x += 4) r(x, 3, 0.25, 12, '#5f3f29');
+    r(dx + dw / 2 - 14, 4.5, 28, 4, '#2b2018');
+    c.fillStyle = o.lit ? '#ffe2a8' : '#c9a96a'; c.font = `700 ${2.8 * S}px Georgia, serif`; c.textAlign = 'center'; c.fillText('RECEPTION', (dx + dw / 2) * S, 7.6 * S); c.textAlign = 'left';
+    if (o.lit) r(dx + dw / 2 - 14, 8.5, 28, 0.6, 'rgba(255,220,150,0.35)');
+    // Key-card rack and clocks.
+    for (let i = 0; i < 3; i++) { circ(dx + 4 + i * 5, 11.5, 1.4, '#f4efe4'); r(dx + 4 + i * 5, 10.6, 0.2, 1, '#333'); }
+    for (let x = dx + dw - 16; x < dx + dw - 3; x += 1.6) for (let y = 10.2; y < 13.5; y += 1.6) r(x, y, 1, 1, '#c9a24a');
+    // The desk: dark wood front with brass trim and a cream marble top; a service bell.
+    box(dx, 15.5, dw, 9, '#5a3a24'); r(dx, 15.5, dw, 1.2, '#efe6d6'); r(dx, 16.7, dw, 0.3, '#c9a24a'); r(dx, 23.6, dw, 0.4, '#c9a24a');
+    for (let x = dx + 3; x < dx + dw - 2; x += 8) r(x, 18, 5, 5, '#6b4630');
+    circ(dx + dw - 6, 15, 0.9, '#d4b04a'); r(dx + dw - 6.9, 15.2, 1.8, 0.3, '#8a6a2a');
+    r(dx + 6, 13.4, 3, 2.1, '#2b2f38'); r(dx + 6.3, 13.6, 2.4, 1.5, o.lit ? '#8fd0ff' : '#3a4a5a');    // check-in screen
+    // Lounge seating either side, a rug and tall plants.
+    for (const lx of [3, W - 15]) { box(lx, 18, 12, 3.5, '#6f4e8a'); r(lx, 16, 12, 2, '#5d3f78'); r(lx + 1, 21.5, 0.6, 2.5, '#2b2018'); r(lx + 10.4, 21.5, 0.6, 2.5, '#2b2018'); }
+    r(dx - 1, 24, dw + 2, 0.5, '#a33b3b');
+    for (const px of [1.5, W - 3.5]) { box(px - 0.5, 19, 3, 5, '#8a5a3a'); circ(px + 1, 15, 3, '#3f8a4a'); circ(px + 0.2, 12.5, 2, '#4fa35a'); }
   },
   restroom(p, W) {
     const { r, box } = p;
@@ -1107,7 +1134,8 @@ export function roomSprite(e, night, lit) {
   const flight = e.type === 'stairs' || e.type === 'escalator';
   const flip = flight && Math.abs(e.floor) % 2 === 1;
   const turn = e.type === 'ramp' && Math.abs(e.floor) % 2 === 0;   // stacked ramps alternate their curve, forming a spiral
-  const key = `${e.type}|${e.w}|${night ? 1 : 0}|${lit ? 1 : 0}|${leased ? 1 : 0}|${variant}${gate ? '|gate' : ''}${flip ? '|flip' : ''}${turn ? '|turn' : ''}`;
+  const look2 = e.type === 'shuttle' && (e.upgrades ?? (e.upgraded ? 1 : 0)) >= 1;   // level 2+ shuttle stops get a second shelter
+  const key = `${e.type}|${e.w}|${night ? 1 : 0}|${lit ? 1 : 0}|${leased ? 1 : 0}|${variant}${gate ? '|gate' : ''}${flip ? '|flip' : ''}${turn ? '|turn' : ''}${look2 ? '|l2' : ''}`;
   let c = cache.get(key);
   if (c) return c;
   const W = e.w * U;
@@ -1117,7 +1145,7 @@ export function roomSprite(e, night, lit) {
   if (flip) { ctx.translate(W * SCALE, 0); ctx.scale(-1, 1); }
   const paint = ROOM_ART[e.type];
   const p = painter(ctx, SCALE);
-  if (paint) paint(p, W, { night, lit, leased, gate, turn, HH, look: variant, rnd: new Rng(variant * 7919 + e.type.length * 31 + 1) });
+  if (paint) paint(p, W, { night, lit, leased, gate, turn, look2, HH, look: variant, rnd: new Rng(variant * 7919 + e.type.length * 31 + 1) });
   else shell(p, W, '#cccccc');
   if (ROOM_SIGNS[e.type]) drawRoomSign(ctx, W, ROOM_SIGNS[e.type], lit);   // named venues get a sign on the wall
   if (!OPEN_AIR.has(e.type)) finish(ctx, W, HH, { night, lit, seed: variant + e.type.length });

@@ -83,7 +83,7 @@ export const ROOMS = {
   // Floor: fill-in panels for empty floor space. Decorative panels cost double and lift the surroundings
   // of every room on the same floor within DECOR_RANGE units either side.
   floorpanel:  { name: 'Blank Floor', cat: 'Floor', w: 1, drag: 'h', cost: 150, tier: 1, kind: 'floor', color: '#b9b4aa',
-                 desc: 'Plain finished floor space. Drag to fill gaps, connect corridors and support rooms above. Elevators can be built through it.' },
+                 desc: 'Plain finished floor space: a corridor people walk through. Drag to fill gaps and support rooms above. Rooms and elevators can be built straight over it; the bulldozer removes it one tile at a time. Demolished rooms leave blank floor behind.' },
   decorplants: { name: 'Planter Walk', cat: 'Floor', w: 1, drag: 'h', cost: 300, tier: 1, kind: 'floor', decor: true, color: '#6fae5f',
                  desc: 'Raised planters and trees. Decorative: lifts the environment of rooms within 20 units either side on this floor.' },
   decorart:    { name: 'Art Corridor', cat: 'Floor', w: 1, drag: 'h', cost: 300, tier: 1, kind: 'floor', decor: true, color: '#c98a5a',
@@ -94,9 +94,9 @@ export const ROOMS = {
                  desc: 'Armchairs, rugs and reading lamps. Decorative: lifts the environment of rooms within 20 units either side on this floor.' },
   decorwall:   { name: 'Living Wall', cat: 'Floor', w: 1, drag: 'h', cost: 300, tier: 1, kind: 'floor', decor: true, color: '#3f8f5a',
                  desc: 'A floor-to-ceiling moss and fern wall. Decorative: lifts the environment of rooms within 20 units either side on this floor.' },
-  stairs:      { name: 'Stairs', cat: 'Core', w: 3, cost: 4000, tier: 1, kind: 'stairs', color: '#9aa3ad',
+  stairs:      { name: 'Stairs', cat: 'Core', w: 4, cost: 4000, tier: 1, kind: 'stairs', color: '#9aa3ad',
                  desc: 'Connects a floor to the one above. People are comfortable climbing up to 3 flights in a row.' },
-  escalator:   { name: 'Escalator', cat: 'Core', w: 4, cost: 15000, upkeep: 40, power: 1.5, tier: 1, kind: 'escalator', color: '#a7b4c2',
+  escalator:   { name: 'Escalator', cat: 'Core', w: 5, cost: 15000, upkeep: 40, power: 1.5, tier: 1, kind: 'escalator', color: '#a7b4c2',
                  desc: 'High-capacity link to the floor above, 50% faster than riding an elevator and with no waiting. People ride up to 5 in a row. Great around lobbies and shops.' },
   elevator:    { name: 'Elevator', cat: 'Core', w: 4, drag: 'v', cost: 40000, perFloor: 2000, perCar: 20000, upkeepCar: 120, tier: 1, kind: 'elevator',
                  etype: 'standard', capacity: 16, speed: 1, maxSpan: 30, color: '#2b2f3a',
@@ -119,6 +119,8 @@ export const ROOMS = {
                  desc: '3 renters paying daily. Prefer higher floors, quiet neighbours and a short walk to transit.' },
   condo:       { name: 'Condo', cat: 'Living', w: 12, cost: 60000, tier: 1, kind: 'residential', sale: 110000, occupants: 3, power: 2.5, color: '#f0c9a0',
                  desc: 'Sold once for a lump sum (more on high floors). If unhappy owners leave, you must buy the unit back.' },
+  reception:   { name: 'Reception', cat: 'Living', w: 20, cost: 40000, tier: 2, kind: 'reception', staff: 1, maxStaff: 5, hireCost: 10000, staffWage: 110, upkeep: 200, power: 2, color: '#d9b98a',
+                 desc: 'Hotel front desk. Hotel rooms cannot take guests until a reception is open. Level 1 has 1 receptionist handling 40 rooms a night; upgrade up to level 5 (5 receptionists, 200 rooms).' },
   hotel:       { name: 'Hotel Room', cat: 'Living', w: 4, cost: 12000, tier: 2, kind: 'hotel', occupants: 1, rent: 160, power: 1.2, color: '#c3a9df',
                  desc: 'One guest a night. Check-in 17:00–23:00, pays at checkout. Must be cleaned daily or pests appear.' },
   twin:        { name: 'Twin Room', cat: 'Living', w: 6, cost: 20000, tier: 2, kind: 'hotel', occupants: 2, rent: 260, power: 1.8, color: '#b99ad8',
@@ -229,6 +231,9 @@ export const utilMult = (e) => 1 + UTILITY_UPGRADE.capStep * utilLevel(e);
 export const shuttleLevel = (e) => e.upgrades ?? (e.upgraded ? 1 : 0);
 // Parking demand cut at a level: 15%, compounding by another 15% of what's left per upgrade (15%, 28%, 39%… 62%).
 export const shuttleCutAt = (lv) => 1 - Math.pow(1 - ROOMS.shuttle.parkCut, lv + 1);
+
+// Reception: each receptionist checks in guests for up to 40 hotel rooms a night.
+export const RECEPTION = { perNight: 40 };
 
 // Maintenance: every rented unit (offices, homes, data centers, hotel rooms) needs a visit once every 7 days.
 export const MAINTENANCE = { everyDays: 7, perDay: 10, start: 8, end: 18, graceDays: 2 };

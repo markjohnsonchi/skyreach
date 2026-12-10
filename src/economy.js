@@ -1,5 +1,5 @@
 // Power grid, market demand, leasing, satisfaction, daily accounting and tier progression.
-import { ROOMS, POWER, TICKS_PER_DAY, RENT_LEVELS, TIERS, SERVICES, MAX_TIER, isShaft, PEDESTRIAN, groupOf, stallsOf, needsWater, needsData, HOUSEKEEPING, needsNightlyClean, SECURITY, needsPatrol, MAINTENANCE, needsMaintenance, DECOR_RANGE, DECOR_BONUS, PARKING_FEES, utilMult, parkSpacesOf, shuttleLevel, shuttleCutAt } from './config.js';
+import { ROOMS, POWER, TICKS_PER_DAY, RENT_LEVELS, TIERS, SERVICES, MAX_TIER, isShaft, PEDESTRIAN, groupOf, stallsOf, needsWater, needsData, HOUSEKEEPING, needsNightlyClean, SECURITY, needsPatrol, MAINTENANCE, needsMaintenance, RECEPTION, DECOR_RANGE, DECOR_BONUS, PARKING_FEES, utilMult, parkSpacesOf, shuttleLevel, shuttleCutAt } from './config.js';
 import { findRoute, speedOf } from './transit.js';
 import { lobbyExtent, cellAt } from './world.js';
 import { spawnTenants, spawnGuests, spawnVisitor, spawnVip, evictRoom, isOpen, planDay, staffCount } from './agents.js';
@@ -326,6 +326,21 @@ function weeklyMaintenance(game) {
   }
 }
 
+// Rooms the reception desks can still check in tonight: 40 per receptionist, less rooms already occupied.
+export function receptionStatus(game) {
+  let cap = 0, used = 0;
+  for (const e of game.entities.values()) {
+    const k = ROOMS[e.type].kind;
+    if (k === 'reception' && e.powered !== false) cap += RECEPTION.perNight * (e.staffCount ?? ROOMS[e.type].staff);
+    else if (k === 'hotel' && e.leased) used++;
+  }
+  return { cap, used };
+}
+function receptionFree(game) {
+  if (!game._reception || game._reception.tick !== game.tick) game._reception = { tick: game.tick, ...receptionStatus(game) };
+  return game._reception.cap - game._reception.used;
+}
+
 function conferenceNear(game, room) {
   for (const v of game.venues) if (v.type === 'conference' && v.connected !== false && v.powered !== false && !v.overdue && !v.damaged && Math.abs(v.floor - room.floor) <= 5) return true;
   return false;
@@ -459,10 +474,11 @@ export function hourly(game) {
       }
     }
 
-    // Hotel check-ins, 17:00–23:00. Guests pay when they check out.
-    if (kind === 'hotel' && !e.leased && !e.dirty && !e.pests && !e.fire && e.accessible && e.watered !== false && hour >= 17 && hour <= 22 && game.vip?.suiteId !== e.id && !(def.suite && game.vip?.state === 'scheduled')) {
+    // Hotel check-ins, 17:00–23:00, handled by the reception desk. Guests pay when they check out.
+    if (kind === 'hotel' && !e.leased && receptionFree(game) > 0 && !e.dirty && !e.pests && !e.fire && e.accessible && e.watered !== false && hour >= 17 && hour <= 22 && game.vip?.suiteId !== e.id && !(def.suite && game.vip?.state === 'scheduled')) {
       if (r.chance(0.3 * game.market.hotel * ap * rl.attract * locationFactor(e) * (e.powered ? 1 : 0.2))) {
         e.leased = true;
+        game._reception.used++;
         e.nightly = def.rent * rl.mult * (e.sat < 40 ? 0.7 : 1);
         spawnGuests(game, e);
       }

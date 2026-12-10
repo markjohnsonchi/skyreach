@@ -45,7 +45,7 @@ export function buildDemo(game) {
     row(f, 0, ['apartment', 'apartment', 'apartment', 'office'], L);
     row(f, 53, ['apartment', f % 2 ? 'condo' : 'apartment', 'apartment', 'twin'], R);
   }
-  row(13, 0, ['twin', 'twin', 'twin', 'twin', 'twin', 'twin', 'office'], L);
+  row(13, 0, ['reception', 'twin', 'twin', 'twin', 'office'], L);
   row(13, 53, ['housekeeping', 'twin', 'twin', 'twin', 'twin', 'twin'], R);
   row(14, 0, ['suite', 'suite', 'suite', 'twin', 'office'], L);
   row(14, 53, ['hotel', 'hotel', 'hotel', 'twin', 'twin', 'twin', 'twin', 'twin'], R);

@@ -622,6 +622,14 @@ export class Renderer {
           }
         }
         break;
+      case 'reception': {
+        // Receptionists behind the desk: one per level.
+        const n = e.staffCount ?? ROOMS[e.type].staff, dx = w * 0.25, dw = w * 0.5;
+        ctx.save(); ctx.beginPath(); ctx.rect(x, y, w, 15.5); ctx.clip();   // they stand behind the counter
+        for (let i = 0; i < n; i++) drawPerson(ctx, x + dx + dw * (i + 1) / (n + 1), y + 23.5, 'waiter', e.id * 7 + i, 0, 0);
+        ctx.restore();
+        break;
+      }
       case 'housekeeping':
         // Washers and dryers spin while the team is out cleaning.
         if (this.busy.get(e.id) && e.powered !== false) {

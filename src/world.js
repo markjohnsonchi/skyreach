@@ -59,21 +59,22 @@ function spanFilled(game, floor, x, w) {
   return true;
 }
 
-function spanEmpty(game, floor, x, w, allowLobby = false) {
+function spanEmpty(game, floor, x, w, allowLobby = false, allowFloor = false) {
   for (let i = x; i < x + w; i++) {
     const id = cellAt(game, floor, i);
-    if (id && !(allowLobby && isCarvable(game.entities.get(id)?.type))) return false;
+    const t = id && game.entities.get(id)?.type;
+    if (id && !(allowLobby && isCarvable(t)) && !(allowFloor && ROOMS[t]?.kind === 'floor')) return false;
   }
   return true;
 }
 
 
 // Elevators may be dropped onto a lobby or floor panel: split it around them.
-function carveLobby(game, floor, x, w) {
+function carveLobby(game, floor, x, w, floorsOnly = false) {
   const hit = new Set();
   for (let i = x; i < x + w; i++) {
     const e = game.entities.get(cellAt(game, floor, i));
-    if (e && isCarvable(e.type)) hit.add(e);
+    if (e && (floorsOnly ? ROOMS[e.type].kind === 'floor' : isCarvable(e.type))) hit.add(e);
   }
   for (const e of hit) {
     setCells(game, e, 0);
@@ -128,7 +129,8 @@ export function checkPlacement(game, type, floor, x, w, top = floor) {
   if (w < 1) return fail('Too small');
   if (x < 0 || x + w > game.lotWidth) return fail('Outside the lot');
   if (PEDESTRIAN.has(type)) return checkPedestrian(game, type, floor, x, w, cost, fail);
-  for (let f = lo; f <= hi; f++) if (!spanEmpty(game, f, x, w, SHAFT_TYPES.has(type))) return fail('Space is occupied');
+  // Rooms may be built over blank floor (it is replaced); floor panels cannot be laid over each other.
+  for (let f = lo; f <= hi; f++) if (!spanEmpty(game, f, x, w, SHAFT_TYPES.has(type), def.kind !== 'floor')) return fail('Space is occupied');
 
   if (def.placement === 'lobby' && !(floor === 0 || (floor > 0 && floor % SKY_LOBBY_EVERY === 0)))
     return fail(`Lobbies go on the ground floor or every ${SKY_LOBBY_EVERY}th floor`);
@@ -227,6 +229,7 @@ export function place(game, type, floor, x, w, top = floor, { free = false } = {
       fire: false, damaged: false, customers: 0, revenueToday: 0, outageMin: 0, reasons: [] });
   }
   if (SHAFT_TYPES.has(type)) for (let f = lo; f <= hi; f++) carveLobby(game, f, x, ent.w);
+  else if (!PEDESTRIAN.has(type) && def.kind !== 'floor') for (let f = lo; f <= hi; f++) carveLobby(game, f, x, ent.w, true);
   game.entities.set(ent.id, ent);
   if (!PEDESTRIAN.has(type)) setCells(game, ent, ent.id);
   const merged = mergeAdjacent(game, ent);
@@ -263,8 +266,18 @@ function mergeAdjacent(game, ent) {
   return keep;
 }
 
-export function canDemolish(game, ent) {
-  if (PEDESTRIAN.has(ent.type)) return { ok: true, reason: '' };
+// Rooms (not shafts, stairs or floor panels) leave blank floor behind when demolished, so whatever stands on
+// them or hangs below stays supported.
+const leavesFloor = (ent) => !isShaft(ent) && !PEDESTRIAN.has(ent.type) && ROOMS[ent.type].kind !== 'floor';
+
+export function canDemolish(game, ent, ux = null) {
+  if (PEDESTRIAN.has(ent.type) || leavesFloor(ent)) return { ok: true, reason: '' };
+  if (ux != null && ROOMS[ent.type].kind === 'floor') {
+    // A single floor tile: only that column needs to be free above and below.
+    if (ent.floor >= 0) { const above = cellAt(game, ent.floor + 1, ux); if (above) return { ok: false, reason: 'Something is built on top of it' }; }
+    if (ent.floor <= 0) { const below = cellAt(game, ent.floor - 1, ux); if (below) return { ok: false, reason: 'A basement hangs from it' }; }
+    return { ok: true, reason: '' };
+  }
   const lo = ent.floor, hi = topOf(ent);
   for (let x = ent.x; x < ent.x + ent.w; x++) {
     if (hi >= 0) { const above = cellAt(game, hi + 1, x); if (above && above !== ent.id) return { ok: false, reason: 'Something is built on top of it' }; }
@@ -273,12 +286,29 @@ export function canDemolish(game, ent) {
   return { ok: true, reason: '' };
 }
 
+// Bulldoze one tile of a floor panel, splitting it; the tiles either side stay as they are.
+export function demolishTile(game, ent, ux) {
+  if (ROOMS[ent.type].kind !== 'floor' || !canDemolish(game, ent, ux).ok) return false;
+  carveLobby(game, ent.floor, ux, 1, true);
+  invalidateRoutes(game);
+  game.dirty = true;
+  return true;
+}
+
 export function demolish(game, ent) {
   if (!canDemolish(game, ent).ok) return false;
   if (!PEDESTRIAN.has(ent.type)) setCells(game, ent, 0);
   game.entities.delete(ent.id);
   if (isShaft(ent)) ejectShaft(game, ent);
   else evictRoom(game, ent, true);
+  // A demolished room becomes blank floor across its whole footprint.
+  if (leavesFloor(ent)) for (let f = ent.floor; f <= topOf(ent); f++) {
+    const fl = { id: game.nextId++, type: 'floorpanel', floor: f, x: ent.x, w: ent.w, builtAt: game.tick, leased: false, rentLevel: 1, sat: 70, unhappy: 0, powered: true,
+      dirty: false, pests: false, fire: false, damaged: false, customers: 0, revenueToday: 0, outageMin: 0, reasons: [] };
+    game.entities.set(fl.id, fl);
+    setCells(game, fl, fl.id);
+    mergeAdjacent(game, fl);
+  }
   game.jobs = game.jobs.filter((j) => j.targetId !== ent.id);
   invalidateRoutes(game);
   game.dirty = true;

@@ -1,8 +1,8 @@
 // DOM user interface: top bar, build palette, inspector, side cards, toasts and modals.
-import { ROOMS, CATEGORIES, TIERS, RENT_LEVELS, SPEEDS, POWER, MAX_CARS, SKY_LOBBY_EVERY, SERVICES, MAX_TIER, MAX_SPEED_LV, SPEED_UPGRADE_RATE, LAND, PARKING_FEES, UTILITY_UPGRADE, utilMult, utilLevel, shuttleLevel, shuttleCutAt, EXTEND_RATE, HOUSEKEEPING, needsNightlyClean, SECURITY, needsPatrol, MAINTENANCE, needsMaintenance, DECOR_RANGE, DECOR_BONUS, isShaft, stallsOf } from './config.js';
+import { ROOMS, CATEGORIES, TIERS, RENT_LEVELS, SPEEDS, POWER, MAX_CARS, SKY_LOBBY_EVERY, SERVICES, MAX_TIER, MAX_SPEED_LV, SPEED_UPGRADE_RATE, LAND, PARKING_FEES, UTILITY_UPGRADE, utilMult, utilLevel, shuttleLevel, shuttleCutAt, EXTEND_RATE, HOUSEKEEPING, needsNightlyClean, SECURITY, needsPatrol, MAINTENANCE, needsMaintenance, RECEPTION, DECOR_RANGE, DECOR_BONUS, isShaft, stallsOf } from './config.js';
 import { SCENARIOS } from './scenarios.js';
-import { tierProgress, solarExposed, decorNear } from './economy.js';
-import { canDemolish, demolish, canExpandLot, expandLot, landCost } from './world.js';
+import { tierProgress, solarExposed, decorNear, receptionStatus } from './economy.js';
+import { canDemolish, demolish, demolishTile, canExpandLot, expandLot, landCost } from './world.js';
 import { newCar, invalidateRoutes, ejectShaft, waitingCount, canStop, speedOf } from './transit.js';
 import { occupantsOf, staffCount, hireStaff, dismissStaff } from './agents.js';
 import { EVENTS, repairCost } from './events.js';
@@ -325,11 +325,13 @@ export class UI {
     if (k === 'datacenter') html += `<div class="kv"><span>Power draw</span><b>${def.power} kW constant</b></div>`;
     if (k === 'solar') html += `<div class="kv"><span>Output now</span><b data-i="solar"></b></div>`;
     if (k === 'battery') html += `<div class="kv"><span>Bank charge</span><b data-i="batt"></b></div>`;
-    if (def.staff) html += `<div class="kv"><span>Staff</span><b data-i="staff">${def.staff}</b></div><div class="kv"><span>Open jobs</span><b data-i="jobs"></b></div>`;
+    if (def.staff) html += `<div class="kv"><span>${k === 'reception' ? 'Desk' : 'Staff'}</span><b data-i="staff">${def.staff}</b></div><div class="kv"><span>${k === 'reception' ? 'Hotel rooms occupied' : 'Open jobs'}</span><b data-i="jobs"></b></div>`;
     if (def.maxStaff) html += `<div class="kv"><span>Capacity</span><b data-i="hkcap"></b></div>
       <div class="kv"><span>Wages</span><b data-i="wages"></b></div>
-      <div class="row"><button class="btn" data-i="hire">+ Hire ${k === 'security' ? 'officer' : k === 'maintenance' ? 'mechanic' : 'housekeeper'} · ${money(def.hireCost)}</button><button class="btn" data-i="fire">− Let one go</button></div>
-      <div class="sub" style="margin-top:6px">${k === 'maintenance'
+      <div class="row"><button class="btn" data-i="hire">${k === 'reception' ? `+ Upgrade desk (add receptionist) · ${money(def.hireCost)}` : `+ Hire ${k === 'security' ? 'officer' : k === 'maintenance' ? 'mechanic' : 'housekeeper'} · ${money(def.hireCost)}`}</button><button class="btn" data-i="fire">${k === 'reception' ? '− Downgrade' : '− Let one go'}</button></div>
+      <div class="sub" style="margin-top:6px">${k === 'reception'
+        ? `Hotel rooms, twin rooms and suites only take guests while a reception is open. Each receptionist checks in up to ${RECEPTION.perNight} rooms a night; upgrade the desk up to level ${def.maxStaff} (${def.maxStaff} receptionists).`
+        : k === 'maintenance'
         ? `Every rented unit (offices, homes, data centers, hotel rooms) needs a maintenance visit once every ${MAINTENANCE.everyDays} days. Mechanics work ${MAINTENANCE.start}:00–${MAINTENANCE.end}:00, one per unit, and each services up to ${MAINTENANCE.perDay} units a day. Units overdue by more than ${MAINTENANCE.graceDays} days lose 10 satisfaction.`
         : k === 'security'
         ? `All officers work at once, one per space. Every leased office, home, data center and occupied hotel room needs a patrol each night (22:00–06:00); each officer covers up to ${SECURITY.perNight}. Spaces missed overnight lose 8 satisfaction the next day. Fires always come first.`
@@ -517,6 +519,11 @@ export class UI {
       if (e.fire) chips.push(['bad', 'ON FIRE']);
       if (['office', 'residential', 'datacenter'].includes(k) && !e.damaged) chips.push(e.leased ? ['good', def.sale ? 'Sold' : 'Leased'] : ['warn', def.sale ? 'For sale' : 'For lease']);
       if (e.unsecured) chips.push(['warn', 'No security patrol last night']);
+      if (ROOMS[e.type].kind === 'hotel' && !e.leased) {
+        const rs = receptionStatus(this.game);
+        if (!rs.cap) chips.push(['bad', 'No reception: cannot take guests']);
+        else if (rs.used >= rs.cap) chips.push(['warn', 'Reception at capacity']);
+      }
       if (e.maintDue) chips.push([this.game.tick - (e.maintDueAt ?? this.game.tick) > MAINTENANCE.graceDays * 1440 ? 'bad' : 'warn', this.game.tick - (e.maintDueAt ?? this.game.tick) > MAINTENANCE.graceDays * 1440 ? 'Maintenance overdue' : 'Maintenance due']);
       if (k !== 'hotel' && e.overdue) chips.push(['warn', k === 'restroom' ? 'Closed: not cleaned' : 'Not cleaned last night']);
       else if (k !== 'hotel' && e.dirty) chips.push(['', 'Awaiting nightly clean']);
@@ -564,11 +571,12 @@ export class UI {
       const p = this.game.power;
       setT('batt', p.batteryCap ? `${Math.round(p.stored)} / ${p.batteryCap} kWh` : '—');
       const jobType = { maintenance: 'maint', housekeeping: 'clean', security: 'fire' }[k];
-      setT('jobs', this.game.jobs.filter((j) => j.type === jobType || (k === 'security' && j.type === 'patrol')).length);
+      if (k === 'reception') { const rs = receptionStatus(this.game); setT('jobs', `${rs.used} / ${rs.cap} (all desks)`); }
+      else setT('jobs', this.game.jobs.filter((j) => j.type === jobType || (k === 'security' && j.type === 'patrol')).length);
       if (ROOMS[e.type].maxStaff) {
         const n = staffCount(e), d = ROOMS[e.type];
-        setT('staff', `${n} / ${d.maxStaff}`);
-        setT('hkcap', d.kind === 'security' ? `${n * SECURITY.perNight} patrols a night` : d.kind === 'maintenance' ? `${n * MAINTENANCE.perDay} visits a day` : `${n * HOUSEKEEPING.perDay} rooms a day`);
+        setT('staff', d.kind === 'reception' ? `Level ${n} / ${d.maxStaff} · ${n} receptionist${n === 1 ? '' : 's'}` : `${n} / ${d.maxStaff}`);
+        setT('hkcap', d.kind === 'security' ? `${n * SECURITY.perNight} patrols a night` : d.kind === 'maintenance' ? `${n * MAINTENANCE.perDay} visits a day` : d.kind === 'reception' ? `${n * RECEPTION.perNight} rooms a night` : `${n * HOUSEKEEPING.perDay} rooms a day`);
         setT('wages', `${money(d.staffWage * n)}/day`);
         const h = q('hire'); if (h) h.disabled = n >= d.maxStaff;
         const f = q('fire'); if (f) f.disabled = n <= d.staff;
@@ -605,6 +613,9 @@ export class UI {
     const hkCap = hk * HOUSEKEEPING.perDay, secCap = sec * SECURITY.perNight;
     html += `<div class="kv"><span>Housekeeping (nightly)</span><b style="color:${overdue || hkCap < nightly ? 'var(--bad)' : 'var(--good)'}">${hk} staff · ${hkCap} cleans for ${nightly} rooms${overdue ? ` · ${overdue} missed` : ''}</b></div>`;
     html += `<div class="kv"><span>Security (nightly)</span><b style="color:${unsecured || secCap < patrols ? 'var(--bad)' : 'var(--good)'}">${sec} officers · ${secCap} patrols for ${patrols} spaces${unsecured ? ` · ${unsecured} missed` : ''}</b></div>`;
+    const rs = receptionStatus(g);
+    let hotelRooms = 0; for (const e of g.entities.values()) if (ROOMS[e.type].kind === 'hotel') hotelRooms++;
+    if (hotelRooms || rs.cap) html += `<div class="kv"><span>Reception (nightly)</span><b style="color:${!rs.cap ? 'var(--bad)' : rs.cap < hotelRooms ? 'var(--warn)' : 'var(--good)'}">${rs.cap ? `${rs.cap} check-ins for ${hotelRooms} rooms · ${rs.used} occupied` : `none: ${hotelRooms} hotel rooms closed`}</b></div>`;
     const perDay = Math.ceil(rented / MAINTENANCE.everyDays), mechCap = mech * MAINTENANCE.perDay;
     html += `<div class="kv"><span>Maintenance (weekly)</span><b style="color:${mechCap < perDay ? 'var(--bad)' : maintDue > mechCap ? 'var(--warn)' : 'var(--good)'}">${mech} mechanic${mech === 1 ? '' : 's'} · ${mechCap}/day for ~${perDay}/day${maintDue ? ` · ${maintDue} due` : ''}</b></div>`;
     const jobs = { clean: 0, patrol: 0, fire: 0 };
@@ -704,10 +715,12 @@ export class UI {
     return !!m;
   }
 
-  tryDemolish(e) {
-    const c = canDemolish(this.game, e);
+  tryDemolish(e, ux = null) {
+    const tile = ux != null && ROOMS[e.type].kind === 'floor';
+    const c = canDemolish(this.game, e, tile ? ux : null);
     if (!c.ok) { this.toast({ msg: `Can't demolish: ${c.reason}.`, tone: 'warn' }); return false; }
-    demolish(this.game, e);
+    if (tile) demolishTile(this.game, e, ux);   // floor panels come up one tile at a time
+    else demolish(this.game, e);
     if (this.inspected === e) this.inspect(null);
     return true;
   }

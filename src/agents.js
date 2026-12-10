@@ -425,6 +425,7 @@ export const staffCount = (hub) => hub.staffCount ?? ROOMS[hub.type].staff;
 
 export function spawnStaff(game, hub, n = staffCount(hub)) {
   const def = ROOMS[hub.type];
+  if (!STAFF_KINDS[def.kind]) return;   // e.g. receptionists stay behind their desk
   for (let i = 0; i < n; i++) {
     const a = spawnAgent(game, STAFF_KINDS[def.kind], hub.id);
     a.plan = [{ at: game.tick + i * 4, act: 'goto' }];
@@ -443,6 +444,7 @@ export function hireStaff(game, hub) {
 export function dismissStaff(game, hub) {
   const def = ROOMS[hub.type];
   if (staffCount(hub) <= def.staff) return false;
+  if (!STAFF_KINDS[def.kind]) { hub.staffCount = staffCount(hub) - 1; return true; }
   const team = game.agents.filter((a) => !a.dead && !a.doomed && a.homeId === hub.id);
   const a = team.find((m) => !m.job) || team[team.length - 1];
   if (!a) return false;

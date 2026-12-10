@@ -1,7 +1,7 @@
 // Headless simulation tests. Run with:  ./tests/run.sh   (uses macOS JavaScriptCore `jsc`; any ESM runtime works)
 import { Game } from '../src/game.js';
 import { buildDemo } from '../src/demo.js';
-import { place, checkPlacement, demolish, canDemolish, entityAt, expandLot } from '../src/world.js';
+import { place, checkPlacement, demolish, demolishTile, canDemolish, entityAt, expandLot, cellAt } from '../src/world.js';
 import { findRoute } from '../src/transit.js';
 import { serialize, deserialize } from '../src/save.js';
 import { TICKS_PER_DAY, ROOMS, UTILITY_UPGRADE, shuttleCutAt } from '../src/config.js';
@@ -29,7 +29,33 @@ test('placement rules', () => {
   assert(!checkPlacement(g, 'office', 1, 15, 9).ok, 'overlap should fail');
   assert(!checkPlacement(g, 'apartment', 2, 5, 12).ok, 'partial support should fail');
   assert(!checkPlacement(g, 'hotel', 2, 10, 6).ok, 'hotel locked at tier 1');
-  assert(!canDemolish(g, [...g.entities.values()][0]).ok, 'cannot demolish lobby under an office');
+  assert(canDemolish(g, [...g.entities.values()][0]).ok, 'rooms can be demolished even with something on top (they leave blank floor)');
+});
+
+test('blank floor: corridor, built over, bulldozed tile by tile; demolished rooms leave blank floor', () => {
+  const g = new Game('sandbox', 64);
+  place(g, 'lobby', 0, 0, 40);
+  utilities(g, 0);
+  const fl = place(g, 'floorpanel', 1, 0, 30);
+  assert(fl && fl.w === 30, 'a 30-wide blank floor');
+  // Bulldoze one tile in the middle: the tiles either side stay.
+  assert(demolishTile(g, fl, 10), 'remove one tile');
+  const floors = () => [...g.entities.values()].filter((e) => e.type === 'floorpanel').filter((e) => e.floor === 1).map((e) => [e.x, e.w]).sort((a, b) => a[0] - b[0]);
+  assert(JSON.stringify(floors()) === '[[0,10],[11,19]]', 'split around the removed tile: ' + JSON.stringify(floors()));
+  // A room placed over blank floor replaces just the tiles it covers.
+  const off = place(g, 'office', 1, 12, 9);
+  assert(off, 'office built over blank floor');
+  assert(JSON.stringify(floors()) === '[[0,10],[11,1],[21,9]]', 'floor kept outside the office: ' + JSON.stringify(floors()));
+  assert(!checkPlacement(g, 'floorpanel', 1, 0, 3).ok, 'floor cannot be laid over floor');
+  // Demolishing a room turns its footprint back into blank floor (merging with neighbours), even with a room above.
+  place(g, 'floorpanel', 2, 12, 9);
+  place(g, 'office', 2, 12, 9);
+  assert(demolish(g, off), 'demolish the office under another office');
+  assert(JSON.stringify(floors()) === '[[0,10],[11,19]]', 'office footprint became floor and merged: ' + JSON.stringify(floors()));
+  assert(cellAt(g, 1, 15) && [...g.entities.values()].filter((e) => e.type === 'office').length === 1, 'the office above is still supported');
+  // A floor tile with a room on top cannot be pulled out from under it.
+  const under = entityAt(g, 1, 15);
+  assert(!demolishTile(g, under, 15), 'tile under a room stays');
 });
 
 test('transit carves through a lobby', () => {
@@ -38,7 +64,7 @@ test('transit carves through a lobby', () => {
   assert(place(g, 'elevator', 0, 20, 4, 5), 'elevator dropped onto lobby');
   const lobbies = [...g.entities.values()].filter((e) => e.type === 'lobby').map((e) => [e.x, e.w]);
   assert(JSON.stringify(lobbies) === '[[10,10],[24,26]]', 'lobby split into two: ' + JSON.stringify(lobbies));
-  assert(place(g, 'stairs', 0, 30, 3), 'stairs dropped onto lobby');
+  assert(place(g, 'stairs', 0, 30, 4), 'stairs dropped onto lobby');
   assert(!checkPlacement(g, 'office', 0, 40, 9).ok, 'rooms still cannot overlap a lobby');
 });
 
@@ -47,7 +73,7 @@ test('routing via stairs and elevators', () => {
   place(g, 'lobby', 0, 0, 20);
   for (let f = 1; f <= 6; f++) place(g, 'office', f, 0, 9);
   assert(findRoute(g, 0, 3) === null, 'no route without transit');
-  for (let f = 0; f <= 1; f++) assert(place(g, 'stairs', f, 3, 3), `stairs in front of floor ${f}`);
+  for (let f = 0; f <= 1; f++) assert(place(g, 'stairs', f, 3, 4), `stairs in front of floor ${f}`);
   assert(findRoute(g, 0, 2)?.length === 2, 'two flights of stairs');
   place(g, 'elevator', 0, 30, 4, 6);
   const r = findRoute(g, 0, 6);
@@ -514,7 +540,7 @@ test('escalators move people 50% faster than an elevator car', () => {
   place(g, 'lobby', 0, 0, 40);
   utilities(g, 0);
   for (let f = 1; f <= 6; f++) place(g, 'office', f, 9, 9);
-  for (let f = 0; f <= 4; f++) assert(place(g, 'escalator', f, 10, 4), 'escalator ' + f);
+  for (let f = 0; f <= 4; f++) assert(place(g, 'escalator', f, 10, 5), 'escalator ' + f);
   const a = g.agents[0] || null;
   const route = findRoute(g, 0, 5);
   assert(route && route.every((leg) => leg.kind === 'escalator') && route.length === 5, 'five escalator flights to floor 5');
@@ -568,16 +594,16 @@ test('stairs and escalators stand in front of rooms without replacing them', () 
   const g = new Game('sandbox', 21);
   const lobby = place(g, 'lobby', 0, 0, 30);
   const off = place(g, 'office', 1, 0, 9);
-  const st = place(g, 'stairs', 0, 4, 3);
+  const st = place(g, 'stairs', 0, 4, 4);
   assert(st && g.entities.has(lobby.id), 'lobby is not carved by stairs');
-  assert(place(g, 'escalator', 1, 2, 4) && g.entities.has(off.id), 'escalator in front of an office keeps the office');
+  assert(place(g, 'escalator', 1, 2, 5) && g.entities.has(off.id), 'escalator in front of an office keeps the office');
   assert(off.w === 9 && lobby.w === 30, 'rooms keep their full width');
-  assert(!checkPlacement(g, 'stairs', 0, 5, 3).ok, 'stairs cannot overlap stairs');
-  assert(!checkPlacement(g, 'stairs', 3, 20, 3).ok, 'stairs need support');
+  assert(!checkPlacement(g, 'stairs', 0, 5, 4).ok, 'stairs cannot overlap stairs');
+  assert(!checkPlacement(g, 'stairs', 3, 20, 4).ok, 'stairs need support');
   assert(entityAt(g, 0, 5) === st, 'clicking the stairs selects them');
   assert(demolish(g, st) && g.entities.has(lobby.id), 'demolishing stairs leaves the lobby');
   place(g, 'elevator', 0, 20, 4, 2);
-  assert(!checkPlacement(g, 'stairs', 1, 19, 3).ok, 'stairs cannot block a shaft');
+  assert(!checkPlacement(g, 'stairs', 1, 18, 4).ok, 'stairs cannot block a shaft');
 });
 
 test('elevators extend above/below for 10% per floor, up to 30 floors', () => {
@@ -650,11 +676,12 @@ test('max 3 vehicles per trip and service elevators are staff-only', () => {
 test('hotels: pay at checkout, housekeeping cleans, neglect breeds pests', () => {
   for (const withHk of [true, false]) {
     const g = new Game('sandbox', 20);
-    place(g, 'lobby', 0, 0, 60);
+    place(g, 'lobby', 0, 0, 70);
     utilities(g, 0);
     place(g, 'elevator', 0, 30, 4, 3);
     for (let f = 1; f <= 3; f++) for (let x = 0; x < 30; x += 6) place(g, 'twin', f, x, 6);
     if (withHk) place(g, 'housekeeping', 1, 34, 6);
+    assert(place(g, 'reception', 1, 44, 20), 'reception');
     g.market.hotel = 1.8;
     run(g, 1440 * 2);
     const hotelIncome = g.stats.yesterday.byCat.hotel || 0;
@@ -663,6 +690,27 @@ test('hotels: pay at checkout, housekeeping cleans, neglect breeds pests', () =>
     if (withHk) assert(pests === 0, `no pests with housekeeping (${pests})`);
     else assert(pests > 0, 'pests appear without housekeeping');
   }
+});
+
+test('reception: hotel rooms need one; 40 rooms a night per receptionist, up to level 5', () => {
+  const g = new Game('sandbox', 63);
+  place(g, 'lobby', 0, 0, 70);
+  utilities(g, 0);
+  place(g, 'elevator', 0, 64, 4, 6);
+  for (let f = 1; f <= 5; f++) for (let x = 0; x + 4 <= 60; x += 4) place(g, 'hotel', f, x, 4);   // 75 rooms
+  place(g, 'housekeeping', 6, 0, 10);
+  g.market.hotel = 3;
+  const occupied = () => ents(g, 'hotel').filter((e) => e.leased).length;
+  run(g, 1440);
+  assert(occupied() === 0, 'no guests without a reception');
+  const desk = place(g, 'reception', 6, 20, 20);
+  assert(desk && staffCount(desk) === 1, 'reception starts with 1 receptionist');
+  run(g, 1440);
+  assert(occupied() > 0 && occupied() <= 40, `level 1 checks in at most 40 rooms (${occupied()})`);
+  for (let i = 0; i < 4; i++) assert(hireStaff(g, desk), 'upgrade');
+  assert(!hireStaff(g, desk) && staffCount(desk) === 5, 'level 5 is the top');
+  assert(!g.agents.some((a) => a.homeId === desk.id), 'receptionists stay at the desk');
+  assert(dismissStaff(g, desk) && staffCount(desk) === 4, 'downgrade');
 });
 
 test('condos sell once; unhappy owners force a buyback', () => {

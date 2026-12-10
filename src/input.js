@@ -113,7 +113,7 @@ export function attachInput(app) {
     if (tool === 'inspect') { drag = { ...base, mode: 'pan-or-select', cell }; return; }
     if (tool === 'demolish') {
       const ent = entityAt(app.game, cell.floor, cell.ux);
-      if (ent) app.ui.tryDemolish(ent);
+      if (ent) app.ui.tryDemolish(ent, cell.ux);
       return;
     }
     if (ROOMS[tool]) { drag = { ...base, mode: 'build', start: cell }; updateGhost(cell); }
