@@ -40,7 +40,7 @@ function rollDaily(game) {
   if (r.chance(fireChance)) game.fireAt = game.tick + r.int(60, 900);
 }
 
-const flammable = (e) => e && !isShaft(e) && !PEDESTRIAN.has(e.type) && e.type !== 'lobby' && !e.damaged && !e.fire;
+const flammable = (e) => e && !isShaft(e) && !PEDESTRIAN.has(e.type) && ROOMS[e.type].kind !== 'lobby' && ROOMS[e.type].kind !== 'floor' && !e.damaged && !e.fire;
 
 export function ignite(game, room) {
   room.fire = true;

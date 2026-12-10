@@ -634,6 +634,82 @@ const ROOM_ART = {
     // Gender-neutral pictogram sign.
     r(W - 3.5, 7, 2.5, 3.5, '#2b3a4a'); r(W - 2.6, 7.6, 0.7, 0.7, '#fff'); r(W - 2.8, 8.5, 1.1, 1.5, '#fff');
   },
+  // ---------- Floor panels ----------
+  floorpanel(p, W, o) {
+    const { r } = p;
+    shell(p, W, '#d9d4ca', { floor: '#8f8a80' });
+    lamps(p, W, o.lit, 16, 4);
+    // Discreet skirting vents and a fire-exit sign now and then, so long stretches don't look empty.
+    for (let x = 10; x < W - 6; x += 24) r(x, 22, 4, 0.8, '#b3ada2');
+    for (let x = 30; x < W - 6; x += 64) { r(x, 6, 5, 2.4, '#2f9a5a'); r(x + 0.6, 6.6, 3.8, 1.2, '#e9fff0'); }
+  },
+  decorplants(p, W, o) {
+    const { r, box } = p;
+    shell(p, W, '#e6e1d3', { floor: '#9a8f78' });
+    lamps(p, W, o.lit, 16, 4);
+    for (let x = 1; x + 7 <= W; x += 8) {
+      box(x, 18, 7, 6.5, '#8c6a4a'); r(x, 18, 7, 0.6, '#a9845f');
+      r(x + 0.5, 17.4, 6, 0.8, '#4a3626');
+      const t = (x * 7) % 3;
+      if (t === 0) { r(x + 3, 9, 1, 8.5, '#6b4b2e'); r(x, 4, 7, 6, '#3f8f4a'); r(x + 1, 3, 5, 2, '#56aa5f'); r(x + 2, 6, 1.5, 1.5, '#2e6e37'); }
+      else { r(x + 0.5, 11, 6, 6.5, '#4a9c54'); r(x + 1.5, 9.5, 4, 2, '#5cb067'); r(x + 2.5, 12.5, 1, 1, '#f2d16b'); r(x + 4.5, 14, 1, 1, '#e27b9a'); }
+    }
+  },
+  decorart(p, W, o) {
+    const { r, box } = p;
+    shell(p, W, '#ece6da', { floor: '#6b5a48' });
+    const pal = ['#c0504d', '#4f81bd', '#e2b34a', '#5b9a68', '#8064a2', '#f08a6c'];
+    for (let x = 2, i = 0; x + 10 <= W; x += 14, i++) {
+      const fw = 10, fh = i % 2 ? 9 : 7, fy = 6 + (i % 2 ? 0 : 1);
+      box(x, fy, fw, fh, '#2b2620');
+      r(x + 0.8, fy + 0.8, fw - 1.6, fh - 1.6, pal[i % pal.length]);
+      r(x + 0.8, fy + fh - 3, fw - 1.6, 2.2, shade(pal[(i + 2) % pal.length], -0.1));
+      r(x + 2 + (i % 3), fy + 1.6, 2, 2, pal[(i + 3) % pal.length]);
+      if (o.lit) { r(x + fw / 2 - 1.5, 2.5, 3, 1, '#3a3a3a'); r(x + 1, fy - 1, fw - 2, 1.2, 'rgba(255,236,190,0.35)'); }
+      // bench every other frame
+      if (i % 2 === 0) { box(x + 1, 20.5, 8, 1.4, '#7a5236'); r(x + 2, 21.9, 0.6, 2.6, '#3a2a1e'); r(x + 7.4, 21.9, 0.6, 2.6, '#3a2a1e'); }
+    }
+  },
+  decorwater(p, W, o) {
+    const { r, box } = p;
+    shell(p, W, '#d7dde0', { floor: '#7d8790', wainscot: false });
+    lamps(p, W, o.lit, 16, 4);
+    for (let x = 1; x + 14 <= W; x += 16) {
+      // Slate wall fountain: water sheets down into a basin.
+      box(x, 4, 14, 15, '#4f5961');
+      for (let k = 0; k < 7; k++) r(x + 1 + k * 1.9, 5, 0.9, 13.5, k % 2 ? 'rgba(150,205,240,0.55)' : 'rgba(200,235,255,0.7)');
+      r(x, 4, 14, 0.6, '#7d8790');
+      box(x - 0.5, 19, 15, 5.5, '#9aa4ad');
+      r(x + 0.5, 19.6, 13, 1.6, '#5fa8d3'); r(x + 1, 19.8, 4, 0.4, '#d9f0ff'); r(x + 8, 20.4, 3, 0.4, '#d9f0ff');
+    }
+  },
+  decorlounge(p, W, o) {
+    const { r, box } = p;
+    shell(p, W, '#e3d9cc', { floor: '#8a6e55' });
+    for (let x = 1; x + 15 <= W; x += 16) {
+      r(x, 23.6, 15, 0.9, '#9c5b4a'); r(x + 1, 23.8, 13, 0.4, '#c98a6e');                // rug
+      box(x + 1, 17.5, 4.5, 6, '#5c6f8f'); r(x + 1, 15, 1.2, 8.5, '#4a5b77');            // armchair
+      box(x + 9.5, 17.5, 4.5, 6, '#5c6f8f'); r(x + 12.8, 15, 1.2, 8.5, '#4a5b77');
+      box(x + 6, 20.5, 3, 1, '#7a5236'); r(x + 7.2, 21.5, 0.6, 3, '#3a2a1e');            // side table
+      r(x + 7, 19.2, 1.5, 1.3, '#e8e2d0');                                               // cup
+      r(x + 7.4, 7, 0.4, 8, '#333'); r(x + 5.8, 5.5, 3.6, 2, o.lit ? '#ffe2a8' : '#d8cfb8'); // floor lamp
+      if (o.lit) r(x + 4, 7.5, 7, 6, 'rgba(255,220,150,0.18)');
+      r(x + 1, 6, 4, 6, '#b88b5a'); r(x + 1.6, 6.6, 2.8, 4.8, '#e8dcc2');                // small painting
+    }
+  },
+  decorwall(p, W, o) {
+    const { r } = p;
+    shell(p, W, '#cfd6cc', { floor: '#6e6a5e', wainscot: false });
+    lamps(p, W, o.lit, 16, 4);
+    const greens = ['#2e6e37', '#3f8f4a', '#4a9c54', '#56aa5f', '#6fc07a', '#355f3a'];
+    let n = 7;
+    for (let y = 4; y < 22; y += 1.5) for (let x = 0; x < W; x += 1.5) {
+      n = (n * 1103515245 + 12345) >>> 0;
+      r(x, y, 1.6, 1.6, greens[(n >>> 16) % greens.length]);
+      if (((n >>> 8) & 63) === 0) r(x + 0.4, y + 0.4, 0.8, 0.8, '#f2d16b');
+    }
+    r(0, 22, W, 2.5, '#5a5448'); r(0, 22, W, 0.5, '#7a7366');                          // planter trough
+  },
   // Stairs and escalators are free-standing overlays drawn in front of the room behind them,
   // so they have no back wall: everything outside the structure stays transparent.
   stairs(p, W) {

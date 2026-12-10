@@ -1,7 +1,7 @@
 // DOM user interface: top bar, build palette, inspector, side cards, toasts and modals.
-import { ROOMS, CATEGORIES, TIERS, RENT_LEVELS, SPEEDS, POWER, MAX_CARS, SKY_LOBBY_EVERY, SERVICES, MAX_TIER, MAX_SPEED_LV, SPEED_UPGRADE_RATE, EXTEND_RATE, HOUSEKEEPING, needsNightlyClean, isShaft, stallsOf } from './config.js';
+import { ROOMS, CATEGORIES, TIERS, RENT_LEVELS, SPEEDS, POWER, MAX_CARS, SKY_LOBBY_EVERY, SERVICES, MAX_TIER, MAX_SPEED_LV, SPEED_UPGRADE_RATE, EXTEND_RATE, HOUSEKEEPING, needsNightlyClean, DECOR_RANGE, DECOR_BONUS, isShaft, stallsOf } from './config.js';
 import { SCENARIOS } from './scenarios.js';
-import { tierProgress, solarExposed } from './economy.js';
+import { tierProgress, solarExposed, decorNear } from './economy.js';
 import { canDemolish, demolish } from './world.js';
 import { newCar, invalidateRoutes, ejectShaft, waitingCount, canStop, speedOf } from './transit.js';
 import { occupantsOf, staffCount, hireStaff, dismissStaff } from './agents.js';
@@ -150,6 +150,7 @@ export class UI {
       inspect: 'Drag to pan · scroll to pan · pinch/ctrl+scroll to zoom',
       demolish: 'Click to demolish · Esc to cancel',
     };
+    if (d?.cat === 'Floor') hints[t] = d.decor ? `Drag horizontally to lay ${d.name} · lifts rooms within ${DECOR_RANGE} units either side` : 'Drag horizontally to fill floor space';
     $('#hint').textContent = hints[t] || (d ? 'Click to build · drag sideways to build a row · right-click/Esc to cancel' : '');
   }
 
@@ -310,6 +311,9 @@ export class UI {
     if (k === 'parking') html += `<div class="kv"><span>Stalls</span><b>${stallsOf(e)} (covers ${stallsOf(e) * SERVICES.parking.perStall} cars)</b></div><div class="kv"><span>Cars parked now</span><b data-i="parked"></b></div>`;
     if (e.type === 'lobby2') html += `<div class="sub" style="margin-top:6px">Grand double-height lobby: people waiting for elevators on floor ${e.floor} build stress 40% slower.</div>`;
     if (k === 'clinic' || k === 'recycling' || k === 'parking') html += `<div class="sub" style="margin-top:6px">See the Services card for building-wide coverage.</div>`;
+    if (k === 'floor') html += `<div class="kv"><span>Width</span><b>${e.w} units</b></div>` + (def.decor
+      ? `<div class="sub" style="margin-top:6px">Decorative: rooms on floor ${e.floor} within ${DECOR_RANGE} units either side get +${DECOR_BONUS} satisfaction, and shops, cafés and restaurants there get 15% more customers.</div>`
+      : `<div class="sub" style="margin-top:6px">Blank floor space: no upkeep, supports rooms above, and elevators can be built straight through it. Swap in a decorative panel to lift nearby rooms.</div>`);
     if (k === 'garden') html += `<div class="sub" style="margin-top:6px">+8 satisfaction for tenants within 3 floors.</div>`;
     html += `<div class="row"><button class="btn danger" data-i="demolish">Demolish</button></div>`;
     el.innerHTML = html;
@@ -440,6 +444,7 @@ export class UI {
       if (this.game.vip?.suiteId === e.id) chips.push(['good', 'VIP staying']);
       if (e.powered === false) chips.push(['bad', 'No power']);
       if (e.watered === false) chips.push(['bad', 'No water']);
+      if (k !== 'floor' && decorNear(this.game, e)) chips.push(['good', 'Pleasant surroundings']);
       if (def.critical) chips.push(['warn', 'Critical utility']);
       if (e.accessible === false && !['battery', 'solar', 'recycling', 'parking'].includes(k)) chips.push(['bad', 'No access: connect with stairs/elevator']);
       if (e.unhappy) chips.push(['bad', 'Threatening to leave']);

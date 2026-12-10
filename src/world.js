@@ -1,5 +1,5 @@
 // The building grid: occupancy, placement rules, construction and demolition.
-import { ROOMS, TIERS, SKY_LOBBY_EVERY, LEASABLE, isShaft, SHAFT_TYPES, PEDESTRIAN, EXTEND_RATE, isLobbyType } from './config.js';
+import { ROOMS, TIERS, SKY_LOBBY_EVERY, LEASABLE, isShaft, SHAFT_TYPES, PEDESTRIAN, EXTEND_RATE, isLobbyType, isCarvable } from './config.js';
 import { newCar, invalidateRoutes, ejectShaft, defaultServed } from './transit.js';
 import { evictRoom, spawnStaff } from './agents.js';
 
@@ -62,18 +62,18 @@ function spanFilled(game, floor, x, w) {
 function spanEmpty(game, floor, x, w, allowLobby = false) {
   for (let i = x; i < x + w; i++) {
     const id = cellAt(game, floor, i);
-    if (id && !(allowLobby && isLobbyType(game.entities.get(id)?.type))) return false;
+    if (id && !(allowLobby && isCarvable(game.entities.get(id)?.type))) return false;
   }
   return true;
 }
 
 
-// Elevators may be dropped onto a lobby: split the lobby around them.
+// Elevators may be dropped onto a lobby or floor panel: split it around them.
 function carveLobby(game, floor, x, w) {
   const hit = new Set();
   for (let i = x; i < x + w; i++) {
     const e = game.entities.get(cellAt(game, floor, i));
-    if (e && isLobbyType(e.type)) hit.add(e);
+    if (e && isCarvable(e.type)) hit.add(e);
   }
   for (const e of hit) {
     setCells(game, e, 0);
@@ -198,7 +198,7 @@ export function place(game, type, floor, x, w, top = floor, { free = false } = {
   game.entities.set(ent.id, ent);
   if (!PEDESTRIAN.has(type)) setCells(game, ent, ent.id);
   if (!free) game.spend('construction', check.cost);
-  if (SHAFT_TYPES.has(type) || PEDESTRIAN.has(type) || isLobbyType(type)) invalidateRoutes(game);
+  if (SHAFT_TYPES.has(type) || PEDESTRIAN.has(type) || isCarvable(type)) invalidateRoutes(game);
   if (def.staff) spawnStaff(game, ent);
   game.dirty = true;
   return ent;

@@ -43,6 +43,9 @@ export function buildDemo(game) {
     b.cars.push({ ...b.cars[0], passengers: [], assigned: [] });
     for (let f = 1; f <= 6; f++) b.served[f] = false;
   }
+  // Decorative floor panels fill the 3-unit gap on the east edge of every floor.
+  const decor = ['decorplants', 'decorart', 'decorwater', 'decorlounge', 'decorwall'];
+  for (let f = 1; f <= 14; f++) place(game, decor[f % decor.length], f, X + 95, 3, f, { free: true });
   // Stairs stand in front of the rooms on the east side, one flight per floor.
   for (let f = 0; f <= 13; f++) put('stairs', f, 54);
   // Two fully staffed housekeeping teams (6 each) for ~90 nightly cleans plus hotel turnovers.

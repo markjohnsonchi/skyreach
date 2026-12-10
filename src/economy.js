@@ -1,5 +1,5 @@
 // Power grid, market demand, leasing, satisfaction, daily accounting and tier progression.
-import { ROOMS, POWER, TICKS_PER_DAY, RENT_LEVELS, TIERS, SERVICES, MAX_TIER, isShaft, PEDESTRIAN, groupOf, stallsOf, needsWater, HOUSEKEEPING, needsNightlyClean } from './config.js';
+import { ROOMS, POWER, TICKS_PER_DAY, RENT_LEVELS, TIERS, SERVICES, MAX_TIER, isShaft, PEDESTRIAN, groupOf, stallsOf, needsWater, HOUSEKEEPING, needsNightlyClean, DECOR_RANGE, DECOR_BONUS } from './config.js';
 import { findRoute, speedOf } from './transit.js';
 import { lobbyExtent, cellAt } from './world.js';
 import { spawnTenants, spawnGuests, spawnVisitor, spawnVip, evictRoom, isOpen, planDay, staffCount } from './agents.js';
@@ -159,7 +159,7 @@ export function tickVisitors(game) {
     else curve = (hour >= 17 && hour < 20 ? 1 : 0.55) * (weekend ? 1.4 : 1);
     // The metro mostly feeds the lower levels; the spire is a tourist magnet on its own.
     const local = def.landmark ? 1 : v.floor <= 1 ? metro : 1;
-    const tidy = v.overdue ? 0.5 : 1;   // a venue nobody cleaned last night loses half its trade
+    const tidy = (v.overdue ? 0.5 : 1) * (decorNear(game, v) ? 1.15 : 1);   // dirty venues lose half their trade; decor nearby adds 15%
     if (game.rng.chance(def.visitRate * curve * game.market.retail * ap * boost * local / metro * tidy)) spawnVisitor(game, v);
   }
 }
@@ -217,6 +217,24 @@ function nightlyHousekeeping(game, hour) {
     for (const e of game.entities.values()) if (e.dirty && ROOMS[e.type].kind !== 'hotel' && !e.overdue) { e.overdue = true; missed++; }
     if (missed) game.notify(`Housekeeping missed ${missed} room(s) overnight. Each housekeeper cleans up to ${HOUSEKEEPING.perShift} rooms per shift; hire more or add a Housekeeping room.`, 'warn');
   }
+}
+
+// Decorative floor panels lift every room on the same floor within DECOR_RANGE units of them.
+function decorIndex(game) {
+  if (game._decorV === game.routeVersion && game._decor) return game._decor;
+  const byFloor = new Map();
+  for (const e of game.entities.values()) if (ROOMS[e.type].decor && !e.damaged) {
+    if (!byFloor.has(e.floor)) byFloor.set(e.floor, []);
+    byFloor.get(e.floor).push([e.x, e.x + e.w]);
+  }
+  game._decor = byFloor; game._decorV = game.routeVersion;
+  return byFloor;
+}
+
+export function decorNear(game, room) {
+  const spans = decorIndex(game).get(room.floor);
+  if (!spans) return false;
+  return spans.some(([a, b]) => room.x < b + DECOR_RANGE && room.x + room.w > a - DECOR_RANGE);
 }
 
 function restroomNear(game, room) {
@@ -317,6 +335,7 @@ export function hourly(game) {
       if (e.watered === false) { mods -= 35; reasons.push(['No running water', 35]); }
       if (e.overdue && kind !== 'hotel') { mods -= 12; reasons.push(['Not cleaned last night', 12]); }
       if (kind === 'office' && restroomNear(game, e)) mods += 5;
+      if (decorNear(game, e)) mods += DECOR_BONUS;
       if (!e.accessible) { mods -= 40; reasons.push(['No access', 40]); }
       const target = Math.max(0, Math.min(100, 92 - stress * 1.3 + mods));
       e.sat += (target - e.sat) * 0.2;

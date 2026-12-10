@@ -75,6 +75,20 @@ export const ROOMS = {
                  desc: 'Entrance hall. Ground floor, or a sky lobby every 15 floors. Drag to size.' },
   lobby2:      { name: 'Lobby - 2 FLR', cat: 'Core', w: 1, drag: 'h', floors: 2, cost: 900, tier: 1, kind: 'lobby', placement: 'lobby', power: 0.1, color: '#e6dcc8',
                  desc: 'Double-height grand lobby spanning two floors (ground or sky-lobby floors). Waiting for elevators here is 40% less stressful.' },
+  // Floor: fill-in panels for empty floor space. Decorative panels cost double and lift the surroundings
+  // of every room on the same floor within DECOR_RANGE units either side.
+  floorpanel:  { name: 'Blank Floor', cat: 'Floor', w: 1, drag: 'h', cost: 150, tier: 1, kind: 'floor', color: '#b9b4aa',
+                 desc: 'Plain finished floor space. Drag to fill gaps, connect corridors and support rooms above. Elevators can be built through it.' },
+  decorplants: { name: 'Planter Walk', cat: 'Floor', w: 1, drag: 'h', cost: 300, tier: 1, kind: 'floor', decor: true, color: '#6fae5f',
+                 desc: 'Raised planters and trees. Decorative: lifts the environment of rooms within 20 units either side on this floor.' },
+  decorart:    { name: 'Art Corridor', cat: 'Floor', w: 1, drag: 'h', cost: 300, tier: 1, kind: 'floor', decor: true, color: '#c98a5a',
+                 desc: 'Framed artwork under gallery lights. Decorative: lifts the environment of rooms within 20 units either side on this floor.' },
+  decorwater:  { name: 'Water Feature', cat: 'Floor', w: 1, drag: 'h', cost: 300, tier: 1, kind: 'floor', decor: true, color: '#5fa8d3',
+                 desc: 'A cascading wall fountain and reflecting pool. Decorative: lifts the environment of rooms within 20 units either side on this floor.' },
+  decorlounge: { name: 'Lounge Nook', cat: 'Floor', w: 1, drag: 'h', cost: 300, tier: 1, kind: 'floor', decor: true, color: '#8a6fb0',
+                 desc: 'Armchairs, rugs and reading lamps. Decorative: lifts the environment of rooms within 20 units either side on this floor.' },
+  decorwall:   { name: 'Living Wall', cat: 'Floor', w: 1, drag: 'h', cost: 300, tier: 1, kind: 'floor', decor: true, color: '#3f8f5a',
+                 desc: 'A floor-to-ceiling moss and fern wall. Decorative: lifts the environment of rooms within 20 units either side on this floor.' },
   stairs:      { name: 'Stairs', cat: 'Core', w: 3, cost: 4000, tier: 1, kind: 'stairs', color: '#9aa3ad',
                  desc: 'Connects a floor to the one above. People climb at most 4 flights in a row.' },
   escalator:   { name: 'Escalator', cat: 'Core', w: 4, cost: 15000, upkeep: 40, power: 1.5, tier: 1, kind: 'escalator', color: '#a7b4c2',
@@ -177,7 +191,7 @@ export const ROOMS = {
                  desc: 'Observation deck crowning floor 100. Tourists pour in. Earns Landmark status.' },
 };
 
-export const CATEGORIES = ['Core', 'Work', 'Living', 'Commerce', 'Services', 'Utilities', 'Landmark'];
+export const CATEGORIES = ['Core', 'Floor', 'Work', 'Living', 'Commerce', 'Services', 'Utilities', 'Landmark'];
 
 // Rooms that cannot operate without running water.
 // Nightly housekeeping: which rooms need a clean every night, and the housekeepers' shifts.
@@ -194,6 +208,10 @@ export const needsWater = (type) => WATER_KINDS.has(ROOMS[type]?.kind) || ROOMS[
 export const STALL_W = 3;            // parking stall width in units (square: 24 px wide × 24 px tall)
 export const stallsOf = (e) => Math.floor(e.w / STALL_W);
 export const isLobbyType = (t) => ROOMS[t]?.kind === 'lobby';
+// Lobbies and floor panels are open circulation space: shafts may be built straight through them.
+export const isCarvable = (t) => ROOMS[t]?.kind === 'lobby' || ROOMS[t]?.kind === 'floor';
+export const DECOR_RANGE = 20;   // units either side of a decorative floor panel
+export const DECOR_BONUS = 6;    // satisfaction for rooms in range (and +15% trade for shops)
 
 export const COMMERCE_GROUPS = ['cafe', 'shop', 'restaurant'];
 export const groupOf = (type) => ROOMS[type]?.group || type;

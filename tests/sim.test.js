@@ -7,7 +7,7 @@ import { serialize, deserialize } from '../src/save.js';
 import { TICKS_PER_DAY, ROOMS } from '../src/config.js';
 import { ignite } from '../src/events.js';
 import { staffCount, hireStaff, dismissStaff } from '../src/agents.js';
-import { computeServices, refreshVenues, parkCars } from '../src/economy.js';
+import { computeServices, refreshVenues, parkCars, decorNear, hourly } from '../src/economy.js';
 
 const log = globalThis.print || console.log;
 let failures = 0;
@@ -168,6 +168,23 @@ test('housekeeping: nightly cleans, 10 rooms per housekeeper per shift, hire 2â†
   // Restrooms that miss their clean close until cleaned.
   wc.dirty = true; wc.overdue = true;
   assert(dismissStaff(g, hk) && staffCount(hk) === 5, 'let one go');
+});
+
+test('floor panels: blank fill, decor at double cost lifts rooms within 20 units', () => {
+  const g = new Game('sandbox', 61);
+  place(g, 'lobby', 0, 0, 90);
+  const blank = checkPlacement(g, 'floorpanel', 1, 0, 10), deco = checkPlacement(g, 'decorart', 1, 0, 10);
+  assert(blank.ok && deco.cost === blank.cost * 2, `decor costs double (${blank.cost} vs ${deco.cost})`);
+  const fp = place(g, 'floorpanel', 1, 0, 30);
+  assert(fp && place(g, 'office', 2, 0, 9), 'blank floor supports rooms above');
+  assert(place(g, 'elevator', 0, 10, 4, 3), 'elevators carve through floor panels');
+  const near = place(g, 'office', 1, 40, 9), far = place(g, 'office', 1, 75, 9);
+  const d = place(g, 'decorplants', 1, 30, 5);   // spans 30â€“35: 40 is 5 away, 75 is 40 away
+  assert(d && decorNear(g, near) && !decorNear(g, far), 'range is 20 units either side');
+  assert(!decorNear(g, place(g, 'office', 2, 40, 9)), 'only on the same floor');
+  for (const o of [near, far]) { o.leased = true; o.sat = 70; }
+  for (let i = 0; i < 48; i++) hourly(g);
+  assert(near.sat > far.sat + 3, `decorated office is happier (${near.sat.toFixed(1)} vs ${far.sat.toFixed(1)})`);
 });
 
 test('stairs: at most 4 flights in a row; escalators up to 7', () => {
