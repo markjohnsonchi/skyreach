@@ -4,7 +4,7 @@
 import { UNIT_W as U, FLOOR_H as H, STALL_W } from './config.js';
 import { Rng } from './rng.js';
 
-export const SCALE = 4;
+export const SCALE = 5;   // 25% finer than the original 4× art density
 const cache = new Map();
 
 // ---------- colour helpers ----------
@@ -497,8 +497,28 @@ const ROOM_ART = {
   housekeeping(p, W) {
     const { r, box, circ } = p;
     shell(p, W, '#e3f3f0', { floor: '#9fb7b2' });
-    for (let x = 3; x + 9 <= W - 2; x += 12) { box(x, 13, 9, 11.5, '#f5f7f8'); circ(x + 4.5, 18.5, 3, '#8a9aa0'); circ(x + 4.5, 18.5, 2.3, '#9fd0f5'); circ(x + 4, 18, 0.7, '#e6f6ff'); r(x + 1, 14, 3, 0.5, '#8a9aa0'); r(x + 6.5, 14, 1, 0.5, '#21a36b'); }
-    r(2, 5, W - 4, 0.5, '#8a6a4a'); for (let x = 3; x < W - 4; x += 4) { const c = ['#ffffff', '#cde8f6', '#f6d9e3'][(x / 4) % 3 | 0]; r(x, 5.5, 3, 3.5, c); r(x, 8.5, 3, 0.5, shade(c, -0.15)); }
+    // Three stacked dryer-over-washer towers.
+    const drum = (x, cy) => { circ(x + 4.5, cy, 3, '#8a9aa0'); circ(x + 4.5, cy, 2.3, '#9fd0f5'); circ(x + 4, cy - 0.5, 0.7, '#e6f6ff'); };
+    for (let i = 0, x = 2; i < 3 && x + 9 <= W - 2; i++, x += 10) {
+      box(x, 4.5, 9, 9.6, '#eef1f3');                                   // dryer
+      r(x + 1, 5.2, 3, 0.5, '#8a9aa0'); r(x + 6.5, 5.2, 1, 0.5, '#e3a72f');
+      drum(x, 10);
+      r(x, 14.1, 9, 0.4, '#b9c2c7');                                    // stacking kit
+      box(x, 14.5, 9, 10, '#f5f7f8');                                   // washer
+      r(x + 1, 15.2, 3, 0.5, '#8a9aa0'); r(x + 6.5, 15.2, 1, 0.5, '#21a36b');
+      drum(x, 20);
+    }
+    // Folding table with stacks of clean towels, a laundry cart and a shelf of linens above.
+    const tx = 33, tw = Math.min(18, W - tx - 12);
+    if (tw > 8) {
+      box(tx, 16, tw, 1.4, '#c9b38f'); r(tx + 1, 17.4, 0.8, 7.1, '#6b5a48'); r(tx + tw - 1.8, 17.4, 0.8, 7.1, '#6b5a48');
+      const towels = ['#ffffff', '#cde8f6', '#f6d9e3', '#fff3c4'];
+      for (let k = 0, x = tx + 1.5; x + 4 <= tx + tw - 1; k++, x += 5) for (let h = 0; h < 2 + (k % 2); h++) { r(x, 14.8 - h * 1.2, 4, 1.1, towels[(k + h) % 4]); r(x, 15.7 - h * 1.2, 4, 0.2, 'rgba(0,0,0,0.12)'); }
+      r(tx, 6.5, tw, 0.5, '#8a6a4a');
+      for (let x = tx + 1; x + 3 <= tx + tw; x += 4) { const c = towels[(x / 4) % 3 | 0]; r(x, 7, 3, 3, c); r(x, 9.6, 3, 0.4, shade(c, -0.15)); }
+    }
+    const cx = W - 10;
+    if (cx > tx + 12) { box(cx, 17, 8, 6, '#7a8f9a'); r(cx + 0.5, 15.5, 7, 1.5, '#ffffff'); r(cx + 1, 15, 3, 1, '#cde8f6'); circ(cx + 1.2, 23.8, 0.7, '#333'); circ(cx + 6.8, 23.8, 0.7, '#333'); }
   },
   security(p, W, o) {
     const { r, box } = p;
@@ -595,26 +615,46 @@ const ROOM_ART = {
   pump(p, W, o) {
     const { r, box, circ } = p;
     shell(p, W, '#7d8f9c', { floor: '#3e4a52', wainscot: false });
+    const pipe = (x, y, w, h, c = '#2f78b7') => { r(x, y, w, h, c); if (w > h) { r(x, y, w, 0.5, shade(c, 0.35)); r(x, y + h - 0.4, w, 0.4, shade(c, -0.35)); } else { r(x, y, 0.5, h, shade(c, 0.35)); r(x + w - 0.4, y, 0.4, h, shade(c, -0.35)); } };
+    const valve = (x, y) => { circ(x, y, 1.3, '#c0392b'); circ(x, y, 0.5, '#7a1f16'); };
     // Main headers across the ceiling and risers that climb through the slab.
-    r(0, 4, W, 2.2, '#2f78b7'); r(0, 4, W, 0.5, '#6fb2ea'); r(0, 5.8, W, 0.4, '#1d4f7a');
-    for (const x of [4, W - 6]) { r(x, 0, 2.2, 22, '#2f78b7'); r(x, 0, 0.5, 22, '#6fb2ea'); r(x + 1.8, 0, 0.4, 22, '#1d4f7a'); r(x - 0.5, 9, 3.2, 1, '#9aa3ad'); }
-    // Two duty pumps on plinths: motor, coupling guard and pump casing.
-    for (const px of [10, 25]) {
-      if (px + 13 > W - 7) break;
-      box(px - 1, 21.5, 14, 3, '#9aa3ad');
-      box(px, 15, 6.5, 6.5, '#3d6fa1');
-      for (let f = px + 0.5; f < px + 6.5; f += 1.2) r(f, 15.4, 0.5, 5.6, '#2f5a85');
-      box(px + 6.5, 16.5, 2, 4, '#e3a72f');
-      circ(px + 11, 18.5, 3, '#3d6fa1'); circ(px + 11, 18.5, 1.2, '#2a4c70');
-      r(px + 10.3, 6.2, 1.4, 9.3, '#2f78b7'); r(px + 10.3, 6.2, 0.4, 9.3, '#6fb2ea');
-      circ(px + 11, 11, 1.1, '#e8e8e8'); r(px + 10.9, 10.3, 0.3, 0.8, '#c0392b');
+    pipe(0, 3.6, W, 2.4);
+    pipe(0, 6.8, W, 1.4, '#7aa64a');                                    // treated-water return
+    for (const x of [3, W - 5]) { pipe(x, 0, 2.2, 22); r(x - 0.5, 10, 3.2, 1, '#9aa3ad'); }
+    for (let x = 12; x < W - 8; x += 22) valve(x, 4.8);
+    // Two larger duty pumps on plinths: finned motor, coupling guard, volute casing and gauges.
+    for (const px of [8, 30]) {
+      if (px + 21 > W - 6) break;
+      box(px - 1.5, 21, 21, 3.5, '#9aa3ad');
+      box(px, 12.5, 9, 8.5, '#3d6fa1');
+      for (let f = px + 0.6; f < px + 9; f += 1.3) r(f, 13, 0.55, 7.6, '#2f5a85');
+      box(px - 0.8, 14, 0.8, 5.5, '#2a4c70');
+      box(px + 9, 14.5, 2.6, 5, '#e3a72f');
+      circ(px + 15.5, 16.8, 4.4, '#3d6fa1'); circ(px + 15.5, 16.8, 3.2, '#4a7fb3'); circ(px + 15.5, 16.8, 1.6, '#2a4c70');
+      pipe(px + 14.6, 6.4, 1.9, 6.2);
+      circ(px + 15.5, 10, 1.3, '#e8e8e8'); r(px + 15.4, 9.2, 0.3, 0.9, '#c0392b');
+      pipe(px + 19.5, 17.5, 2.5, 1.6);
     }
-    // Pressure vessel and a control panel.
-    const tx = W - 13;
-    if (tx > 38) { box(tx, 9, 5, 15.5, '#c8d0d8'); r(tx + 0.5, 8.2, 4, 1, '#a8b0b8'); r(tx + 1, 12, 3, 0.5, '#8a929a'); }
-    box(1, 11, 2.5, 6, '#d6dade'); r(1.5, 12, 1.5, 1, o.lit ? '#59e37d' : '#2e6b3c');
-    // A little water on the floor sheen.
-    r(14, 24.6, 10, 0.4, 'rgba(160,210,255,0.35)');
+    // Plant equipment filling the right-hand side.
+    const ex = 52;
+    if (W >= 90) {
+      // Plate heat exchanger with its frame and connections.
+      box(ex, 9, 7.5, 15.5, '#b8c0c8');
+      for (let k = ex + 1; k < ex + 7; k += 0.9) r(k, 10, 0.4, 13.5, '#8e979f');
+      r(ex - 0.5, 8.5, 8.5, 1, '#5a636b'); r(ex - 0.5, 23.5, 8.5, 1, '#5a636b');
+      pipe(ex + 1.5, 6, 1.6, 3); pipe(ex + 4.5, 8.2, 1.6, 0.8, '#7aa64a');
+      // Twin filtration vessels and a brine tank for the softener.
+      for (const vx of [ex + 10, ex + 15.5]) { box(vx, 9.5, 4.5, 15, '#3f8fc4'); circ(vx + 2.25, 9.6, 2.25, '#3f8fc4'); r(vx + 0.8, 12, 0.5, 9, '#6fb2ea'); pipe(vx + 1.6, 6, 1.3, 2); circ(vx + 2.25, 15, 0.9, '#e8e8e8'); }
+      box(ex + 21, 16, 5, 8.5, '#e8e8e8'); r(ex + 21, 16, 5, 1, '#c9cfd4');
+      // Red expansion vessel.
+      box(ex + 26.5, 12, 5, 12.5, '#c0392b'); circ(ex + 29, 12.2, 2.5, '#c0392b'); r(ex + 27.2, 14, 0.6, 9, '#e0675b'); pipe(ex + 28.4, 6, 1.2, 4);
+    }
+    // Control panel with a status screen, and a floor grating.
+    const cx = W >= 90 ? W - 11 : W - 9;
+    box(cx, 9, 6, 11, '#d6dade'); r(cx + 1, 10, 4, 2.5, o.lit ? '#1f6b45' : '#24332b'); if (o.lit) r(cx + 1.4, 10.6, 2.4, 0.4, '#9be37d');
+    for (let k = 0; k < 3; k++) circ(cx + 1.5 + k * 1.5, 14.5, 0.5, ['#59e37d', '#e3c259', '#59e37d'][k]);
+    r(cx + 2.7, 5.2, 0.6, 3.8, '#555');
+    for (let x = 12; x < W - 14; x += 2) r(x, 24.6, 1.2, 0.35, '#2b3238');
   },
   restroom(p, W) {
     const { r, box } = p;
@@ -647,12 +687,12 @@ const ROOM_ART = {
     const { r, box } = p;
     shell(p, W, '#e6e1d3', { floor: '#9a8f78' });
     lamps(p, W, o.lit, 16, 4);
-    for (let x = 1; x + 7 <= W; x += 8) {
-      box(x, 18, 7, 6.5, '#8c6a4a'); r(x, 18, 7, 0.6, '#a9845f');
-      r(x + 0.5, 17.4, 6, 0.8, '#4a3626');
-      const t = (x * 7) % 3;
-      if (t === 0) { r(x + 3, 9, 1, 8.5, '#6b4b2e'); r(x, 4, 7, 6, '#3f8f4a'); r(x + 1, 3, 5, 2, '#56aa5f'); r(x + 2, 6, 1.5, 1.5, '#2e6e37'); }
-      else { r(x + 0.5, 11, 6, 6.5, '#4a9c54'); r(x + 1.5, 9.5, 4, 2, '#5cb067'); r(x + 2.5, 12.5, 1, 1, '#f2d16b'); r(x + 4.5, 14, 1, 1, '#e27b9a'); }
+    // One planter every 14 px with open floor between them.
+    for (let x = Math.min(4, (W - 6) / 2), i = 0; x + 6 <= W; x += 14, i++) {
+      box(x, 18, 6, 6.5, '#8c6a4a'); r(x, 18, 6, 0.6, '#a9845f');
+      r(x + 0.5, 17.4, 5, 0.8, '#4a3626');
+      if (i % 2 === 0) { r(x + 2.5, 9, 1, 8.5, '#6b4b2e'); r(x - 0.5, 4, 7, 6, '#3f8f4a'); r(x + 0.5, 3, 5, 2, '#56aa5f'); r(x + 1.5, 6, 1.5, 1.5, '#2e6e37'); }
+      else { r(x + 0.5, 11, 5, 6.5, '#4a9c54'); r(x + 1, 9.5, 4, 2, '#5cb067'); r(x + 2, 12.5, 1, 1, '#f2d16b'); r(x + 3.8, 14, 1, 1, '#e27b9a'); }
     }
   },
   decorart(p, W, o) {
@@ -674,13 +714,13 @@ const ROOM_ART = {
     const { r, box } = p;
     shell(p, W, '#d7dde0', { floor: '#7d8790', wainscot: false });
     lamps(p, W, o.lit, 16, 4);
-    for (let x = 1; x + 14 <= W; x += 16) {
-      // Slate wall fountain: water sheets down into a basin.
-      box(x, 4, 14, 15, '#4f5961');
-      for (let k = 0; k < 7; k++) r(x + 1 + k * 1.9, 5, 0.9, 13.5, k % 2 ? 'rgba(150,205,240,0.55)' : 'rgba(200,235,255,0.7)');
-      r(x, 4, 14, 0.6, '#7d8790');
-      box(x - 0.5, 19, 15, 5.5, '#9aa4ad');
-      r(x + 0.5, 19.6, 13, 1.6, '#5fa8d3'); r(x + 1, 19.8, 4, 0.4, '#d9f0ff'); r(x + 8, 20.4, 3, 0.4, '#d9f0ff');
+    // Slate wall fountains every 26 px, each sheeting water into a basin, with open wall between.
+    for (let x = Math.min(4, (W - 11) / 2); x + 11 <= W; x += 26) {
+      box(x, 5, 11, 14, '#4f5961');
+      for (let k = 0; k < 5; k++) r(x + 1 + k * 2, 6, 1, 12.5, k % 2 ? 'rgba(150,205,240,0.55)' : 'rgba(200,235,255,0.7)');
+      r(x, 5, 11, 0.6, '#7d8790');
+      box(x - 0.5, 19, 12, 5.5, '#9aa4ad');
+      r(x + 0.5, 19.6, 10, 1.6, '#5fa8d3'); r(x + 1, 19.8, 3, 0.4, '#d9f0ff'); r(x + 6, 20.4, 3, 0.4, '#d9f0ff');
     }
   },
   decorlounge(p, W, o) {
