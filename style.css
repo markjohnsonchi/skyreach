@@ -183,3 +183,10 @@ table.fin td:first-child, table.fin th:first-child { text-align: left; color: va
 #bootfail { position: fixed; z-index: 100; left: 50%; top: 30%; transform: translateX(-50%); width: min(520px, calc(100% - 32px)); background: var(--panel-solid); border: 1px solid var(--bad); border-radius: 10px; padding: 16px; font-size: 13px; line-height: 1.5; }
 #bootfail pre { white-space: pre-wrap; font-size: 11px; color: var(--muted); margin: 10px 0; }
 #bootfail button { background: var(--bad); color: #fff; border: 0; border-radius: 6px; padding: 6px 12px; cursor: pointer; }
+
+/* Music controls (home screen and in-game menu) */
+.music-row { display: flex; align-items: center; gap: 8px; justify-content: center; margin-top: 14px; }
+.music-row input[type=range] { flex: 1; max-width: 160px; accent-color: #7fb3ff; }
+.music-now { font-size: 11px; color: var(--muted); text-align: center; margin-top: 4px; }
+.home-music .music-row { justify-content: flex-start; }
+.home-music .music-now { text-align: left; }

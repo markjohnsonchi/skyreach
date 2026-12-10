@@ -416,15 +416,19 @@ function takeJob(game, a, now) {
     if (game.entities.get(a.homeId)?.watered === false) return;
   }
   const want = Object.keys(JOB_FOR).filter((t) => JOB_FOR[t] === a.kind);
-  const jobs = game.jobs.filter((j) => !j.assigned && want.includes(j.type));
+  // Every free staff member takes their own job, so a whole team works in parallel. Jobs that just
+  // proved unreachable cool off for a while instead of blocking everyone who would try them first.
+  const jobs = game.jobs.filter((j) => !j.assigned && want.includes(j.type) && !(j.retryAt > now));
   if (!jobs.length) return;
   // Prefer the nearest job: staff are physically limited, so spreading hubs out matters.
   jobs.sort((p, q) => Math.abs(floorOfJob(game, p) - a.floor) - Math.abs(floorOfJob(game, q) - a.floor));
-  const job = jobs[0];
-  const target = game.entities.get(job.targetId);
-  if (!target) { game.jobs.splice(game.jobs.indexOf(job), 1); return; }
-  if (sendTo(game, a, 'job', target, floorOfJob(game, job))) { job.assigned = true; a.job = job; }
-  else job.fails = (job.fails || 0) + 1;
+  for (const job of jobs.slice(0, 6)) {
+    const target = game.entities.get(job.targetId);
+    if (!target || (job.type === 'clean' && !target.dirty)) { game.jobs.splice(game.jobs.indexOf(job), 1); continue; }
+    if (sendTo(game, a, 'job', target, floorOfJob(game, job))) { job.assigned = true; a.job = job; return; }
+    job.fails = (job.fails || 0) + 1;
+    job.retryAt = now + 60;
+  }
 }
 
 function floorOfJob(game, job) {

@@ -207,7 +207,8 @@ export function computeServices(game) {
 function nightlyHousekeeping(game, hour) {
   if (hour === HOUSEKEEPING.nightStart) {
     for (const e of game.entities.values()) {
-      if (isShaft(e) || PEDESTRIAN.has(e.type) || e.damaged || e.dirty || !needsNightlyClean(e)) continue;
+      // Rooms nobody can reach yet aren't in use, so they don't need (and can't get) a nightly clean.
+      if (isShaft(e) || PEDESTRIAN.has(e.type) || e.damaged || e.dirty || e.accessible === false || !needsNightlyClean(e)) continue;
       e.dirty = true; e.dirtySince = game.tick;
       game.addJob('clean', e.id);
     }

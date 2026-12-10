@@ -6,11 +6,17 @@ import { Renderer } from './render.js';
 import { UI } from './ui.js';
 import { attachInput } from './input.js';
 import { saveLocal, loadLocal } from './save.js';
+import { MusicPlayer } from './music.js';
 
 class App {
   constructor() {
     this.renderer = new Renderer(document.getElementById('view'));
+    this.music = new MusicPlayer();
     this.ui = new UI(this);
+    this.music.onTrack = (name) => {
+      if (this.game) this.ui.toast({ msg: `♪ Now playing: ${name}`, tone: 'info' });
+      document.querySelectorAll('.music-now').forEach((el) => { el.textContent = `Now playing: ${name}`; });
+    };
     this.speedIndex = 1;
     this.lastSpeed = 1;
     this.acc = 0;

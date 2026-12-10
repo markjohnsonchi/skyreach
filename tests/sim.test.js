@@ -187,6 +187,30 @@ test('floor panels: blank fill, decor at double cost lifts rooms within 20 units
   assert(near.sat > far.sat + 3, `decorated office is happier (${near.sat.toFixed(1)} vs ${far.sat.toFixed(1)})`);
 });
 
+test('housekeepers all work at once; an unreachable room never blocks the team', () => {
+  const g = new Game('sandbox', 52);
+  place(g, 'lobby', 0, 0, 60);
+  utilities(g, 0);
+  place(g, 'elevator', 0, 30, 4, 6);
+  const hk = place(g, 'housekeeping', 1, 34, 6);
+  for (let f = 1; f <= 6; f++) for (let x = 0; x + 9 <= 27; x += 9) { const o = place(g, 'office', f, x, 9); if (o) o.leased = true; }
+  const stuck = place(g, 'cafe', -1, 14, 8);           // the elevator doesn't reach the basement
+  while (g.minuteOfDay !== 14 * 60) g.step();
+  while (hireStaff(g, hk));
+  while (g.minuteOfDay !== 22 * 60 + 1) g.step();
+  stuck.dirty = true; g.addJob('clean', stuck.id);       // force the worst case: an unreachable job nearest the team
+  let maxBusy = 0, idleWithWork = 0;
+  for (let i = 0; i < 180; i++) {
+    g.step();
+    const team = g.agents.filter((a) => !a.dead && a.kind === 'housekeeper');
+    maxBusy = Math.max(maxBusy, team.filter((a) => a.job).length);
+    const reachable = g.jobs.filter((j) => j.type === 'clean' && !j.assigned && j.targetId !== stuck.id).length;
+    if (reachable && team.some((a) => !a.job && a.state === 'inRoom' && a.roomId === hk.id)) idleWithWork++;
+  }
+  assert(maxBusy === 6, `all six housekeepers clean at the same time (max ${maxBusy})`);
+  assert(idleWithWork < 5, `nobody idles at base while reachable rooms wait (${idleWithWork} ticks)`);
+});
+
 test('stairs: at most 4 flights in a row; escalators up to 7', () => {
   for (const [type, ok, refused] of [['stairs', 4, 5], ['escalator', 7, 8]]) {
     const g = new Game('sandbox', 10);

@@ -645,8 +645,10 @@ export class UI {
         <button class="btn" data-a="help">How to play</button>
       </div>
       <h5 style="color:var(--muted);text-transform:uppercase;letter-spacing:.1em;font-size:10px">New game</h5>
-      <div class="scenarios">${cards}</div>`, 'home');
+      <div class="scenarios">${cards}</div>
+      <div class="home-music">${this.musicControls()}</div>`, 'home');
     const body = $('#modal .modal-body');
+    this.bindMusicControls(body, () => this.showStart());
     body.onclick = (e) => {
       const s = e.target.closest('[data-s]');
       if (s) { this.app.newGame(s.dataset.s); this.closeModal(); return; }
@@ -655,6 +657,25 @@ export class UI {
       if (a === 'demo') { this.app.newGame('sandbox', true); this.closeModal(); }
       if (a === 'help') this.showHelp();
     };
+  }
+
+  // Music controls shared by the home screen and the in-game menu.
+  musicControls() {
+    const m = this.app.music;
+    if (!m) return '';
+    return `<div class="music-row">
+      <button class="btn" data-m="toggle" title="Background music on/off">${m.enabled ? '♪ Music on' : '♪ Music off'}</button>
+      <input type="range" min="0" max="100" value="${Math.round(m.volume * 100)}" data-m="vol" aria-label="Music volume" ${m.enabled ? '' : 'disabled'}>
+      <button class="btn" data-m="skip" title="Next track" ${m.enabled ? '' : 'disabled'}>⏭</button>
+    </div><div class="music-now">${m.enabled ? `Now playing: ${esc(m.track.name)}` : 'Music is off'}</div>`;
+  }
+
+  bindMusicControls(root, redraw) {
+    const m = this.app.music;
+    if (!m) return;
+    root.querySelector('[data-m=toggle]')?.addEventListener('click', (ev) => { ev.stopPropagation(); m.setEnabled(!m.enabled); redraw(); });
+    root.querySelector('[data-m=skip]')?.addEventListener('click', (ev) => { ev.stopPropagation(); m.skip(); redraw(); });
+    root.querySelector('[data-m=vol]')?.addEventListener('input', (ev) => m.setVolume(ev.target.value / 100));
   }
 
   // In-game menu (hamburger / Esc): pauses the game.
@@ -674,6 +695,7 @@ export class UI {
         <button class="btn" data-a="help">How to play</button>
         <button class="btn danger" data-a="exit">Exit to main menu</button>
       </div>
+      ${this.musicControls()}
       <p class="sub" style="margin-top:12px">Exiting saves your progress automatically. Pick "Continue saved game" on the main menu to return.</p>
     </div>`, 'pause');
     $('#modal .modal-body').onclick = (e) => {
@@ -685,6 +707,7 @@ export class UI {
       if (a === 'help') this.showHelp();
       if (a === 'exit') this.app.exitToMenu();
     };
+    this.bindMusicControls($('#modal .modal-body'), () => this.showPauseMenu());
   }
 
   showHelp() {

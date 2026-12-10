@@ -1,0 +1,317 @@
+// Background music: two original, calm pieces synthesised live with the Web Audio API (no audio files).
+// Each track is a fixed composition (built once from a seed, so it plays the same every time) of soft pads,
+// a warm bass, electric-piano melody, arpeggios and bells, arranged into sections that build and recede.
+import { Rng } from './rng.js';
+
+const hz = (m) => 440 * Math.pow(2, (m - 69) / 12);
+
+// Chords are [bass note, pad voicing] in MIDI numbers; each chord lasts two bars.
+export const TRACKS = [
+  {
+    name: 'Glass Atrium', bpm: 72, seed: 11,                     // D major, unhurried and bright
+    progA: [[38, [57, 61, 64, 66]], [47, [57, 61, 62, 66]], [43, [54, 57, 59, 62]], [45, [55, 59, 62, 64]]],   // Dmaj9 Bm9 Gmaj9 A9sus
+    progB: [[43, [54, 57, 59, 62]], [42, [57, 62, 64, 66]], [47, [54, 57, 62, 66]], [45, [55, 57, 61, 64]]],   // G D/F# Bm A7
+    scale: [62, 64, 66, 69, 71, 74, 76, 78, 81],                // D major pentatonic
+    sections: [['intro', 8], ['A', 16], ['B', 16], ['A2', 16], ['break', 8], ['B2', 16], ['outro', 10]],
+  },
+  {
+    name: 'Evening Skyline', bpm: 66, seed: 29,                 // F major, slower and warmer
+    progA: [[41, [57, 60, 64, 67]], [38, [57, 60, 64, 65]], [46, [57, 60, 62, 65]], [48, [55, 58, 62, 65]]],   // Fmaj9 Dm9 Bbmaj9 C11
+    progB: [[46, [57, 60, 62, 65]], [48, [55, 58, 62, 65]], [45, [55, 60, 64, 67]], [38, [57, 60, 64, 65]]],   // Bb C Am7 Dm9
+    scale: [65, 67, 69, 72, 74, 77, 79, 81, 84],                // F major pentatonic
+    sections: [['intro', 8], ['A', 16], ['B', 16], ['break', 8], ['A2', 16], ['B2', 8], ['outro', 10]],
+  },
+];
+
+const SECTION = {
+  intro: { prog: 'progA', pad: true, bells: true },
+  A:     { prog: 'progA', pad: true, bass: true, melody: 0.5 },
+  B:     { prog: 'progB', pad: true, bass: true, arp: true, melody: 0.35 },
+  A2:    { prog: 'progA', pad: true, bass: true, arp: true, melody: 0.65 },
+  break: { prog: 'progA', pad: true, bells: true },
+  B2:    { prog: 'progB', pad: true, bass: true, arp: true, melody: 0.5 },
+  outro: { prog: 'progA', pad: true, bass: true, bells: true },
+};
+
+// Calm rhythm cells, as [start, length] in eighth notes within a 4/4 bar.
+const BUSY = [[[0, 2], [2, 2], [4, 4]], [[0, 3], [3, 1], [4, 2], [6, 2]], [[0, 2], [2, 2], [4, 2], [6, 2]], [[1, 3], [4, 4]]];
+const SPARSE = [[[0, 6], [6, 2]], [[2, 2], [4, 4]], [[0, 8]], [[0, 4], [4, 4]], []];
+
+export const trackBars = (track) => track.sections.reduce((n, [, b]) => n + b, 0);
+export const trackSeconds = (track) => (trackBars(track) * 4 * 60) / track.bpm;
+
+// Build every bar's events once: [{ beat, inst, notes|note, beats, vel }].
+export function compose(track) {
+  if (track.bars) return track.bars;
+  const rng = new Rng(track.seed);
+  const bars = [];
+  let last = track.scale[2];
+  const nearest = (m) => track.scale.reduce((a, b) => (Math.abs(b - m) < Math.abs(a - m) ? b : a));
+  const stepFrom = (m, k) => track.scale[Math.max(0, Math.min(track.scale.length - 1, track.scale.indexOf(nearest(m)) + k))];
+  const chordToneNear = (m, chord) => {
+    const pcs = new Set([chord[0] % 12, ...chord[1].map((n) => n % 12)]);
+    const opts = track.scale.filter((n) => pcs.has(n % 12));
+    return opts.length ? opts.reduce((a, b) => (Math.abs(b - m) < Math.abs(a - m) ? b : a)) : nearest(m);
+  };
+  // A two-bar motif: two rhythm cells plus a scale-step contour, realised against whatever chord is underneath.
+  const makeMotif = (density) => {
+    const pool = density >= 0.45 ? BUSY : SPARSE;
+    const cells = [rng.pick(pool), rng.pick(pool)];
+    return { cells, contour: cells.map((c) => c.map(() => rng.int(-2, 2))) };
+  };
+  let barNo = 0;
+  for (const [name, count] of track.sections) {
+    const sec = SECTION[name];
+    const prog = track[sec.prog];
+    let motif = null;
+    for (let i = 0; i < count; i++, barNo++) {
+      const ev = [];
+      const chord = prog[Math.floor((i % 8) / 2)];
+      const chordStart = i % 2 === 0;
+      const outroFade = name === 'outro' ? Math.max(0, 1 - i / count) : 1;
+      const introRise = name === 'intro' ? 0.55 + 0.45 * (i / count) : 1;
+      const finalBar = name === 'outro' && i === count - 2;
+      if (sec.pad && chordStart && !(name === 'outro' && i > count - 2)) {
+        const c = finalBar ? track.progA[0] : chord;
+        ev.push({ beat: 0, inst: 'pad', notes: c[1], beats: finalBar ? 10 : 8, vel: introRise * Math.max(0.35, outroFade) });
+      }
+      if (sec.bass && chordStart && !(name === 'outro' && i >= count - 4)) {
+        ev.push({ beat: 0, inst: 'bass', note: chord[0], beats: 6, vel: 0.9 * outroFade });
+        if (rng.chance(0.6)) ev.push({ beat: 6, inst: 'bass', note: chord[0] + 7, beats: 2, vel: 0.55 * outroFade });
+      }
+      if (finalBar) ev.push({ beat: 0, inst: 'bass', note: track.progA[0][0], beats: 8, vel: 0.6 });
+      if (sec.arp && !(i % 8 === 7 && rng.chance(0.5))) {
+        const tones = chord[1].map((n) => n + 12);
+        const order = rng.pick([[0, 1, 2, 3, 2, 1, 0, 2], [0, 2, 1, 3, 0, 2, 1, 3], [3, 2, 1, 0, 1, 2, 3, 1]]);
+        for (let e = 0; e < 8; e++) if (!rng.chance(0.18)) ev.push({ beat: e / 2, inst: 'arp', note: tones[order[e]], beats: 0.5, vel: 0.5 + 0.25 * (e % 2 === 0) });
+      }
+      if (sec.bells && (i % 2 === 0 || rng.chance(0.25))) {
+        const n = stepFrom(chordToneNear(last, chord), rng.int(-1, 2)) + 12;
+        ev.push({ beat: rng.pick([0, 1, 2]), inst: 'bell', note: n, beats: 4, vel: 0.6 * Math.max(0.4, outroFade) });
+      }
+      if (sec.melody) {
+        // Phrases are 8 bars: motif, motif a step higher or lower, motif again, then a cadence onto a chord tone.
+        const ph = i % 8;
+        if (ph === 0 || !motif) { motif = makeMotif(sec.melody); last = track.scale[rng.int(3, 5)]; }
+        let cells, contour, shift = 0;
+        if (ph < 6) {
+          cells = motif.cells[ph % 2];
+          contour = motif.contour[ph % 2];
+          if (ph >= 2 && ph < 4 && ph % 2 === 0) shift = rng.pick([-1, 1]);
+        } else if (ph === 6) { cells = [[0, 2], [2, 2], [4, 4]]; contour = [-1, -1, 0]; }
+        else { cells = [[0, 8]]; contour = [0]; }
+        cells.forEach(([s, l], k) => {
+          // Keep the line in the singing middle of the scale: steps that would run off either end turn back.
+          let step = contour[k] + (k === 0 ? shift : 0);
+          const idx = track.scale.indexOf(nearest(last)), top = track.scale.length - 1;
+          if ((idx <= 1 && step < 0) || (idx >= top - 1 && step > 0)) step = -step;
+          if (step === 0 && (idx <= 1 || idx >= top - 1)) step = idx <= 1 ? 1 : -1;
+          let n = stepFrom(last, step);
+          if (s === 0 || s === 4 || ph === 7) n = chordToneNear(n, chord);
+          last = n;
+          ev.push({ beat: s / 2, inst: 'keys', note: n, beats: l / 2, vel: 0.65 + rng.next() * 0.25 });
+        });
+      }
+      bars.push(ev);
+    }
+  }
+  track.bars = bars;
+  return bars;
+}
+
+// ---------- instruments ----------
+function env(g, t, peak, attack, hold, release) {
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.linearRampToValueAtTime(peak, t + attack);
+  g.gain.setValueAtTime(peak, t + attack + hold);
+  g.gain.linearRampToValueAtTime(0.0001, t + attack + hold + release);
+  return t + attack + hold + release + 0.05;
+}
+
+function osc(ctx, type, f, detune = 0) {
+  const o = ctx.createOscillator();
+  o.type = type; o.frequency.value = f; o.detune.value = detune;
+  return o;
+}
+
+const INSTRUMENTS = {
+  pad(ctx, bus, t, ev, beat) {
+    const dur = ev.beats * beat;
+    for (const m of ev.notes) for (const det of [-7, 6]) {
+      const o = osc(ctx, 'triangle', hz(m), det), g = ctx.createGain();
+      const end = env(g, t, 0.032 * ev.vel, 1.8, Math.max(0, dur - 1.8), 2.8);
+      o.connect(g); g.connect(bus); o.start(t); o.stop(end);
+    }
+  },
+  bass(ctx, bus, t, ev, beat) {
+    const o = osc(ctx, 'sine', hz(ev.note)), g = ctx.createGain();
+    const end = env(g, t, 0.2 * ev.vel, 0.06, Math.max(0, ev.beats * beat - 0.5), 1.2);
+    o.connect(g); g.connect(bus); o.start(t); o.stop(end);
+  },
+  keys(ctx, bus, t, ev, beat) {
+    // Soft electric piano: a sine with a quieter octave partial and a bell-like exponential decay.
+    const f = hz(ev.note), g = ctx.createGain(), g2 = ctx.createGain();
+    const o = osc(ctx, 'sine', f), o2 = osc(ctx, 'sine', f * 2, 3);
+    const peak = 0.11 * ev.vel, tail = Math.max(1.6, ev.beats * beat + 1.4);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(peak, t + 0.012);
+    g.gain.exponentialRampToValueAtTime(peak * 0.35, t + 0.5);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + tail);
+    g2.gain.value = 0.22;
+    o.connect(g); o2.connect(g2); g2.connect(g); g.connect(bus);
+    o.start(t); o2.start(t); o.stop(t + tail + 0.05); o2.stop(t + tail + 0.05);
+  },
+  arp(ctx, bus, t, ev) {
+    const g = ctx.createGain(), o = osc(ctx, 'triangle', hz(ev.note));
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.035 * ev.vel, t + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.9);
+    o.connect(g); g.connect(bus); o.start(t); o.stop(t + 0.95);
+  },
+  bell(ctx, bus, t, ev) {
+    const f = hz(ev.note), g = ctx.createGain();
+    for (const [mult, lvl] of [[1, 1], [2.76, 0.18], [5.4, 0.06]]) {
+      const o = osc(ctx, 'sine', f * mult), gg = ctx.createGain();
+      gg.gain.value = lvl; o.connect(gg); gg.connect(g); o.start(t); o.stop(t + 5);
+    }
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.07 * ev.vel, t + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 4.8);
+    g.connect(bus);
+  },
+};
+
+// Mixer: per-instrument buses with gentle filtering, a shared hall reverb, and a soft limiter.
+export function buildMixer(ctx, destination) {
+  const master = ctx.createGain();
+  const comp = ctx.createDynamicsCompressor();
+  comp.threshold.value = -18; comp.ratio.value = 3; comp.attack.value = 0.02; comp.release.value = 0.4;
+  master.connect(comp); comp.connect(destination);
+
+  // Hall reverb from damped feedback delays (a small Schroeder-style network), split across the stereo field.
+  const reverb = ctx.createGain();
+  const merger = ctx.createChannelMerger(2);
+  [[0.0531, 0], [0.0617, 1], [0.0713, 0], [0.0797, 1], [0.0889, 0], [0.0971, 1]].forEach(([time, ch]) => {
+    const d = ctx.createDelay(1); d.delayTime.value = time;
+    const damp = ctx.createBiquadFilter(); damp.type = 'lowpass'; damp.frequency.value = 2600;
+    const fb = ctx.createGain(); fb.gain.value = 0.8;
+    reverb.connect(d); d.connect(damp); damp.connect(fb); fb.connect(d);
+    const tap = ctx.createGain(); tap.gain.value = 0.3;
+    damp.connect(tap); tap.connect(merger, 0, ch);
+  });
+  const wet = ctx.createGain(); wet.gain.value = 0.32;
+  merger.connect(wet); wet.connect(master);
+
+  const bus = (cutoff, send) => {
+    const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = cutoff; f.Q.value = 0.4;
+    const s = ctx.createGain(); s.gain.value = send;
+    f.connect(master); f.connect(s); s.connect(reverb);
+    return f;
+  };
+  return {
+    master,
+    buses: { pad: bus(1500, 0.6), bass: bus(500, 0.1), keys: bus(3200, 0.55), arp: bus(2600, 0.6), bell: bus(5000, 0.8) },
+  };
+}
+
+export function scheduleBar(ctx, mixer, track, barIndex, t0) {
+  const beat = 60 / track.bpm;
+  for (const ev of compose(track)[barIndex] || []) INSTRUMENTS[ev.inst](ctx, mixer.buses[ev.inst], t0 + ev.beat * beat, ev, beat);
+}
+
+// ---------- player ----------
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('skyreach.music.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem('skyreach.music.' + k, JSON.stringify(v)); } catch { /* storage unavailable */ } },
+};
+
+export class MusicPlayer {
+  constructor() {
+    this.enabled = store.get('on', true);
+    this.volume = store.get('vol', 0.6);
+    this.trackIndex = store.get('track', 0) % TRACKS.length;
+    this.ctx = null;
+    this.onTrack = null;
+    this.timer = null;
+    // Browsers only allow audio after a user gesture: start on the first click or key press.
+    const kick = () => { if (this.enabled) this.start(); };
+    addEventListener('pointerdown', kick, { once: true });
+    addEventListener('keydown', kick, { once: true });
+    document.addEventListener('visibilitychange', () => {
+      if (!this.ctx) return;
+      if (document.hidden) this.ctx.suspend();
+      else if (this.enabled) this.ctx.resume();
+    });
+  }
+
+  get track() { return TRACKS[this.trackIndex]; }
+
+  start() {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    if (!this.ctx) {
+      this.ctx = new AC();
+      this.mixer = buildMixer(this.ctx, this.ctx.destination);
+      this.mixer.master.gain.value = 0.0001;
+      this.bar = 0;
+      this.nextTime = this.ctx.currentTime + 0.2;
+      this.announce();
+    }
+    this.ctx.resume();
+    this.mixer.master.gain.setTargetAtTime(this.volume * 0.9, this.ctx.currentTime, 0.6);
+    if (!this.timer) this.timer = setInterval(() => this.pump(), 250);
+    this.pump();
+  }
+
+  // Keep ~1.5 s of music scheduled ahead of the audio clock.
+  pump() {
+    const ctx = this.ctx;
+    if (!ctx || ctx.state !== 'running') return;
+    if (this.nextTime < ctx.currentTime - 1) this.nextTime = ctx.currentTime + 0.1;   // after a stall, don't burst
+    while (this.nextTime < ctx.currentTime + 1.5) {
+      const track = this.track;
+      if (this.bar >= trackBars(track)) {
+        this.trackIndex = (this.trackIndex + 1) % TRACKS.length;
+        store.set('track', this.trackIndex);
+        this.bar = 0;
+        this.nextTime += 3;   // a breath between pieces
+        this.announce();
+        continue;
+      }
+      scheduleBar(ctx, this.mixer, track, this.bar, this.nextTime);
+      this.nextTime += (4 * 60) / track.bpm;
+      this.bar++;
+    }
+  }
+
+  announce() { this.onTrack?.(this.track.name); }
+
+  setEnabled(on) {
+    this.enabled = on;
+    store.set('on', on);
+    if (on) this.start();
+    else if (this.ctx) {
+      this.mixer.master.gain.setTargetAtTime(0.0001, this.ctx.currentTime, 0.25);
+      setTimeout(() => { if (!this.enabled) this.ctx.suspend(); }, 1200);
+    }
+  }
+
+  setVolume(v) {
+    this.volume = Math.max(0, Math.min(1, v));
+    store.set('vol', this.volume);
+    if (this.ctx && this.enabled) this.mixer.master.gain.setTargetAtTime(this.volume * 0.9, this.ctx.currentTime, 0.1);
+  }
+
+  skip() {
+    if (!this.ctx) return;
+    this.trackIndex = (this.trackIndex + 1) % TRACKS.length;
+    store.set('track', this.trackIndex);
+    this.bar = 0;
+    // Fade out what is already scheduled, then start the next piece.
+    const m = this.mixer.master.gain, t = this.ctx.currentTime;
+    m.setTargetAtTime(0.0001, t, 0.3);
+    m.setTargetAtTime(this.volume * 0.9, t + 1.5, 0.5);
+    this.nextTime = t + 1.6;
+    this.announce();
+  }
+}

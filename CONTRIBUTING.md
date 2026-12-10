@@ -30,3 +30,7 @@ No bundler, no framework, no dependencies. The code is plain ES modules that run
 - Keep PRs focused, with one feature or fix each.
 - Describe what changed and how you tested it. Include a screenshot for visual changes.
 - Check the good first issues listed in `docs/DESIGN.md`.
+
+## Music
+
+`src/music.js` composes and synthesises the soundtrack. `tests/music.html` renders stretches of each track offline and checks levels; open it in a normal browser (headless Chrome's `--dump-dom` stalls offline audio, so read its title over `--remote-debugging-port` instead).
