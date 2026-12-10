@@ -3,6 +3,7 @@ import { UNIT_W as U, FLOOR_H as H, ROOMS, TICKS_PER_DAY, TIERS, isShaft, STALL_
 import { solarExposed } from './economy.js';
 import { waitingCount, capacityOf } from './transit.js';
 import { Rng } from './rng.js';
+import { landCost } from './world.js';
 import { roomSprite, drawPerson, dirtPattern, shade, drawCarRear } from './sprites.js';
 
 const SKY = [ // minute, top, horizon
@@ -42,6 +43,25 @@ const satColor = (s) => `hsl(${Math.round(Math.max(0, Math.min(100, s)) * 1.2)},
 // Plant and utility rooms work without anyone walking to them.
 const NO_ACCESS_NEEDED = new Set(['parking', 'ramp', 'battery', 'recycling', 'stairs', 'escalator', 'substation', 'pump', 'telecom', 'floor', 'solar']);
 const floorLabel = (f) => (f === 0 ? 'L' : f < 0 ? 'B' + -f : String(f));
+
+// A red rounded badge with a white upright vacuum cleaner: "this room needs cleaning".
+function drawVacuumBadge(ctx, x, y, s) {
+  const k = s / 16;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(k, k);
+  ctx.fillStyle = 'rgba(200,30,30,0.95)';
+  ctx.beginPath();
+  ctx.moveTo(3, 0); ctx.lineTo(13, 0); ctx.quadraticCurveTo(16, 0, 16, 3); ctx.lineTo(16, 13); ctx.quadraticCurveTo(16, 16, 13, 16);
+  ctx.lineTo(3, 16); ctx.quadraticCurveTo(0, 16, 0, 13); ctx.lineTo(0, 3); ctx.quadraticCurveTo(0, 0, 3, 0); ctx.fill();
+  ctx.strokeStyle = '#fff'; ctx.fillStyle = '#fff'; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  ctx.lineWidth = 1.4;
+  ctx.beginPath(); ctx.moveTo(10.5, 2.5); ctx.lineTo(9, 3); ctx.lineTo(7.4, 10.5); ctx.stroke();        // handle and grip
+  ctx.fillRect(5.2, 8.6, 4.6, 3.8);                                                                     // motor body
+  ctx.beginPath(); ctx.moveTo(3, 12.6); ctx.lineTo(11.8, 12.6); ctx.lineTo(12.4, 13.8); ctx.lineTo(2.6, 13.8); ctx.closePath(); ctx.fill();   // floor head
+  ctx.fillStyle = 'rgba(200,30,30,0.95)'; ctx.fillRect(6.2, 9.6, 2.6, 0.9);                            // vent stripe
+  ctx.restore();
+}
 
 export class Renderer {
   constructor(canvas) {
@@ -303,7 +323,7 @@ export class Renderer {
         }
         const fs = Math.min(9, 12 / z);
         ctx.font = `700 ${fs}px Inter, system-ui, sans-serif`;
-        const label = hot ? `Buy ${LAND.step} units · $${LAND.cost.toLocaleString('en-US')}` : '+ Buy land';
+        const label = hot ? `Buy ${LAND.step} units · $${landCost(game).toLocaleString('en-US')}` : '+ Buy land';
         const tw = ctx.measureText(label).width, lx = x0 + sw / 2 - tw / 2, ly = -H * 1.2;
         ctx.fillStyle = hot ? 'rgba(255,200,87,0.95)' : 'rgba(20,24,34,0.55)';
         ctx.fillRect(lx - fs * 0.5, ly - fs * 1.1, tw + fs, fs * 1.6);
@@ -327,7 +347,9 @@ export class Renderer {
     const kind = def.kind;
     const t = game.tick;
     const leasable = kind === 'office' || kind === 'residential' || kind === 'datacenter';
-    const hh = ((e.top ?? e.floor) - e.floor + 1) * H;
+    let hh = ((e.top ?? e.floor) - e.floor + 1) * H;
+    // Stairs and escalators rise from their floor to the landing above: 1.5 storeys tall, drawn from mid-upper-floor.
+    if (PEDESTRIAN.has(e.type)) { hh = H * 1.5; y -= H / 2; }
     const occupied = e.leased || !(leasable || kind === 'hotel');
     const hourNow = game.minuteOfDay / 60;
     const workHours = hourNow >= 7 && hourNow < 20 && (Math.floor(game.tick / TICKS_PER_DAY) % 7 < 5 || def.flex);
@@ -345,10 +367,12 @@ export class Renderer {
     switch (e.type) {
       case 'escalator': {
         ctx.fillStyle = '#e9eef3';
-        const n = 8, x0 = 3, x1 = w - 4;
+        // Moving steps along the incline (mirrored on odd floors like the sprite).
+        const n = 10, x0 = 3, x1 = w - 4, yb = H * 1.5 - 3.7, flip = Math.abs(e.floor) % 2 === 1;
         for (let i = 0; i < n; i++) {
           const f = ((i / n + (t % 12) / 12 / n) % 1);
-          ctx.fillRect(x + x0 + f * (x1 - x0), y + 24.3 - f * 20, 1.4, 0.4);
+          const px = x0 + f * (x1 - x0);
+          ctx.fillRect(x + (flip ? w - px - 1.4 : px), y + yb - f * H, 1.4, 0.4);
         }
         break;
       }
@@ -403,12 +427,15 @@ export class Renderer {
 
     this.drawFacade(e, x, y, w);
 
+    // Rooms waiting for housekeeping get a red vacuum badge instead of a text label.
+    const needsClean = !e.fire && !e.pests && ((kind === 'restroom' && e.full) || (e.dirty && (kind === 'hotel' || e.overdue)));
+    if (needsClean && this.cam.zoom * H >= 18) drawVacuumBadge(ctx, x + 2, y + 3, Math.min(8, 16 / this.cam.zoom));
     if (labels) {
       let tag = '';
       if (leasable && !e.leased) tag = def.sale ? 'FOR SALE' : 'FOR LEASE';
       else if (e.fire) tag = 'FIRE!';
       else if (e.pests) tag = 'PESTS';
-      else if (e.dirty && (kind === 'hotel' || e.overdue)) tag = kind === 'restroom' ? 'CLOSED: DIRTY' : 'NEEDS CLEANING';
+      else if (needsClean) tag = '';
       else if (e.powered === false) tag = 'NO POWER';
       else if (e.watered === false) tag = 'NO WATER';
       else if (e.connected === false) tag = 'NO INTERNET';
@@ -556,22 +583,27 @@ export class Renderer {
     const ang = moving ? game.tick * 0.9 : 0;
     ctx.beginPath(); for (let k = 0; k < 3; k++) { const a2 = ang + (k * Math.PI) / 3; ctx.moveTo(sx - Math.cos(a2) * 2, sy - Math.sin(a2) * 2); ctx.lineTo(sx + Math.cos(a2) * 2, sy + Math.sin(a2) * 2); } ctx.stroke();
 
-    const n = s.cars.length;
-    const cw = (w - 4) / n;
-    s.cars.forEach((c, i) => {
+    // Every car uses the full shaft width: extra cars share the column and stack above and below each other.
+    const cw = w - 4;
+    const atFloor = new Map();
+    for (const c of s.cars) { const k = Math.round(c.floor * 2); atFloor.set(k, (atFloor.get(k) || 0) + 1); }
+    const order = s.cars.map((c, i) => [c, i]).sort((p, q) => q[0].floor - p[0].floor);   // draw top-down
+    order.forEach(([c], rank) => {
       const fl = c.prev != null ? c.prev + (c.floor - c.prev) * alpha : c.floor;
-      const cx = x + 2 + i * cw, cy = -(fl + 1) * H + 3, ch = H - 5;
-      // Hoist cables and a counterweight that travels the other way.
-      ctx.fillStyle = '#6b717c'; ctx.fillRect(cx + cw / 2 - 0.4, yTop, 0.3, cy - yTop); ctx.fillRect(cx + cw / 2 + 0.1, yTop, 0.3, cy - yTop);
-      const cwY = yTop + (yBot - cy - ch) * 0.98;
-      ctx.fillStyle = '#4a4f59'; ctx.fillRect(cx + cw - 1.6, Math.min(cwY, yBot - 8), 1.2, 7);
-      ctx.fillStyle = '#6b717c'; ctx.fillRect(cx + cw - 1.15, yTop, 0.3, Math.max(0, Math.min(cwY, yBot - 8) - yTop));
-      const body = c.broken ? '#b84a4a' : et === 'express' ? '#c9a24a' : et === 'service' ? '#8a7a66' : '#b8bec8';
+      const cx = x + 2, cy = -(fl + 1) * H + 3, ch = H - 5;
+      // Hoist cables run from the machine room to the highest car; the counterweight rides beside it.
+      if (rank === 0) {
+        ctx.fillStyle = '#6b717c'; ctx.fillRect(cx + cw / 2 - 0.4, yTop, 0.3, cy - yTop); ctx.fillRect(cx + cw / 2 + 0.1, yTop, 0.3, cy - yTop);
+        const cwY = yTop + (yBot - cy - ch) * 0.98;
+        ctx.fillStyle = '#4a4f59'; ctx.fillRect(cx + cw - 1.6, Math.min(cwY, yBot - 8), 1.2, 7);
+        ctx.fillStyle = '#6b717c'; ctx.fillRect(cx + cw - 1.15, yTop, 0.3, Math.max(0, Math.min(cwY, yBot - 8) - yTop));
+      }
+      const body = et === 'express' ? '#c9a24a' : et === 'service' ? '#8a7a66' : '#b8bec8';
       // Cab: crosshead, frame, lit interior.
       ctx.fillStyle = shade(body, -0.45); ctx.fillRect(cx + 0.25, cy - 1, cw - 0.5, ch + 1.5);
       ctx.fillStyle = shade(body, -0.15); ctx.fillRect(cx + 0.25, cy - 1, cw - 0.5, 1.5);
       const ix = cx + 1, iw = cw - 2, iy = cy + 1.5, ih = ch - 2.5;
-      ctx.fillStyle = c.broken ? '#5a2a2a' : '#fff3d0'; ctx.fillRect(ix, iy, iw, ih);
+      ctx.fillStyle = '#fff3d0'; ctx.fillRect(ix, iy, iw, ih);
       ctx.fillStyle = 'rgba(255,255,255,0.55)'; ctx.fillRect(ix, iy, iw, 0.5);
       ctx.fillStyle = '#c9b48a'; ctx.fillRect(ix, iy + ih * 0.55, iw, 0.4);
       const shown = Math.max(0, Math.min(Math.floor((iw - 1) / 3.6), c.passengers.length));
@@ -597,13 +629,16 @@ export class Renderer {
       ctx.fillStyle = shade(body, -0.5); ctx.fillRect(cx + 0.25, cy + ch - 0.5, cw - 0.5, 1);
       // Direction display above the doors.
       ctx.fillStyle = '#111'; ctx.fillRect(cx + cw / 2 - 1.5, cy - 0.75, 3, 1.25);
-      ctx.fillStyle = c.broken ? '#ff4d4d' : c.dir ? '#ffb347' : '#7fe08a';
+      ctx.fillStyle = c.dir ? '#ffb347' : '#7fe08a';
       if (c.dir > 0) { ctx.fillRect(cx + cw / 2 - 0.25, cy - 0.6, 0.5, 0.3); ctx.fillRect(cx + cw / 2 - 0.75, cy - 0.3, 1.5, 0.3); }
       else if (c.dir < 0) { ctx.fillRect(cx + cw / 2 - 0.75, cy - 0.6, 1.5, 0.3); ctx.fillRect(cx + cw / 2 - 0.25, cy - 0.3, 0.5, 0.3); }
       else ctx.fillRect(cx + cw / 2 - 0.5, cy - 0.55, 1, 0.5);
-      if (c.broken) {
-        ctx.strokeStyle = '#fff'; ctx.lineWidth = 0.8;
-        ctx.beginPath(); ctx.moveTo(cx + 1, cy + 2); ctx.lineTo(cx + cw - 2, cy + ch - 3); ctx.moveTo(cx + cw - 2, cy + 2); ctx.lineTo(cx + 1, cy + ch - 3); ctx.stroke();
+      // Several cars waiting at the same floor share one spot: show how many.
+      const same = atFloor.get(Math.round(c.floor * 2));
+      if (same > 1 && order.findIndex(([d]) => Math.round(d.floor * 2) === Math.round(c.floor * 2)) === rank) {
+        ctx.fillStyle = 'rgba(20,24,34,0.85)'; ctx.fillRect(cx + cw - 5, cy + 1, 4.6, 3);
+        ctx.fillStyle = '#ffd36b'; ctx.font = '700 2.4px Inter, system-ui, sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText(`×${same}`, cx + cw - 2.7, cy + 3.2); ctx.textAlign = 'left';
       }
     });
     for (const key in s.queues) {

@@ -29,8 +29,8 @@ See [RESEARCH.md](RESEARCH.md) for the genre research behind these mechanics.
 ### Transport (`transit.js`)
 | Type | Span | Car capacity | Notes |
 |---|---|---|---|
-| Stairs | 1 floor | – | Max 4 flights in a row; adds stress |
-| Escalator | 1 floor | – | Max 7 in a row; no stress |
+| Stairs | 1 floor | – | Max 3 flights in a row; adds stress |
+| Escalator | 1 floor | – | Max 5 in a row; no stress |
 | Elevator | ≤ 30 floors | 16 | Zoning per floor |
 | Service | ≤ 30 floors | 10 | Staff only |
 | Express | any | 40, double speed | Stops only at floors ≤ 0 and multiples of 15 |

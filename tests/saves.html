@@ -12,5 +12,7 @@ const res = [ok1, list.length === 6, list.find((x) => x.slot === 2).meta.scenari
   back && back.entities.size === g.entities.size && Math.round(back.money) === Math.round(g.money), !!last];
 deleteSlot(2);
 res.push(!listSaves().find((x) => x.slot === 2).meta);
+deleteSlot('last');
+res.push(!listSaves().find((x) => x.slot === 'last'));
 document.title = 'SAVES ' + (res.every(Boolean) ? 'PASS' : 'FAIL ' + JSON.stringify(res));
 </script>

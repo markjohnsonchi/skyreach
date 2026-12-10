@@ -57,16 +57,17 @@ function shell(p, W, wall, opts = {}) {
   r(0, 26, W, 2, '#2d3038'); r(0, 26, W, 0.5, '#454a55');
 }
 
-function windows(p, W, night, every = 24, y = 5, h = 8, start = 6) {
+function windows(p, W, night, every = 24, y = 5, h = 8, start = 6, solid = false, frame = '#f0f0f0') {
   const { r } = p;
   for (let x = start; x + 10 <= W - 2; x += every) {
-    r(x - 1, y - 1, 12, h + 2, '#f0f0f0'); r(x - 1, y - 1, 12, 0.5, '#ffffff'); r(x - 1, y + h + 0.5, 12, 0.5, '#b8b8b8');
+    r(x - 1, y - 1, 12, h + 2, frame); r(x - 1, y - 1, 12, 0.5, shade(frame, 0.3)); r(x - 1, y + h + 0.5, 12, 0.5, shade(frame, -0.25));
     r(x, y, 10, h, night ? '#16213f' : '#8cc4ee');
     r(x, y, 10, h / 3, night ? '#1d2a52' : '#b6dcf7');
     if (night) { r(x + 1, y + 1, 1, 0.5, '#e6e9ff'); r(x + 7, y + 2, 0.5, 0.5, '#e6e9ff'); }
-    else { r(x + 6, y + 1, 0.5, 2, '#ffffff'); r(x + 6.5, y + 3, 0.5, 2, '#ffffff'); r(x + 1, y + h - 2, 2, 0.5, '#d9efff'); }
-    r(x + 4.75, y, 0.5, h, '#e2e2e2'); r(x, y + h / 2, 10, 0.5, '#e2e2e2');
-    r(x - 1.5, y + h + 1, 13, 1, '#cfcfcf'); r(x - 1.5, y + h + 1.5, 13, 0.5, '#a5a5a5');
+    else if (!solid) { r(x + 6, y + 1, 0.5, 2, '#ffffff'); r(x + 6.5, y + 3, 0.5, 2, '#ffffff'); r(x + 1, y + h - 2, 2, 0.5, '#d9efff'); }
+    if (solid) { if (!night) { r(x + 1.5, y + h - 3.5, 3, 0.4, 'rgba(255,255,255,0.55)'); r(x + 2.5, y + h - 2.6, 2, 0.4, 'rgba(255,255,255,0.4)'); } }   // one pane of glass
+    else { r(x + 4.75, y, 0.5, h, '#e2e2e2'); r(x, y + h / 2, 10, 0.5, '#e2e2e2'); }
+    r(x - 1.5, y + h + 1, 13, 1, shade(frame, -0.12)); r(x - 1.5, y + h + 1.5, 13, 0.5, shade(frame, -0.3));
   }
 }
 
@@ -177,11 +178,50 @@ const ROOM_ART = {
     for (let x = 4; x < W - 6; x += 30) plant(p, x, f, true);
     if (W >= 60) { box(W - 24, f - 5, 16, 5, '#7a3434'); box(W - 24, f - 7.5, 2.5, 7.5, '#652b2b'); box(W - 10.5, f - 7.5, 2.5, 7.5, '#652b2b'); }
   },
+  // Offices come in three designs, rotated as they are placed (o.look): classic, open studio, executive.
+  // All office types use tall single-pane windows.
   office(p, W, o) {
     const { r, box } = p;
+    const look = (o.look ?? 0) % 3, big = W >= 96;
+    if (look === 1) {
+      // Open studio: warm white walls, oak floor, long shared benches with laptops, pendant lights.
+      shell(p, W, '#f1ebe0', { floor: '#a5774f', wainscot: false });
+      windows(p, W, o.night, 22, 4, 11, 6, true, '#e9e4da');
+      for (let x = 8; x < W - 6; x += 16) pendant(p, x, o.lit, '#2f3a48', 3);
+      if (!o.leased) { r(4, 23, W - 8, 0.5, '#c9b9a2'); return; }
+      const end = W - (big ? 14 : 8);
+      box(4, 18, end - 4, 1.3, '#c99a63'); r(6, 19.3, 0.6, 5.2, '#4a3a2a'); r(end - 3, 19.3, 0.6, 5.2, '#4a3a2a');
+      for (let x = 7; x + 6 <= end - 2; x += 10) {
+        r(x, 16.6, 4.6, 0.4, '#c9ced6'); r(x + 0.4, 14, 3.8, 2.6, '#cfd5dc'); r(x + 0.8, 14.4, 3, 1.8, o.lit ? '#9ed8ff' : '#56606e');
+        chair(p, x + 1, ['#2bb3a3', '#e07a2f', '#7a6fd0'][(x / 10 | 0) % 3], 1);
+      }
+      if (big) { box(W - 12, 5, 9, 10, '#fbfbfb'); r(W - 11, 7, 6, 0.5, '#21a36b'); r(W - 11, 9, 7, 0.5, '#2f6fe4'); r(W - 11, 11, 4, 0.5, '#e07a2f'); r(W - 8, 15, 0.5, 9.5, '#888'); }
+      plant(p, W - 7, 24.5, true);
+      return;
+    }
+    if (look === 2) {
+      // Executive: deep navy walls over timber panelling, carpet, dark desks, framed art and a bookshelf.
+      shell(p, W, '#33415a', { floor: '#5c4a3c', texture: false });
+      for (let x = 0; x < W; x += 4) r(x, 17, 0.4, 6.5, '#4a3424');
+      r(0, 17, W, 6.5, 'rgba(110,70,40,0.55)');
+      windows(p, W, o.night, 22, 4, 11, 6, true, '#20283a');
+      lamps(p, W, o.lit, 14);
+      if (!o.leased) { r(4, 23, W - 8, 0.5, '#6a5848'); return; }
+      const end = big ? W - 22 : W - 10;
+      for (let x = 3; x + 16 <= end; x += 18) {
+        box(x, 17.6, 14, 1.8, '#4a2e1d'); box(x + 10, 19.4, 4, 5.1, '#3c2416');
+        box(x + 2, 13, 6, 4.4, '#1c1f26'); r(x + 2.5, 13.5, 5, 3.4, o.lit ? '#7fb3ff' : '#2b3446');
+        r(x + 9, 16.6, 1.6, 1, '#c9a24a'); r(x + 9.6, 14.2, 0.4, 2.4, '#888');                     // desk lamp
+        box(x + 14.5, 16.5, 3.4, 3, '#2a1c14'); r(x + 15, 19.5, 0.5, 5, '#222');                    // leather chair
+      }
+      box(W - (big ? 20 : 8), 6, big ? 8 : 5, 18.5, '#3c2416');                                   // bookshelf
+      for (let y = 8; y < 23; y += 3) { r(W - (big ? 19.5 : 7.5), y, big ? 7 : 4, 0.4, '#2a180e'); for (let k = 0; k < (big ? 6 : 3); k++) r(W - (big ? 19 : 7) + k * 1.1, y - 2.2, 0.8, 2.2, ['#8a3b2e', '#2e5a8a', '#c9a24a', '#3d6b3d'][k % 4]); }
+      if (big) { box(W - 10, 8, 7, 5, '#c9a24a'); r(W - 9.4, 8.6, 5.8, 3.8, '#e8dcc0'); r(W - 8, 9.6, 3, 1.6, '#8a5a3a'); box(W - 9, 19.5, 6, 2, '#4a2e1d'); }
+      return;
+    }
+    // Classic: cool grey-blue walls, desks with monitors, filing cabinet or a glass meeting corner.
     shell(p, W, '#dfe5ec', { floor: '#7d8b9c' });
-    const big = W >= 96;
-    windows(p, W, o.night, 22);
+    windows(p, W, o.night, 22, 4, 11, 6, true);
     lamps(p, W, o.lit, 14);
     if (!o.leased) { r(4, 23, W - 8, 0.5, '#c4ccd6'); return; }
     const end = big ? W - 32 : W - 8;
@@ -205,7 +245,7 @@ const ROOM_ART = {
   cowork(p, W, o) {
     const { r, box } = p;
     shell(p, W, '#e7f2ef', { floor: '#b28a5e' });
-    windows(p, W, o.night, 26);
+    windows(p, W, o.night, 26, 4, 11, 6, true);
     for (let x = 6; x < W - 6; x += 12) pendant(p, x, o.lit, '#f5c542');
     if (!o.leased) return;
     box(4, 18, W - 30, 1.5, '#d8c3a5');
@@ -816,47 +856,47 @@ const ROOM_ART = {
   },
   // Stairs and escalators are free-standing overlays drawn in front of the room behind them,
   // so they have no back wall: everything outside the structure stays transparent.
-  stairs(p, W) {
+  stairs(p, W, o) {
     const { r, c, S } = p;
     const poly = (pts, col) => { c.fillStyle = col; c.beginPath(); pts.forEach(([x, y], i) => (i ? c.lineTo(x * S, y * S) : c.moveTo(x * S, y * S))); c.closePath(); c.fill(); };
-    const x0 = 1, x1 = W - 3, yb = 24.5, yt = 3.5, n = 9;
-    // Steel stringer under the flight, with a shadow cast on the wall behind.
+    // Floor surface of this floor at yb, landing on the floor above at yt (one storey higher).
+    const HH = o.HH || 42, yb = HH - 3.5, yt = yb - H, x0 = 1, x1 = W - 4, n = 12;
     poly([[x0 + 1.5, yb + 1], [x1 + 1.5, yt + 2], [x1 + 1.5, yt + 5], [x0 + 4, yb + 1]], 'rgba(0,0,0,0.16)');
-    poly([[x0, yb], [x1, yt], [x1, yt + 3], [x0 + 3, yb]], '#3d434c');
+    poly([[x0, yb], [x1, yt], [x1, yt + 3], [x0 + 3, yb]], '#3d434c');                    // steel stringer
     poly([[x0, yb], [x1, yt], [x1, yt + 0.8], [x0 + 0.9, yb]], '#6b737e');
-    // Treads and risers.
     for (let i = 0; i < n; i++) {
       const sx = x0 + (i * (x1 - x0)) / n, sw = (x1 - x0) / n, sy = yb - ((i + 1) * (yb - yt)) / n;
-      r(sx, sy, sw + 0.3, 0.9, '#b9bfc7');
-      r(sx, sy, sw + 0.3, 0.3, '#e3e7ec');
+      r(sx, sy, sw + 0.3, 0.9, '#b9bfc7'); r(sx, sy, sw + 0.3, 0.3, '#e3e7ec');
       r(sx, sy + 0.9, 0.4, (yb - yt) / n - 0.9, '#545b65');
     }
-    // Top landing and bottom plinth.
-    r(x1, yt - 0.2, W - x1, 1.2, '#b9bfc7'); r(x1, yt - 0.2, W - x1, 0.3, '#e3e7ec'); r(x1, yt + 1, W - x1, 2, '#3d434c');
+    // Landing on the upper floor and a plinth at the foot.
+    r(x1, yt - 0.2, W - x1, 1.2, '#b9bfc7'); r(x1, yt - 0.2, W - x1, 0.3, '#e3e7ec'); r(x1, yt + 1, W - x1, 2.3, '#3d434c');
     r(x0 - 1, yb, 4, 0.8, '#545b65');
-    // Glass balustrade with a timber handrail and steel posts.
+    // Glass balustrade and timber handrail, rising halfway into the upper floor.
     poly([[x0, yb - 0.5], [x1, yt - 0.5], [x1, yt - 6.5], [x0, yb - 6.5]], 'rgba(185,220,240,0.28)');
+    r(x1, yt - 6.5, W - x1, 6, 'rgba(185,220,240,0.28)');
     for (let i = 0; i <= n; i += 3) { const t = i / n; const px = x0 + t * (x1 - x0), py = yb - t * (yb - yt); r(px, py - 7, 0.5, 6.5, '#7d858f'); }
-    for (let i = 0; i < 48; i++) { const t = i / 48; r(x0 + t * (x1 - x0), yb - 7 - t * (yb - yt), (x1 - x0) / 48 + 0.2, 0.7, '#7a5236'); }
+    r(W - 0.6, yt - 7, 0.5, 6.5, '#7d858f');
+    for (let i = 0; i < 60; i++) { const t = i / 60; r(x0 + t * (x1 - x0), yb - 7 - t * (yb - yt), (x1 - x0) / 60 + 0.2, 0.7, '#7a5236'); }
     r(x1, yt - 7, W - x1, 0.7, '#7a5236');
   },
-  escalator(p, W) {
+  escalator(p, W, o) {
     const { r, c, S } = p;
     const poly = (pts, col) => { c.fillStyle = col; c.beginPath(); pts.forEach(([x, y], i) => (i ? c.lineTo(x * S, y * S) : c.moveTo(x * S, y * S))); c.closePath(); c.fill(); };
-    const x0 = 3, x1 = W - 4, yb = 24.5, yt = 4.5;
-    // Truss with brushed-steel cladding; flat comb sections at each end.
+    const HH = o.HH || 42, yb = HH - 3.5, yt = yb - H, x0 = 3, x1 = W - 4;
+    // Truss with brushed-steel cladding; flat comb sections at the bottom and on the upper landing.
     poly([[x0 + 1, yb + 1.5], [x1 + 2, yt + 3], [x1 + 2, yt + 7], [x0 + 4, yb + 1.5]], 'rgba(0,0,0,0.16)');
     poly([[0, yb], [x0, yb], [x1, yt], [W, yt], [W, yt + 3.5], [x1 + 1, yt + 3.5], [x0 + 3, yb + 0.5], [0, yb + 0.5]], '#8d98a5');
     poly([[0, yb - 1], [x0, yb - 1], [x1, yt - 1], [W, yt - 1], [W, yt], [x1, yt], [x0, yb], [0, yb]], '#2b2f3a');
     poly([[x0 + 3, yb + 0.5], [x1 + 1, yt + 3.5], [x1 + 1, yt + 4.2], [x0 + 3.8, yb + 0.5]], '#5d6672');
-    // Glass balustrades and the black rubber handrail.
+    // Glass balustrades and the black rubber handrail, rising halfway into the upper floor.
     poly([[0, yb - 1], [x0, yb - 1], [x1, yt - 1], [W, yt - 1], [W, yt - 7], [x1, yt - 7], [x0, yb - 7], [0, yb - 7]], 'rgba(185,220,240,0.3)');
-    for (let i = 0; i < 60; i++) { const t = i / 60; r(x0 + t * (x1 - x0), yb - 7.6 - t * (yb - yt), (x1 - x0) / 60 + 0.2, 0.9, '#1d2026'); }
+    for (let i = 0; i < 80; i++) { const t = i / 80; r(x0 + t * (x1 - x0), yb - 7.6 - t * (yb - yt), (x1 - x0) / 80 + 0.2, 0.9, '#1d2026'); }
     r(0, yb - 7.6, x0 + 0.2, 0.9, '#1d2026'); r(x1, yt - 7.6, W - x1, 0.9, '#1d2026');
     r(0, yb - 7.6, 1.2, 7, '#1d2026'); r(W - 1.2, yt - 7.6, 1.2, 7, '#1d2026');
-    // Light strip under the handrail.
-    for (let i = 0; i < 60; i++) { const t = i / 60; r(x0 + t * (x1 - x0), yb - 6.6 - t * (yb - yt), (x1 - x0) / 60 + 0.2, 0.3, 'rgba(220,240,255,0.7)'); }
+    for (let i = 0; i < 80; i++) { const t = i / 80; r(x0 + t * (x1 - x0), yb - 6.6 - t * (yb - yt), (x1 - x0) / 80 + 0.2, 0.3, 'rgba(220,240,255,0.7)'); }
   },
+
 };
 ROOM_ART.officelg = ROOM_ART.office;
 
@@ -896,19 +936,24 @@ function hotelRoom(p, W, o, size) {
 
 // ---------- public API ----------
 export function roomSprite(e, night, lit) {
-  const variant = e.id % 3;
+  const variant = e.look ?? e.id % 3;
   const leased = !!e.leased || !['office', 'officelg', 'cowork', 'apartment', 'condo', 'datacenter'].includes(e.type);
   const gate = e.type === 'ramp' && e.floor === -1;   // the street-level ramp has the barrier gate
-  const key = `${e.type}|${e.w}|${night ? 1 : 0}|${lit ? 1 : 0}|${leased ? 1 : 0}|${variant}${gate ? '|gate' : ''}`;
+  // Stairs and escalators are 1.5 floors tall (up to the landing above, railing halfway into that floor),
+  // mirrored on alternate floors so stacked flights zigzag like a real stairwell.
+  const flight = e.type === 'stairs' || e.type === 'escalator';
+  const flip = flight && Math.abs(e.floor) % 2 === 1;
+  const key = `${e.type}|${e.w}|${night ? 1 : 0}|${lit ? 1 : 0}|${leased ? 1 : 0}|${variant}${gate ? '|gate' : ''}${flip ? '|flip' : ''}`;
   let c = cache.get(key);
   if (c) return c;
   const W = e.w * U;
-  const HH = ((e.top ?? e.floor) - e.floor + 1) * H;
+  const HH = flight ? H * 1.5 : ((e.top ?? e.floor) - e.floor + 1) * H;
   c = makeCanvas(W * SCALE, HH * SCALE);
   const ctx = c.getContext('2d');
+  if (flip) { ctx.translate(W * SCALE, 0); ctx.scale(-1, 1); }
   const paint = ROOM_ART[e.type];
   const p = painter(ctx, SCALE);
-  if (paint) paint(p, W, { night, lit, leased, gate, rnd: new Rng(variant * 7919 + e.type.length * 31 + 1) });
+  if (paint) paint(p, W, { night, lit, leased, gate, HH, look: variant, rnd: new Rng(variant * 7919 + e.type.length * 31 + 1) });
   else shell(p, W, '#cccccc');
   if (!OPEN_AIR.has(e.type)) finish(ctx, W, HH, { night, lit, seed: variant + e.type.length });
   if (cache.size > 360) cache.delete(cache.keys().next().value);

@@ -1,6 +1,6 @@
 // Mouse, trackpad and keyboard handling: camera control and the build tools.
 import { ROOMS, UNIT_W, FLOOR_H, LAND, TIERS } from './config.js';
-import { checkPlacement, place, entityAt, findShaftExtension } from './world.js';
+import { checkPlacement, place, entityAt, findShaftExtension, landCost } from './world.js';
 
 export function attachInput(app) {
   const r = app.renderer;
@@ -141,7 +141,7 @@ export function attachInput(app) {
       r.ghost = null; r.hoverHandle = null;
       canvas.classList.add('extend-land');
       const c = app.ui.landQuote();
-      app.ui.tooltipText(`<b>Buy land: ${LAND.step} units on the ${land}</b><br>$${LAND.cost.toLocaleString('en-US')} · click to expand the lot${c.ok ? '' : `<br><span style="color:var(--bad)">${c.reason}</span>`}`, e.offsetX, e.offsetY);
+      app.ui.tooltipText(`<b>Buy land: ${LAND.step} units on the ${land}</b><br>$${landCost(app.game).toLocaleString('en-US')} · click to expand the lot${c.ok ? '' : `<br><span style="color:var(--bad)">${c.reason}</span>`}`, e.offsetX, e.offsetY);
       return;
     }
     canvas.classList.remove('extend-land');

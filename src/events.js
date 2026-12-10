@@ -1,6 +1,5 @@
 // Random events: weather, festivals, fires and equipment failures.
 import { TICKS_PER_DAY, ROOMS, isShaft, PEDESTRIAN } from './config.js';
-import { invalidateRoutes } from './transit.js';
 import { cellAt } from './world.js';
 import { evacuate, evictRoom } from './agents.js';
 
@@ -17,7 +16,7 @@ const BRIGADE_FEE = 60000;
 export function tickEvents(game) {
   const minute = game.tick % TICKS_PER_DAY;
   if (minute === 6 * 60) rollDaily(game);
-  if (minute % 60 === 30) rollBreakdowns(game);
+  // Elevators no longer break down: they run whenever the tower has power.
   if (game.fireAt != null && game.tick >= game.fireAt) { game.fireAt = null; igniteRandom(game); }
   if (game.tick % 30 === 0) tickFires(game);
 }
@@ -89,18 +88,3 @@ function tickFires(game) {
 
 export function repairCost(e) { return Math.round(ROOMS[e.type].cost * 0.4); }
 
-function rollBreakdowns(game) {
-  for (const s of game.entities.values()) {
-    if (!isShaft(s)) continue;
-    s.cars.forEach((car, i) => {
-      if (car.broken || car.passengers.length) return;
-      if (game.rng.chance(0.0012 + car.trips * 0.000004)) {
-        car.broken = true;
-        car.dir = 0;
-        game.addJob('repair', s.id, i);
-        invalidateRoutes(game);
-        game.notify(`An elevator car broke down (floors ${s.floor}–${s.top}).`, 'bad');
-      }
-    });
-  }
-}

@@ -24,7 +24,7 @@ export function serialize(game) {
     avgSat: game.avgSat, cleanDays: game.cleanDays, bestDayProfit: game.bestDayProfit, history: game.history,
     jobs: game.jobs.map((j) => ({ ...j, assigned: false })), activeEvent: game.activeEvent, goalsDone: game.goalsDone,
     vipApproved: game.vipApproved, vipRetry: game.vipRetry, fireAt: game.fireAt,
-    parkingFee: game.parkingFee || 0, lotExpansions: game.lotExpansions || 0,
+    parkingFee: game.parkingFee || 0, lotExpansions: game.lotExpansions || 0, officeLook: game.officeLook ?? -1,
     entities,
   });
 }
@@ -38,7 +38,7 @@ export function deserialize(json) {
     market: d.market, stats: d.stats, avgSat: d.avgSat, cleanDays: d.cleanDays, bestDayProfit: d.bestDayProfit,
     history: d.history || [], jobs: d.jobs || [], activeEvent: d.activeEvent, goalsDone: d.goalsDone,
     vipApproved: d.vipApproved || {}, vipRetry: d.vipRetry || 0, fireAt: d.fireAt ?? null,
-    parkingFee: d.parkingFee || 0, lotExpansions: d.lotExpansions || 0,
+    parkingFee: d.parkingFee || 0, lotExpansions: d.lotExpansions || 0, officeLook: d.officeLook ?? -1,
   });
   game.rng.state = d.rng;
   game.power.gridCap = d.gridCap;
@@ -48,7 +48,7 @@ export function deserialize(json) {
   for (const o of d.entities) {
     const e = { ...o };
     if (isShaft(e)) {
-      e.cars = o.cars.map((c) => Object.assign(newCar(c.floor), { broken: c.broken }));
+      e.cars = o.cars.map((c) => newCar(c.floor));   // cars always load working
       e.queues = {};
     } else {
       Object.assign(e, { customers: 0, guests: 0, powered: true, reasons: [] });
@@ -137,7 +137,7 @@ export function loadSlot(i) {
   } catch (e) { console.warn(e); return null; }
 }
 
-export function deleteSlot(i) { try { localStorage.removeItem(slotKey(i)); } catch { /* ignore */ } }
+export function deleteSlot(i) { try { localStorage.removeItem(i === 'last' ? KEY : slotKey(i)); } catch { /* ignore */ } }
 
 // Save files: download the game as JSON, or load one back from disk.
 export function exportSave(game) {

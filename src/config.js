@@ -17,7 +17,7 @@ export const DOOR_TICKS = 2;        // substeps the doors stay open
 export const MAX_CARS = 8;
 // Parking fee per car per day, set on the street-level ramp. $10 costs some demand and goodwill.
 export const PARKING_FEES = [{ fee: 0, label: 'Free', demand: 1, sat: 0 }, { fee: 5, label: '$5', demand: 1, sat: 0 }, { fee: 10, label: '$10', demand: 0.9, sat: 5 }];
-export const LAND = { step: 12, cost: 250000, maxWidth: 260 };   // buy 12 more units of lot at a time
+export const LAND = { step: 12, cost: 250000, costStep: 50000, maxWidth: 260 };   // 12 units at a time; each purchase costs $50k more
 export const EXTEND_RATE = 0.1;    // extending a shaft costs 10% of its base price per added floor
 export const SPEED_UPGRADE_RATE = 0.1; // each speed upgrade costs 10% of the base price
 export const MAX_SPEED_LV = 4;     // +25% car speed per level
@@ -37,8 +37,8 @@ export const TIERS = [
 export const MAX_TIER = TIERS.length - 1;
 
 // Pedestrian limits per uninterrupted run, and how many vehicles a trip may use.
-export const MAX_STAIR_RUN = 4;
-export const MAX_ESCALATOR_RUN = 7;
+export const MAX_STAIR_RUN = 3;
+export const MAX_ESCALATOR_RUN = 5;
 export const MAX_VEHICLE_LEGS = 3;
 
 // Building-wide services: each unit covers this many people once the tower passes `from` population.
@@ -93,9 +93,9 @@ export const ROOMS = {
   decorwall:   { name: 'Living Wall', cat: 'Floor', w: 1, drag: 'h', cost: 300, tier: 1, kind: 'floor', decor: true, color: '#3f8f5a',
                  desc: 'A floor-to-ceiling moss and fern wall. Decorative: lifts the environment of rooms within 20 units either side on this floor.' },
   stairs:      { name: 'Stairs', cat: 'Core', w: 3, cost: 4000, tier: 1, kind: 'stairs', color: '#9aa3ad',
-                 desc: 'Connects a floor to the one above. People climb at most 4 flights in a row.' },
+                 desc: 'Connects a floor to the one above. People are comfortable climbing up to 3 flights in a row.' },
   escalator:   { name: 'Escalator', cat: 'Core', w: 4, cost: 15000, upkeep: 40, power: 1.5, tier: 1, kind: 'escalator', color: '#a7b4c2',
-                 desc: 'High-capacity link to the floor above. People ride up to 7 in a row. Great around lobbies and shops.' },
+                 desc: 'High-capacity link to the floor above. People ride up to 5 in a row. Great around lobbies and shops.' },
   elevator:    { name: 'Elevator', cat: 'Core', w: 4, drag: 'v', cost: 40000, perFloor: 2000, perCar: 20000, upkeepCar: 120, tier: 1, kind: 'elevator',
                  etype: 'standard', capacity: 16, speed: 1, maxSpan: 30, color: '#2b2f3a',
                  desc: 'Local elevator, up to 30 floors. Drag vertically. Zone which floors it serves.' },
@@ -173,9 +173,9 @@ export const ROOMS = {
   maintenance: { name: 'Maintenance Hub', cat: 'Services', w: 8, cost: 30000, tier: 1, kind: 'maintenance', staff: 3, upkeep: 450, power: 2, color: '#e0b14a',
                  desc: '3 mechanics who travel to broken elevator cars and fix them.' },
   housekeeping:{ name: 'Housekeeping', cat: 'Services', w: 10, cost: 25000, tier: 1, kind: 'housekeeping', staff: 2, maxStaff: 6, hireCost: 8000, staffWage: 90, upkeep: 120, power: 1, color: '#9fd3c7',
-                 desc: 'Starts with 2 housekeepers (hire up to 6). Each cleans up to 10 rooms per shift: every occupied office, shop, café, restaurant, home and restroom nightly (22:00–08:00), and hotel rooms after checkout (10:00–18:00).' },
-  security:    { name: 'Security Office', cat: 'Services', w: 10, cost: 40000, tier: 2, kind: 'security', staff: 4, upkeep: 400, power: 1.5, color: '#5d7896',
-                 desc: '4 officers who rush to fires. Spread them out: they have to travel. Needed for Tier 3.' },
+                 desc: 'Starts with 2 housekeepers (hire up to 6). Each cleans up to 10 rooms a day, working alongside the others: every occupied office, shop, café, restaurant, home and restroom nightly (22:00–08:00), and hotel rooms after checkout (10:00–18:00).' },
+  security:    { name: 'Security Office', cat: 'Services', w: 10, cost: 40000, tier: 2, kind: 'security', staff: 2, maxStaff: 6, hireCost: 8000, staffWage: 90, upkeep: 120, power: 1.5, color: '#5d7896',
+                 desc: 'Starts with 2 officers (hire up to 6). Every leased space needs a security patrol each night (22:00–06:00); each officer covers 10. Officers also rush to fires. Needed for Tier 3.' },
   clinic:      { name: 'Medical Clinic', cat: 'Services', w: 10, cost: 80000, tier: 3, kind: 'clinic', upkeep: 500, power: 3, color: '#e7eef5',
                  desc: 'Covers medical needs for 1,000 people. Demand appears past 800 population.' },
   recycling:   { name: 'Recycling Center', cat: 'Services', w: 10, cost: 60000, tier: 3, kind: 'recycling', placement: 'basement', upkeep: 350, power: 4, color: '#6f9a6a',
@@ -183,7 +183,7 @@ export const ROOMS = {
   conference:  { name: 'Conference Room', cat: 'Services', w: 18, cost: 90000, tier: 2, kind: 'conference', data: true, upkeep: 300, power: 3, color: '#8fa8c8',
                  desc: 'Shared meeting space. Offices within 5 floors get +6 satisfaction. Needs internet (a Telecom Room) and a nightly clean.' },
   restroom:    { name: 'Restrooms', cat: 'Services', w: 4, cost: 10000, tier: 1, kind: 'restroom', upkeep: 60, power: 0.3, color: '#bfe3ef',
-                 desc: 'Raises satisfaction of offices on its floor and the floors next to it. Needs water.' },
+                 uses: 50, desc: 'Everyone working in the tower needs a restroom once a day. Each restroom handles 50 uses, then closes until housekeeping cleans it. Also raises satisfaction of offices on its floor and the floors next to it. Needs water.' },
   garden:      { name: 'Sky Garden', cat: 'Services', w: 10, cost: 20000, tier: 2, kind: 'garden', upkeep: 80, power: 1, color: '#7cc47f',
                  desc: 'Raises satisfaction of everyone within 3 floors.' },
   substation:  { name: 'Electric Substation', cat: 'Utilities', w: 12, cost: 60000, tier: 1, kind: 'substation', placement: 'low', critical: true, capacity: 400, upkeep: 300, color: '#c9a227',
@@ -204,12 +204,16 @@ export const CATEGORIES = ['Core', 'Floor', 'Work', 'Living', 'Commerce', 'Servi
 
 // Rooms that cannot operate without running water.
 // Nightly housekeeping: which rooms need a clean every night, and the housekeepers' shifts.
-export const HOUSEKEEPING = { perShift: 10, nightStart: 22, nightEnd: 8, dayStart: 10, dayEnd: 18, pestsAfter: 20 * 60 };
+export const HOUSEKEEPING = { perDay: 10, nightStart: 22, nightEnd: 8, dayStart: 10, dayEnd: 18, pestsAfter: 20 * 60 };
 export const needsNightlyClean = (e) => {
   if (SHAFT_TYPES.has(e.type) || PEDESTRIAN.has(e.type)) return false;   // elevators, stairs, escalators are never cleaned
   const k = ROOMS[e.type]?.kind;
   return k === 'restroom' || k === 'conference' || k === 'commercial' && !ROOMS[e.type].landmark || ((k === 'office' || k === 'residential') && e.leased);
 };
+
+// Nightly security patrols: every leased space gets one visit between 22:00 and 06:00.
+export const SECURITY = { perNight: 10, nightStart: 22, nightEnd: 6 };
+export const needsPatrol = (e) => !!e.leased && ['office', 'residential', 'datacenter', 'hotel'].includes(ROOMS[e.type]?.kind);
 
 export const WATER_KINDS = new Set(['residential', 'hotel', 'housekeeping', 'restroom']);
 // Rooms that need the building data network (a Telecom Room).

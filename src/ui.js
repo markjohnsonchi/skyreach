@@ -1,13 +1,13 @@
 // DOM user interface: top bar, build palette, inspector, side cards, toasts and modals.
-import { ROOMS, CATEGORIES, TIERS, RENT_LEVELS, SPEEDS, POWER, MAX_CARS, SKY_LOBBY_EVERY, SERVICES, MAX_TIER, MAX_SPEED_LV, SPEED_UPGRADE_RATE, LAND, PARKING_FEES, EXTEND_RATE, HOUSEKEEPING, needsNightlyClean, DECOR_RANGE, DECOR_BONUS, isShaft, stallsOf } from './config.js';
+import { ROOMS, CATEGORIES, TIERS, RENT_LEVELS, SPEEDS, POWER, MAX_CARS, SKY_LOBBY_EVERY, SERVICES, MAX_TIER, MAX_SPEED_LV, SPEED_UPGRADE_RATE, LAND, PARKING_FEES, EXTEND_RATE, HOUSEKEEPING, needsNightlyClean, SECURITY, needsPatrol, DECOR_RANGE, DECOR_BONUS, isShaft, stallsOf } from './config.js';
 import { SCENARIOS } from './scenarios.js';
 import { tierProgress, solarExposed, decorNear } from './economy.js';
-import { canDemolish, demolish, canExpandLot, expandLot } from './world.js';
+import { canDemolish, demolish, canExpandLot, expandLot, landCost } from './world.js';
 import { newCar, invalidateRoutes, ejectShaft, waitingCount, canStop, speedOf } from './transit.js';
 import { occupantsOf, staffCount, hireStaff, dismissStaff } from './agents.js';
 import { EVENTS, repairCost } from './events.js';
 import { previewSprite } from './sprites.js';
-import { listSaves, saveSlot, loadSlot, importSave, exportSave } from './save.js';
+import { listSaves, saveSlot, loadSlot, deleteSlot, importSave, exportSave } from './save.js';
 
 const $ = (s) => document.querySelector(s);
 const money = (n) => (n < 0 ? '−$' : '$') + Math.abs(Math.round(n)).toLocaleString('en-US');
@@ -63,8 +63,8 @@ export class UI {
     const g = this.game;
     this.styleOf = this.styleOf || {};
     let html = `<div class="tools-top">
-      <button class="tool" data-t="inspect" title="Inspect (Esc)"><span class="nm">Inspect</span></button>
-      <button class="tool" data-t="demolish" title="Demolish (X)"><span class="nm">Demolish</span></button></div>`;
+      <button class="tool icon-tool" data-t="inspect" title="Inspect (Esc)" aria-label="Inspect"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="10" cy="10" r="6" fill="none" stroke="currentColor" stroke-width="2.2"/><circle cx="10" cy="10" r="3.2" fill="currentColor" opacity="0.15"/><path d="M14.6 14.6 20.5 20.5" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg></button>
+      <button class="tool icon-tool" data-t="demolish" title="Demolish (X)" aria-label="Demolish"><svg viewBox="0 0 30 22" width="26" height="20" aria-hidden="true"><path d="M2 7h3.2l1.6 2v8.5H2.6A1.6 1.6 0 0 1 1 15.9V8a1 1 0 0 1 1-1Z" fill="currentColor"/><path d="M6.8 12.5H9" stroke="currentColor" stroke-width="1.6"/><rect x="9" y="9" width="13" height="6" rx="1" fill="currentColor"/><path d="M15 9V3.8a.8.8 0 0 1 .8-.8h5.4a.8.8 0 0 1 .8.8V9" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="16.4" y="4.4" width="4.2" height="3.2" fill="currentColor" opacity="0.35"/><path d="M11 9V5.5" stroke="currentColor" stroke-width="1.4"/><rect x="8" y="15.5" width="17.5" height="5.5" rx="2.75" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="10.8" cy="18.25" r="1.2" fill="currentColor"/><circle cx="16.75" cy="18.25" r="1.2" fill="currentColor"/><circle cx="22.7" cy="18.25" r="1.2" fill="currentColor"/></svg></button></div>`;
     for (const cat of CATEGORIES) {
       html += `<h4>${cat}</h4>`;
       for (const [k, d] of Object.entries(ROOMS)) {
@@ -139,6 +139,9 @@ export class UI {
     if (desc) desc.textContent = d ? `${d.group ? d.name + ': ' : ''}${d.desc} Width ${d.w}${d.drag === 'h' ? ' per unit' : ''}.${d.group ? ` Spend ~$${d.spend}, ${d.open[0]}:00–${d.open[1]}:00.` : ''}` :
       t === 'demolish' ? 'Click something to tear it down. No refunds.' : 'Click anything to inspect it. Drag to pan.';
     this.app.renderer.showGrid = !!d;
+    const view = this.app.renderer.canvas;
+    view.classList.toggle('tool-inspect', t === 'inspect');
+    view.classList.toggle('tool-demolish', t === 'demolish');
     this.app.renderer.ghost = null;
     const hints = {
       lobby: 'Drag horizontally to lay a lobby',
@@ -312,8 +315,10 @@ export class UI {
     if (def.staff) html += `<div class="kv"><span>Staff</span><b data-i="staff">${def.staff}</b></div><div class="kv"><span>Open jobs</span><b data-i="jobs"></b></div>`;
     if (def.maxStaff) html += `<div class="kv"><span>Capacity</span><b data-i="hkcap"></b></div>
       <div class="kv"><span>Wages</span><b data-i="wages"></b></div>
-      <div class="row"><button class="btn" data-i="hire">+ Hire housekeeper · ${money(def.hireCost)}</button><button class="btn" data-i="fire">− Let one go</button></div>
-      <div class="sub" style="margin-top:6px">Each housekeeper cleans up to ${HOUSEKEEPING.perShift} rooms per shift. Night shift (22:00–08:00): every occupied office, shop, café, restaurant, home and restroom. Day shift (10:00–18:00): hotel rooms after checkout. Rooms missed overnight lose satisfaction or trade, restrooms close, and after a day they get pests.</div>`;
+      <div class="row"><button class="btn" data-i="hire">+ Hire ${k === 'security' ? 'officer' : 'housekeeper'} · ${money(def.hireCost)}</button><button class="btn" data-i="fire">− Let one go</button></div>
+      <div class="sub" style="margin-top:6px">${k === 'security'
+        ? `All officers work at once, one per space. Every leased office, home, data center and occupied hotel room needs a patrol each night (22:00–06:00); each officer covers up to ${SECURITY.perNight}. Spaces missed overnight lose 8 satisfaction the next day. Fires always come first.`
+        : `All housekeepers work at the same time, one per room, and each cleans up to ${HOUSEKEEPING.perDay} rooms a day. Nights (22:00–08:00): every occupied office, shop, café, restaurant, home and restroom. Days (10:00–18:00): hotel rooms after checkout. Rooms missed overnight lose satisfaction or trade, restrooms close, and after a day they get pests.`}</div>`;
     if (k === 'parking') html += `<div class="kv"><span>Stalls</span><b>${stallsOf(e)} (covers ${stallsOf(e) * SERVICES.parking.perStall} cars)</b></div><div class="kv"><span>Cars parked now</span><b data-i="parked"></b></div>`;
     if (e.type === 'lobby2') html += `<div class="sub" style="margin-top:6px">Grand double-height lobby: people waiting for elevators on floor ${e.floor} build stress 40% slower.</div>`;
     if (k === 'clinic' || k === 'recycling' || k === 'parking') html += `<div class="sub" style="margin-top:6px">See the Services card for building-wide coverage.</div>`;
@@ -327,6 +332,7 @@ export class UI {
         <div class="sub" style="margin-top:6px">$5: no change in demand. $10: 10% fewer cars, and office and residential tenants lose 5 satisfaction.</div>
         <div class="kv"><span>Yesterday</span><b>${y ? `${y.cars} cars · ${money(y.income)}` : '—'}</b></div>`;
     }
+    if (k === 'restroom') html += `<div class="kv"><span>Uses since last clean</span><b data-i="uses"></b></div><div class="sub" style="margin-top:6px">Workers use a restroom once a day and some visitors stop by. After ${def.uses} uses it closes until housekeeping cleans it.</div>`;
     if (k === 'conference') html += `<div class="sub" style="margin-top:6px">Offices within 5 floors (${e.floor - 5} to ${e.floor + 5}) get +6 satisfaction while it has power, internet and a clean room.</div>`;
     if (k === 'garden') html += `<div class="sub" style="margin-top:6px">+8 satisfaction for tenants within 3 floors.</div>`;
     html += `<div class="row"><button class="btn danger" data-i="demolish">Demolish</button></div>`;
@@ -335,14 +341,14 @@ export class UI {
     const hire = el.querySelector('[data-i=hire]');
     if (hire) {
       hire.onclick = () => {
-        if (staffCount(e) >= def.maxStaff) return this.toast({ msg: `A Housekeeping room holds at most ${def.maxStaff} housekeepers. Build another for more.`, tone: 'warn' });
+        if (staffCount(e) >= def.maxStaff) return this.toast({ msg: `A ${def.name} holds at most ${def.maxStaff} staff. Build another for more.`, tone: 'warn' });
         if (this.game.money < def.hireCost) return this.toast({ msg: 'Not enough money.', tone: 'bad' });
         this.game.spend('construction', def.hireCost);
         hireStaff(this.game, e);
         this.refreshInspector();
       };
       el.querySelector('[data-i=fire]').onclick = () => {
-        if (!dismissStaff(this.game, e)) return this.toast({ msg: `A Housekeeping room keeps at least ${def.staff} housekeepers.`, tone: 'warn' });
+        if (!dismissStaff(this.game, e)) return this.toast({ msg: `A ${def.name} keeps at least ${def.staff} staff.`, tone: 'warn' });
         this.refreshInspector();
       };
     }
@@ -454,6 +460,7 @@ export class UI {
       if (e.damaged) chips.push(['bad', 'Burned out']);
       if (e.fire) chips.push(['bad', 'ON FIRE']);
       if (['office', 'residential', 'datacenter'].includes(k) && !e.damaged) chips.push(e.leased ? ['good', def.sale ? 'Sold' : 'Leased'] : ['warn', def.sale ? 'For sale' : 'For lease']);
+      if (e.unsecured) chips.push(['warn', 'No security patrol last night']);
       if (k !== 'hotel' && e.overdue) chips.push(['warn', k === 'restroom' ? 'Closed: not cleaned' : 'Not cleaned last night']);
       else if (k !== 'hotel' && e.dirty) chips.push(['', 'Awaiting nightly clean']);
       if (k === 'hotel' && !e.damaged) chips.push(e.pests ? ['bad', 'Pests!'] : e.dirty ? ['warn', 'Needs cleaning'] : e.leased ? ['good', 'Occupied'] : ['', 'Vacant']);
@@ -462,6 +469,7 @@ export class UI {
       if (e.watered === false) chips.push(['bad', 'No water']);
       if (e.connected === false) chips.push(['bad', 'No internet']);
       if (k === 'parking') chips.push(e.linked ? ['good', 'Linked to a ramp'] : ['bad', 'Not linked to a Parking Ramp']);
+      if (k === 'restroom') { setT('uses', `${e.uses || 0} / ${def.uses}`); if (e.full) chips.push(['bad', 'Closed: needs cleaning']); }
       if (k === 'ramp' && e.floor === -1) q('parkfee')?.querySelectorAll('button').forEach((b) => b.classList.toggle('on', +b.dataset.fee === (this.game.parkingFee || 0)));
       if (k === 'ramp') chips.push(e.linked ? ['good', 'Open to the street'] : ['bad', 'Not connected to the street: link it to a ramp with Parking Spaces']);
       if (k !== 'floor' && decorNear(this.game, e)) chips.push(['good', 'Pleasant surroundings']);
@@ -497,11 +505,11 @@ export class UI {
       const p = this.game.power;
       setT('batt', p.batteryCap ? `${Math.round(p.stored)} / ${p.batteryCap} kWh` : '—');
       const jobType = { maintenance: 'repair', housekeeping: 'clean', security: 'fire' }[k];
-      setT('jobs', this.game.jobs.filter((j) => j.type === jobType).length);
+      setT('jobs', this.game.jobs.filter((j) => j.type === jobType || (k === 'security' && j.type === 'patrol')).length);
       if (ROOMS[e.type].maxStaff) {
         const n = staffCount(e), d = ROOMS[e.type];
         setT('staff', `${n} / ${d.maxStaff}`);
-        setT('hkcap', `${n * HOUSEKEEPING.perShift} rooms per shift`);
+        setT('hkcap', d.kind === 'security' ? `${n * SECURITY.perNight} patrols a night` : `${n * HOUSEKEEPING.perDay} rooms a day`);
         setT('wages', `${money(d.staffWage * n)}/day`);
         const h = q('hire'); if (h) h.disabled = n >= d.maxStaff;
         const f = q('fire'); if (f) f.disabled = n <= d.staff;
@@ -521,14 +529,19 @@ export class UI {
       const state = sv.need === 0 ? `not needed yet (${SERVICES[k].from}+ people)` : SERVICES[k].perStall ? `${pct}% · ${sv.units} stalls for ${sv.need} cars` : `${pct}% · ${sv.units} × ${ROOMS[SERVICES[k].room].name}`;
       html += `<div class="kv"><span>${sv.label}</span><b style="color:${sv.need === 0 ? 'var(--muted)' : pct >= 100 ? 'var(--good)' : pct >= 60 ? 'var(--warn)' : 'var(--bad)'}">${state}</b></div>`;
     }
-    let hk = 0, nightly = 0, overdue = 0;
+    let hk = 0, nightly = 0, overdue = 0, sec = 0, patrols = 0, unsecured = 0;
     for (const e of g.entities.values()) {
-      if (ROOMS[e.type].maxStaff) hk += staffCount(e);
+      const kd = ROOMS[e.type].kind;
+      if (kd === 'housekeeping') hk += staffCount(e);
+      if (kd === 'security') sec += staffCount(e);
       if (!e.cars && needsNightlyClean(e)) nightly++;
+      if (!e.cars && needsPatrol(e)) patrols++;
       if (e.overdue) overdue++;
+      if (e.unsecured) unsecured++;
     }
-    const hkCap = hk * HOUSEKEEPING.perShift;
+    const hkCap = hk * HOUSEKEEPING.perDay, secCap = sec * SECURITY.perNight;
     html += `<div class="kv"><span>Housekeeping (nightly)</span><b style="color:${overdue || hkCap < nightly ? 'var(--bad)' : 'var(--good)'}">${hk} staff · ${hkCap} cleans for ${nightly} rooms${overdue ? ` · ${overdue} missed` : ''}</b></div>`;
+    html += `<div class="kv"><span>Security (nightly)</span><b style="color:${unsecured || secCap < patrols ? 'var(--bad)' : 'var(--good)'}">${sec} officers · ${secCap} patrols for ${patrols} spaces${unsecured ? ` · ${unsecured} missed` : ''}</b></div>`;
     const jobs = { repair: 0, clean: 0, fire: 0 };
     for (const j of g.jobs) jobs[j.type]++;
     html += `<div class="kv"><span>Open jobs: repairs / cleaning / fires</span><b>${jobs.repair} / ${jobs.clean} / ${jobs.fire}</b></div>`;
@@ -544,10 +557,10 @@ export class UI {
     const g = this.game;
     this.openModal(`<div class="pause">
       <h2>Expand the lot?</h2>
-      <p class="tagline">Buy ${LAND.step} more units of land on the <b>${side}</b> for <b>${money(LAND.cost)}</b>.<br>
-      The lot grows from ${g.lotWidth} to ${g.lotWidth + LAND.step} units wide.</p>
+      <p class="tagline">Buy ${LAND.step} more units of land on the <b>${side}</b> for <b>${money(landCost(g))}</b>.<br>
+      The lot grows from ${g.lotWidth} to ${g.lotWidth + LAND.step} units wide. The next purchase will cost ${money(landCost(g) + LAND.costStep)}.</p>
       <div class="menu-list">
-        <button class="btn primary" data-a="buy">Buy land · ${money(LAND.cost)}</button>
+        <button class="btn primary" data-a="buy">Buy land · ${money(landCost(g))}</button>
         <button class="btn" data-a="cancel">Cancel</button>
       </div></div>`, 'pause');
     $('#modal .modal-body').onclick = (e) => {
@@ -722,7 +735,7 @@ export class UI {
     const label = x.slot === 'last' ? 'Last game (autosave)' : `Slot ${x.slot}`;
     const info = m ? `${esc(m.scenario || '')}${m.clock ? ' · ' + esc(m.clock) : ''}${m.population != null ? ` · ${m.population.toLocaleString('en-US')} people · ${money(m.money)}` : ''}` : 'Empty';
     const when = m?.savedAt ? new Date(m.savedAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : '';
-    const btn = action === 'load' ? (m ? `<button class="btn primary" data-load="${x.slot}">Load</button>` : '')
+    const btn = action === 'load' ? (m ? `<div class="save-actions"><button class="btn danger" data-del="${x.slot}">Delete</button><button class="btn primary" data-load="${x.slot}">Load</button></div>` : '')
       : `<button class="btn ${m ? '' : 'primary'}" data-save="${x.slot}">${m ? 'Overwrite' : 'Save here'}</button>`;
     return `<div class="save-row ${m ? '' : 'empty'}"><div><b>${label}</b><span>${info}</span>${when ? `<small>${when}</small>` : ''}</div>${btn}</div>`;
   }
@@ -737,6 +750,13 @@ export class UI {
       </div>`, 'saves');
     const body = $('#modal .modal-body');
     body.onclick = (e) => {
+      // Delete takes two clicks: the first asks for confirmation.
+      const d = e.target.closest('[data-del]');
+      if (d) {
+        if (d.dataset.armed) { deleteSlot(d.dataset.del === 'last' ? 'last' : +d.dataset.del); this.toast({ msg: 'Save deleted.', tone: 'good' }); this.showLoad(); }
+        else { d.dataset.armed = '1'; d.textContent = 'Sure?'; d.classList.add('armed'); }
+        return;
+      }
       const l = e.target.closest('[data-load]');
       if (l) { const g = loadSlot(l.dataset.load === 'last' ? 'last' : +l.dataset.load); if (g) { this.app.loadFrom(g); this.closeModal(); } else this.toast({ msg: 'That save could not be loaded.', tone: 'bad' }); }
       if (e.target.closest('[data-a=back]')) this.app.game ? this.showPauseMenu() : this.showStart();
@@ -840,13 +860,15 @@ export class UI {
       </div>
       <h5 style="margin-top:18px;color:var(--muted);text-transform:uppercase;font-size:10px;letter-spacing:.1em">Tips</h5>
       <ul style="color:var(--muted);line-height:1.6;margin:0;padding-left:18px">
+        <li>Security: every leased space needs a patrol each night. A Security Office starts with 2 officers (hire up to 6); each patrols 10 spaces a night and rushes to fires.</li>
+        <li>Restrooms: everyone working in the tower needs one once a day (homes and hotel rooms have their own). Each handles 50 uses, then closes until housekeeping cleans it.</li>
         <li>Parking: build a Parking Ramp on floor −1, then Parking Spaces touching it or each other. A ramp directly below another opens that level: any ramp there linked by Parking Spaces works too and can lead further down.</li>
-        <li>Need more room? Hover just past either edge of the lot and click to buy 12 more units of land for $250,000.</li>
+        <li>Need more room? Hover just past either edge of the lot and click to buy 12 more units of land: $250,000 the first time, $50,000 more for each purchase after that.</li>
         <li>Office Suite LG, Co-work Hubs and Data Centers need a Telecom Room (ground floor or basement) for internet; each connects 30 units.</li>
         <li>Drag the ▲/▼ arrows on an elevator to extend it (10% of its price per floor). Right-click an elevator to buy speed upgrades or extra cars. Stairs and escalators stand in front of rooms.</li>
-        <li>People walk at most 4 flights of stairs (7 escalators) in a row, and change vehicles at most twice per trip.</li>
+        <li>People take at most 3 flights of stairs (5 escalators) in a row, and change vehicles at most twice per trip.</li>
         <li>Standard elevators span 30 floors. Express elevators (Tier 3) stop only at lobbies: put sky lobbies on floors 15, 30, 45 and run local shafts from them.</li>
-        <li>Every occupied office, shop, café, restaurant, home and restroom needs a nightly clean (22:00–08:00), and hotel rooms need one after checkout. Each housekeeper cleans 10 rooms per shift; a Housekeeping room starts with 2 and can hire up to 6. Missed rooms lose satisfaction or trade, restrooms close, and a day later they get pests.</li>
+        <li>Every occupied office, shop, café, restaurant, home and restroom needs a nightly clean (22:00–08:00), and hotel rooms need one after checkout. Each housekeeper cleans 10 rooms a day (they all work at once); a Housekeeping room starts with 2 and can hire up to 6. Missed rooms lose satisfaction or trade, restrooms close, and a day later they get pests.</li>
         <li>Past 800 people, tenants expect a Medical Clinic and Recycling, and later Parking. Check the Services card.</li>
         <li>Fires spread. Security Offices send officers to put them out; without them the city charges a hefty fee.</li>
         <li>Tiers 4 and 5 need a favourable review from a VIP critic who stays in your best Hotel Suite.</li>

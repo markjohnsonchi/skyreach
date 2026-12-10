@@ -197,6 +197,8 @@ export function place(game, type, floor, x, w, top = floor, { free = false } = {
   if (check.extends) return extendShaft(game, game.entities.get(check.extends), lo, hi, check.cost, free);
   const ent = { id: game.nextId++, type, floor: lo, x, w: def.drag === 'h' ? w : def.w, builtAt: game.tick };
   if (hi > lo && !SHAFT_TYPES.has(type)) ent.top = hi;
+  // Office suites rotate through three interior designs in the order they are placed.
+  if (type === 'office' || type === 'officelg') ent.look = game.officeLook = ((game.officeLook ?? -1) + 1) % 3;
   if (SHAFT_TYPES.has(type)) {
     ent.top = hi;
     ent.served = defaultServed(type, lo, hi);
@@ -283,10 +285,13 @@ export function lobbyExtent(game) {
 
 // Land: buy LAND.step more units on either side of the lot. Buying on the left shifts everything right,
 // so coordinates stay non-negative; people mid-walk and their routes move with the building.
+// Each land purchase costs $50,000 more than the one before it.
+export const landCost = (game) => LAND.cost + LAND.costStep * (game.lotExpansions || 0);
+
 export function canExpandLot(game) {
   if (game.scenario.fixedLot) return { ok: false, reason: `${game.scenario.name} is played on a fixed lot` };
   if (game.lotWidth + LAND.step > LAND.maxWidth) return { ok: false, reason: `The lot can't grow past ${LAND.maxWidth} units` };
-  if (game.money < LAND.cost) return { ok: false, reason: 'Not enough money' };
+  if (game.money < landCost(game)) return { ok: false, reason: 'Not enough money' };
   return { ok: true, reason: '' };
 }
 
@@ -308,7 +313,7 @@ export function expandLot(game, side) {
       for (const st of a.steps || []) if (st.x != null) st.x += shift;
     }
   }
-  game.spend('construction', LAND.cost);
+  game.spend('construction', landCost(game));
   invalidateRoutes(game);
   game.lotExpansions = (game.lotExpansions || 0) + 1;
   game.dirty = true;

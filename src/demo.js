@@ -12,6 +12,8 @@ export function buildDemo(game) {
   const decor = ['decorplants', 'decorart', 'decorwater', 'decorlounge', 'decorwall'];
   const row = (floor, x, types, end) => {
     for (const t of types) { put(t, floor, x); x += ROOMS[t].w; }
+    // Restrooms go into spare space on office and hotel floors (everyone at work needs one each day).
+    for (let k = 0; k < 2 && floor > 0 && floor < 15 && end - x >= ROOMS.restroom.w; k++) { put('restroom', floor, x); x += ROOMS.restroom.w; }
     if (end > x) place(game, floor > 0 ? decor[(floor + (x > 50 ? 2 : 0)) % decor.length] : 'floorpanel', floor, X + x, end - x, floor, { free: true });
   };
   const L = 45, R = 98;   // west wing ends at the shafts; east wing at the lot edge
@@ -36,7 +38,7 @@ export function buildDemo(game) {
     row(f, 53, f === 5 ? ['officelg', 'conference', 'office'] : f % 2 ? ['officelg', 'office', 'office', 'officelg'] : f === 4 ? ['office', 'datacenter', 'office'] : ['office', 'cowork', 'office', 'office'], R);
   }
   row(7, 0, ['garden', 'cafe', 'bakery', 'shop', 'office'], L);
-  row(7, 53, ['garden', 'clinic', 'restroom', 'housekeeping'], R);
+  row(7, 53, ['garden', 'clinic', 'restroom', 'housekeeping', 'security'], R);
   for (let f = 8; f <= 12; f++) {
     row(f, 0, ['apartment', 'apartment', 'apartment', 'office'], L);
     row(f, 53, ['apartment', f % 2 ? 'condo' : 'apartment', 'apartment', 'twin'], R);
@@ -56,8 +58,8 @@ export function buildDemo(game) {
   }
   // Stairs stand in front of the rooms on the east side, one flight per floor.
   for (let f = 0; f <= 13; f++) put('stairs', f, 54);
-  // Two fully staffed housekeeping teams (6 each) for ~90 nightly cleans plus hotel turnovers.
-  for (const e of game.entities.values()) if (e.type === 'housekeeping') while (hireStaff(game, e));
+  // Two fully staffed housekeeping teams and two security offices (6 each) for the nightly rounds.
+  for (const e of game.entities.values()) if (e.type === 'housekeeping' || e.type === 'security') while (hireStaff(game, e));
   game.power.gridCap = 520;
 
   refreshVenues(game);

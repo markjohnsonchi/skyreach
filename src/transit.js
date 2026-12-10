@@ -66,7 +66,7 @@ class Heap {
   }
 }
 
-// Shortest trip under the genre's walking rules: at most 4 flights of stairs or 7 escalators in a row,
+// Shortest trip under the genre's walking rules: at most 3 flights of stairs or 5 escalators in a row,
 // and at most 3 vehicles (2 transfers) per trip. `staff` may also use service elevators.
 // Returns [{kind: 'stairs'|'escalator'|'elev', id, from, to, x}] or null.
 export function findRoute(game, from, to, staff = false) {
@@ -306,7 +306,10 @@ function parkFloor(s, i, rushHour) {
 }
 
 function stepCar(game, s, car, i, rushHour) {
-  if (car.broken || game.power.offline) { car.moving = false; return; }
+  if (game.power.offline) { car.moving = false; return; }   // only a total power cut stops the cars
+  car.broken = false;
+  // Never leave a car parked between floors: settle it on the nearest floor and carry on.
+  if (!Number.isInteger(car.floor) && car.dir === 0) car.floor = Math.max(s.floor, Math.min(s.top, Math.round(car.floor)));
   if (car.door > 0) { car.door--; return; }
   const cap = capacityOf(s);
   if (Number.isInteger(car.floor)) {

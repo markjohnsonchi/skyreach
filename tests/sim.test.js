@@ -6,7 +6,7 @@ import { findRoute } from '../src/transit.js';
 import { serialize, deserialize } from '../src/save.js';
 import { TICKS_PER_DAY, ROOMS } from '../src/config.js';
 import { ignite } from '../src/events.js';
-import { staffCount, hireStaff, dismissStaff } from '../src/agents.js';
+import { staffCount, hireStaff, dismissStaff, useRestroom, spawnTenants, planDay } from '../src/agents.js';
 import { computeServices, refreshVenues, parkCars, decorNear, hourly } from '../src/economy.js';
 
 const log = globalThis.print || console.log;
@@ -142,7 +142,7 @@ test('utilities: no substation means no power; pumps supply water within reach a
   assert(apts.every((a) => !a.leased || a.watered), 'dry homes never lease');
 });
 
-test('housekeeping: nightly cleans, 10 rooms per housekeeper per shift, hire 2→6', () => {
+test('housekeeping: nightly cleans, 10 rooms per housekeeper per day, hire 2→6', () => {
   const g = new Game('sandbox', 51);
   place(g, 'lobby', 0, 0, 60);
   utilities(g, 0);
@@ -238,7 +238,9 @@ test('land: buy 12 units on either side for $250,000; buying left shifts the tow
   assert(agentX.every(([a, x, d]) => a.x === x + 12 && a.destX === d + 12), 'people move with the building');
   for (const e of g.entities.values()) if (!e.cars && !['stairs', 'escalator'].includes(e.type)) assert(entityAt(g, e.floor, e.x) === e, 'grid matches entities after the shift');
   assert(findRoute(g, 0, 10)?.length === routeBefore?.length, 'routes still work');
+  const m1 = g.money;
   assert(expandLot(g, 'right') && g.lotWidth === w0 + 24, 'right purchase widens');
+  assert(m1 - g.money === 300000, `the second purchase costs $50,000 more (${m1 - g.money})`);
   assert(place(g, 'floorpanel', 0, g.lotWidth - 5, 5) || checkPlacement(g, 'office', 0, g.lotWidth - 9, 9).reason !== 'Outside the lot', 'new land is buildable');
   run(g, 600);
   assert(g.population() > 200, 'tower keeps running');
@@ -327,8 +329,102 @@ test('parking fees: $5 per car per day keeps demand; $10 cuts demand 10% and cos
   assert(five.g.stats.yesterday.byCat.parking === five.y.income || five.g.stats.today.byCat.parking === five.y.income, 'booked as parking income');
 });
 
-test('stairs: at most 4 flights in a row; escalators up to 7', () => {
-  for (const [type, ok, refused] of [['stairs', 4, 5], ['escalator', 7, 8]]) {
+test('elevators never get stuck: no breakdowns, and a car caught between floors recovers', () => {
+  const g = buildDemo(new Game('sandbox', 7));
+  for (let i = 0; i < 1440 * 2; i++) g.step();
+  for (const s of ents(g, 'elevator')) assert(s.cars.every((c) => !c.broken), 'no broken cars while there is power');
+  const s = ents(g, 'elevator')[0], car = s.cars[0];
+  car.floor = 6.5; car.dir = 0; car.door = 0; car.passengers = [];
+  car.assigned = [{ f: 9, dir: -1 }];
+  run(g, 30);
+  assert(Number.isInteger(car.floor) || car.dir !== 0, `car recovered from mid-floor (now at ${car.floor})`);
+  let maxW = 0;
+  for (let i = 0; i < 1440; i++) { g.step(); if (i % 10 === 0) for (const a of g.agents) if (a.state === 'waiting') maxW = Math.max(maxW, g.tick - a.waitStart); }
+  assert(maxW < 60, `nobody waits an hour for an elevator (max ${maxW} min)`);
+});
+
+test('housekeepers who could not reach their room at first still start cleaning', () => {
+  const g = new Game('sandbox', 53);
+  place(g, 'lobby', 0, 0, 60);
+  utilities(g, 0);
+  const offices = [];
+  for (let f = 1; f <= 4; f++) for (let x = 0; x + 9 <= 27; x += 9) offices.push(place(g, 'office', f, x, 9));
+  for (const o of offices) o.leased = true;
+  place(g, 'floorpanel', 1, 27, 20);
+  const hk = place(g, 'housekeeping', 2, 30, 10);        // no elevator yet: the first two can't get there
+  run(g, 30);
+  assert(place(g, 'elevator', 0, 50, 4, 4), 'elevator added later');
+  while (g.minuteOfDay !== 22 * 60) g.step();             // through a whole night shift
+  while (g.minuteOfDay !== 8 * 60) g.step();
+  const team = g.agents.filter((a) => !a.dead && a.kind === 'housekeeper' && a.homeId === hk.id);
+  assert(team.length === 2 && team.every((a) => (a.cleaned || 0) > 0), `both original housekeepers cleaned (${team.map((a) => a.cleaned || 0)})`);
+  assert(team.every((a) => a.cleaned <= 10), 'at most 10 rooms each per day');
+});
+
+test('restrooms: 50 uses then closed until housekeeping cleans; workers go once a day', () => {
+  const g = new Game('sandbox', 54);
+  place(g, 'lobby', 0, 0, 60);
+  utilities(g, 0);
+  place(g, 'elevator', 0, 50, 4, 3);
+  const wc = place(g, 'restroom', 1, 0, 4);
+  run(g, 20);
+  for (let i = 0; i < 49; i++) assert(useRestroom(g, wc), 'use ' + i);
+  assert(!wc.full && useRestroom(g, wc) && wc.full, 'the 50th use closes it');
+  assert(!useRestroom(g, wc), 'closed restrooms cannot be used');
+  assert(wc.dirty && g.jobs.some((j) => j.type === 'clean' && j.targetId === wc.id), 'and it calls housekeeping');
+  const hk = place(g, 'housekeeping', 1, 20, 10);
+  while (g.minuteOfDay !== 10 * 60) g.step();
+  run(g, 240);
+  assert(!wc.full && (wc.uses || 0) < 50, 'cleaned: open again with its count reset');
+  // Every worker plans one restroom trip on a working day.
+  const off = place(g, 'office', 1, 4, 9);
+  off.leased = true; spawnTenants(g, off);
+  const workers = g.agents.filter((a) => a.homeId === off.id);
+  for (const a of workers) { a.plan = []; planDay(g, a); }
+  while (g.minuteOfDay !== 0) g.step();
+  while (Math.floor(g.tick / TICKS_PER_DAY) % 7 >= 5) run(g, TICKS_PER_DAY);   // make sure it's a weekday
+  for (const a of workers) planDay(g, a);
+  assert(workers.every((a) => a.plan.filter((p) => p.act === 'restroom').length === 1), 'one restroom trip per worker per working day');
+  void hk;
+});
+
+test('security: 2 officers (up to 6) patrol every leased space nightly, 10 each', () => {
+  const g = new Game('sandbox', 55);
+  place(g, 'lobby', 0, 0, 60);
+  utilities(g, 0);
+  place(g, 'elevator', 0, 50, 4, 4);
+  const offices = [];
+  for (let f = 1; f <= 4; f++) for (let x = 0; x + 9 <= 36; x += 9) offices.push(place(g, 'office', f, x, 9));
+  for (const o of offices) o.leased = true;                     // 16 spaces to patrol
+  const sec = place(g, 'security', 1, 38, 10);
+  assert(sec && staffCount(sec) === 2 && !dismissStaff(g, sec), 'starts with 2 officers, never fewer');
+  const until = (h) => { do g.step(); while (g.minuteOfDay !== h * 60 + 1); };
+  until(22);
+  assert(offices.every((o) => o.patrolDue), 'every leased space needs a patrol at 22:00');
+  until(6);
+  const team = g.agents.filter((a) => !a.dead && a.kind === 'security');
+  const done = team.reduce((n, a) => n + (a.patrols || 0), 0);
+  assert(done > 0 && done <= 20 && team.every((a) => (a.patrols || 0) <= 10), `2 officers patrol at most 10 each (${team.map((a) => a.patrols || 0)})`);
+  assert(offices.filter((o) => o.unsecured).length === 16 - done, 'missed spaces are flagged');
+  for (let i = 0; i < 4; i++) assert(hireStaff(g, sec), 'hire');
+  assert(!hireStaff(g, sec) && staffCount(sec) === 6, 'max 6 officers');
+  until(22); until(6);
+  assert(offices.every((o) => !o.unsecured), 'six officers cover all sixteen');
+});
+
+test('office suites rotate through three designs as they are placed', () => {
+  const g = new Game('sandbox', 56);
+  place(g, 'lobby', 0, 0, 60);
+  const looks = [];
+  for (let x = 0; x + 9 <= 54; x += 9) looks.push(place(g, x % 18 ? 'officelg' : 'office', 1, x, 9)?.look);
+  const placed = looks.filter((l) => l != null);
+  assert(placed.length >= 4 && placed.every((l, i) => l === i % 3), `looks rotate 0,1,2,0… (${looks})`);
+  const back = deserialize(serialize(g));
+  assert([...back.entities.values()].filter((e) => e.look != null).length === placed.length && back.officeLook === g.officeLook, 'designs survive save/load');
+});
+
+test('stairs: at most 3 flights in a row; escalators up to 5', () => {
+  for (const [type, ok, refused] of [['stairs', 3, 4], ['escalator', 5, 6]]) {
     const g = new Game('sandbox', 10);
     place(g, 'lobby', 0, 0, 30);
     for (let f = 1; f <= 9; f++) place(g, 'office', f, 9, 9);

@@ -220,3 +220,13 @@ table.fin td:first-child, table.fin th:first-child { text-align: left; color: va
 .save-row span { font-size: 12px; color: var(--muted); }
 .save-row small { font-size: 11px; color: var(--muted); opacity: .8; }
 .save-row.empty b { color: var(--muted); }
+
+/* Icon tools: magnifying glass (inspect) and bulldozer (demolish), with matching pointers over the tower */
+.tools-top .icon-tool { display: flex; align-items: center; justify-content: center; padding: 8px 0; color: var(--text); }
+.tools-top .icon-tool svg { display: block; }
+.tools-top .icon-tool[data-t=demolish] { color: #f2c230; }
+#view.tool-inspect { cursor: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20width%3D%2228%22%20height%3D%2228%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cg%20stroke%3D%22%23fff%22%20stroke-width%3D%224.5%22%20stroke-linecap%3D%22round%22%20fill%3D%22none%22%3E%3Ccircle%20cx%3D%2210%22%20cy%3D%2210%22%20r%3D%226%22/%3E%3Cpath%20d%3D%22M14.6%2014.6%2020.5%2020.5%22/%3E%3C/g%3E%3Ccircle%20cx%3D%2210%22%20cy%3D%2210%22%20r%3D%226%22%20fill%3D%22rgba%28127%2C179%2C255%2C0.25%29%22%20stroke%3D%22%231a2233%22%20stroke-width%3D%222.2%22/%3E%3Cpath%20d%3D%22M14.6%2014.6%2020.5%2020.5%22%20stroke%3D%22%231a2233%22%20stroke-width%3D%223%22%20stroke-linecap%3D%22round%22/%3E%3C/svg%3E") 10 10, zoom-in; }
+#view.tool-demolish { cursor: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20width%3D%2234%22%20height%3D%2226%22%20viewBox%3D%220%200%2030%2022%22%3E%3Cg%20fill%3D%22%23f2c230%22%20stroke%3D%22%231a1a1a%22%20stroke-width%3D%221%22%3E%3Cpath%20d%3D%22M2%207h3.2l1.6%202v8.5H2.6A1.6%201.6%200%200%201%201%2015.9V8a1%201%200%200%201%201-1Z%22/%3E%3Crect%20x%3D%229%22%20y%3D%229%22%20width%3D%2213%22%20height%3D%226%22%20rx%3D%221%22/%3E%3Cpath%20d%3D%22M15%209V3.5h7V9Z%22/%3E%3C/g%3E%3Crect%20x%3D%2216.4%22%20y%3D%224.4%22%20width%3D%224.2%22%20height%3D%223.2%22%20fill%3D%22%239fd0f5%22/%3E%3Crect%20x%3D%228%22%20y%3D%2215.5%22%20width%3D%2217.5%22%20height%3D%225.5%22%20rx%3D%222.75%22%20fill%3D%22%23333%22%20stroke%3D%22%23111%22/%3E%3Cg%20fill%3D%22%23999%22%3E%3Ccircle%20cx%3D%2210.8%22%20cy%3D%2218.25%22%20r%3D%221.2%22/%3E%3Ccircle%20cx%3D%2216.75%22%20cy%3D%2218.25%22%20r%3D%221.2%22/%3E%3Ccircle%20cx%3D%2222.7%22%20cy%3D%2218.25%22%20r%3D%221.2%22/%3E%3C/g%3E%3C/svg%3E") 3 12, crosshair; }
+/* Load screen: Delete sits before Load */
+.save-row > .save-actions { display: flex; flex-direction: row; align-items: center; gap: 6px; flex-shrink: 0; }
+.btn.danger.armed { background: var(--bad); color: #fff; }

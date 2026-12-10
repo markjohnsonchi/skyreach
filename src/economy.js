@@ -1,5 +1,5 @@
 // Power grid, market demand, leasing, satisfaction, daily accounting and tier progression.
-import { ROOMS, POWER, TICKS_PER_DAY, RENT_LEVELS, TIERS, SERVICES, MAX_TIER, isShaft, PEDESTRIAN, groupOf, stallsOf, needsWater, needsData, HOUSEKEEPING, needsNightlyClean, DECOR_RANGE, DECOR_BONUS, PARKING_FEES } from './config.js';
+import { ROOMS, POWER, TICKS_PER_DAY, RENT_LEVELS, TIERS, SERVICES, MAX_TIER, isShaft, PEDESTRIAN, groupOf, stallsOf, needsWater, needsData, HOUSEKEEPING, needsNightlyClean, SECURITY, needsPatrol, DECOR_RANGE, DECOR_BONUS, PARKING_FEES } from './config.js';
 import { findRoute, speedOf } from './transit.js';
 import { lobbyExtent, cellAt } from './world.js';
 import { spawnTenants, spawnGuests, spawnVisitor, spawnVip, evictRoom, isOpen, planDay, staffCount } from './agents.js';
@@ -261,7 +261,7 @@ function nightlyHousekeeping(game, hour) {
   if (hour === HOUSEKEEPING.nightEnd) {
     let missed = 0;
     for (const e of game.entities.values()) if (e.dirty && ROOMS[e.type].kind !== 'hotel' && !e.overdue) { e.overdue = true; missed++; }
-    if (missed) game.notify(`Housekeeping missed ${missed} room(s) overnight. Each housekeeper cleans up to ${HOUSEKEEPING.perShift} rooms per shift; hire more or add a Housekeeping room.`, 'warn');
+    if (missed) game.notify(`Housekeeping missed ${missed} room(s) overnight. Each housekeeper cleans up to ${HOUSEKEEPING.perDay} rooms a day; hire more or add a Housekeeping room.`, 'warn');
   }
 }
 
@@ -283,13 +283,30 @@ export function decorNear(game, room) {
   return spans.some(([a, b]) => room.x < b + DECOR_RANGE && room.x + room.w > a - DECOR_RANGE);
 }
 
+// Every night at 22:00 each leased space needs a security patrol; any still unvisited at 06:00 feel unsafe all day.
+function nightlyPatrols(game, hour) {
+  if (hour === SECURITY.nightStart) {
+    for (const e of game.entities.values()) {
+      if (isShaft(e) || PEDESTRIAN.has(e.type) || e.damaged || e.accessible === false || !needsPatrol(e) || e.patrolDue) continue;
+      e.patrolDue = true;
+      game.addJob('patrol', e.id);
+    }
+  }
+  if (hour === SECURITY.nightEnd) {
+    let missed = 0;
+    for (const e of game.entities.values()) if (e.patrolDue) { e.patrolDue = false; e.unsecured = true; missed++; }
+    game.jobs = game.jobs.filter((j) => j.type !== 'patrol');
+    if (missed) game.notify(`Security missed ${missed} space(s) overnight. Each officer patrols up to ${SECURITY.perNight} a night; hire more or add a Security Office.`, 'warn');
+  }
+}
+
 function conferenceNear(game, room) {
   for (const v of game.venues) if (v.type === 'conference' && v.connected !== false && v.powered !== false && !v.overdue && !v.damaged && Math.abs(v.floor - room.floor) <= 5) return true;
   return false;
 }
 
 function restroomNear(game, room) {
-  for (const v of game.venues) if (v.type === 'restroom' && v.watered !== false && !v.overdue && !v.damaged && Math.abs(v.floor - room.floor) <= 1) return true;
+  for (const v of game.venues) if (v.type === 'restroom' && v.watered !== false && !v.overdue && !v.full && !v.damaged && Math.abs(v.floor - room.floor) <= 1) return true;
   return false;
 }
 
@@ -327,7 +344,7 @@ function transitIndex(game) {
   return byFloor;
 }
 
-const CAUSES = { wait: 'Long elevator waits', stairs: 'Too many stairs', commute: 'Slow commutes', power: 'Power cuts',
+const CAUSES = { restroom: 'No restroom available', wait: 'Long elevator waits', stairs: 'Too many stairs', commute: 'Slow commutes', power: 'Power cuts',
   turnedAway: 'Crowded venues', stranded: 'Got stuck / no route', fire: 'Fire scare', pests: 'Pests' };
 
 export function hourly(game) {
@@ -386,6 +403,7 @@ export function hourly(game) {
       if (e.watered === false) { mods -= 35; reasons.push(['No running water', 35]); }
       if (e.connected === false) { mods -= 35; reasons.push(['No internet', 35]); }
       if (e.overdue && kind !== 'hotel') { mods -= 12; reasons.push(['Not cleaned last night', 12]); }
+      if (e.unsecured) { mods -= 8; reasons.push(['No security patrol last night', 8]); }
       if (kind === 'office' && restroomNear(game, e)) mods += 5;
       if (decorNear(game, e)) mods += DECOR_BONUS;
       if (kind === 'office' && conferenceNear(game, e)) mods += 6;
@@ -429,6 +447,7 @@ export function hourly(game) {
   }
   if (pested.length) game.notify(pested.length === 1 ? `Pests in a ${ROOMS[pested[0].type].name} on floor ${pested[0].floor}. Housekeeping needed!` : `Pests in ${pested.length} rooms that nobody cleaned. Hire more housekeepers!`, 'bad');
   nightlyHousekeeping(game, hour);
+  nightlyPatrols(game, hour);
   game.avgSat = satN ? satSum / satN : 70;
 
   parkCars(game);
