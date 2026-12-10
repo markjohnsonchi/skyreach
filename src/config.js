@@ -183,6 +183,7 @@ export const CATEGORIES = ['Core', 'Work', 'Living', 'Commerce', 'Services', 'Ut
 // Nightly housekeeping: which rooms need a clean every night, and the housekeepers' shifts.
 export const HOUSEKEEPING = { perShift: 10, nightStart: 22, nightEnd: 8, dayStart: 10, dayEnd: 18, pestsAfter: 20 * 60 };
 export const needsNightlyClean = (e) => {
+  if (SHAFT_TYPES.has(e.type) || PEDESTRIAN.has(e.type)) return false;   // elevators, stairs, escalators are never cleaned
   const k = ROOMS[e.type]?.kind;
   return k === 'restroom' || k === 'commercial' && !ROOMS[e.type].landmark || ((k === 'office' || k === 'residential') && e.leased);
 };

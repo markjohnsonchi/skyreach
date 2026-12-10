@@ -175,6 +175,15 @@ export class UI {
     bar.style.width = frac * 100 + '%';
     bar.style.background = p.shortage > 0 ? 'var(--bad)' : frac > 0.85 ? 'var(--warn)' : 'var(--good)';
     $('#s-power').textContent = `${Math.round(p.demand)} / ${Math.round(p.gridCapNow + p.solar)} kW`;
+    // Water: rooms needing water against total pump capacity; red when any room is dry.
+    const w = g.water || { users: 0, cap: 0, dry: 0, pumps: 0 };
+    const wfrac = w.cap ? Math.min(1, w.users / w.cap) : w.users ? 1 : 0;
+    const wbar = $('#s-water-bar');
+    if (wbar) {
+    wbar.style.width = wfrac * 100 + '%';
+    wbar.style.background = w.dry > 0 ? 'var(--bad)' : wfrac > 0.85 ? 'var(--warn)' : '#4fa8e8';
+    $('#s-water').textContent = w.pumps ? `${w.users} / ${w.cap} rooms${w.dry ? ` · ${w.dry} dry` : ''}` : w.users ? `No pump · ${w.users} dry` : 'No pump';
+    }
     this.updateProgress();
     this.updatePower();
     this.updateServices();

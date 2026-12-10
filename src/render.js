@@ -388,9 +388,10 @@ export class Renderer {
       else if (e.watered === false) tag = 'NO WATER';
       else if (e.accessible === false && !['parking', 'battery', 'recycling', 'stairs', 'escalator'].includes(kind)) tag = 'NO ACCESS';
       if (tag) {
-        const fs = Math.min(5, 11 / this.cam.zoom);
+        let fs = Math.min(5, 11 / this.cam.zoom);
         ctx.font = `700 ${fs}px Inter, system-ui, sans-serif`;
-        const tw = ctx.measureText(tag).width;
+        let tw = ctx.measureText(tag).width;
+        if (tw + fs * 0.8 > w - 4) { fs *= (w - 4) / (tw + fs * 0.8); ctx.font = `700 ${fs}px Inter, system-ui, sans-serif`; tw = ctx.measureText(tag).width; }
         ctx.fillStyle = tag.startsWith('FOR') ? 'rgba(20,24,34,0.75)' : 'rgba(150,20,20,0.85)';
         ctx.fillRect(x + 2, y + 4, tw + fs * 0.8, fs * 1.4);
         ctx.fillStyle = '#fff';

@@ -25,22 +25,36 @@ body.menu #palette, body.menu #side, body.menu #topbar, body.menu #hint { displa
 
 /* Top bar */
 #topbar {
-  position: absolute; top: 0; left: 0; right: 0; height: 52px; display: flex; align-items: center; gap: 14px;
+  position: absolute; top: 0; left: 0; right: 0; height: 52px; display: flex; align-items: center; gap: 12px;
   padding: 0 12px; background: var(--panel); backdrop-filter: blur(12px); border-bottom: 1px solid var(--line); z-index: 5;
 }
 .brand { font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; font-size: 13px; display: flex; align-items: center; gap: 8px; }
 .logo { width: 24px; height: 24px; border-radius: 6px; image-rendering: pixelated; }
-.stat { display: flex; flex-direction: column; min-width: 64px; line-height: 1.15; }
-.stat.wide { min-width: 150px; }
+.stat { display: flex; flex-direction: column; min-width: 64px; line-height: 1.15; flex-shrink: 0; white-space: nowrap; }
+.stat.wide { min-width: 132px; }
+#topbar > .seg, #topbar > button, .brand { flex-shrink: 0; }
+.brand-text { display: inline; }
+@media (max-width: 1480px) { .brand-text { display: none; } }
+@media (max-width: 1340px) {
+  #topbar { gap: 9px; }
+  #topbar .s-tier { display: none; }   /* tier: also shown in the progress card */
+  .stat.wide { min-width: 118px; }
+  .stat.power { min-width: 88px; }
+}
+@media (max-width: 1260px) {
+  #topbar .s-pop { display: none; }   /* population: also in the progress card */
+  #topbar .seg button { padding: 5px 6px; font-size: 11px; }
+}
+@media (max-width: 1100px) { #topbar .s-sat { display: none; } }
 .stat label { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; }
 .stat b { font-size: 14px; font-variant-numeric: tabular-nums; }
 .stat small { font-size: 10px; color: var(--muted); font-variant-numeric: tabular-nums; }
-.stat.power { min-width: 110px; }
+.stat.power { min-width: 100px; }
 .meter { height: 6px; background: rgba(255,255,255,0.1); border-radius: 3px; overflow: hidden; margin: 4px 0 2px; }
 .meter i { display: block; height: 100%; width: 0; background: var(--good); transition: width .3s; }
-.spacer { flex: 1; }
+.spacer { flex: 1; min-width: 0; }
 .seg { display: flex; background: rgba(255,255,255,0.06); border-radius: 8px; padding: 2px; }
-.seg button { border: 0; background: none; padding: 5px 9px; border-radius: 6px; font-size: 12px; color: var(--muted); }
+.seg button { border: 0; background: none; padding: 5px 8px; border-radius: 6px; font-size: 12px; color: var(--muted); }
 .seg button.on { background: rgba(127,179,255,0.22); color: var(--text); }
 button.icon { border: 1px solid var(--line); background: rgba(255,255,255,0.05); width: 32px; height: 32px; border-radius: 8px; }
 button.icon:hover, .seg button:hover { color: var(--text); }
@@ -153,7 +167,7 @@ table.fin td:first-child, table.fin th:first-child { text-align: left; color: va
   #palette { width: 170px; }
   #side { width: 230px; }
   .stat.wide { min-width: 110px; }
-  #topbar .stat:nth-of-type(5) { display: none; }
+  #topbar .stat.water { display: none; }
 }
 
 /* Right-click options menu for elevators */

@@ -13,14 +13,16 @@
     <canvas id="view"></canvas>
 
     <header id="topbar">
-      <div class="brand"><img class="logo" src="assets/emblem.svg" alt="">Skyreach</div>
+      <div class="brand"><img class="logo" src="assets/emblem.svg" alt=""><span class="brand-text">Skyreach</span></div>
       <div class="stat" title="Funds"><label>Funds</label><b id="s-money">$0</b><small id="s-delta"></small></div>
       <div class="stat wide" title="Date and time"><label>Time</label><b id="s-clock">—</b></div>
-      <div class="stat" title="Workers, residents and hotel guests"><label>Population</label><b id="s-pop">0</b></div>
-      <div class="stat" title="Building tier"><label>Tier</label><b id="s-tier">1</b></div>
-      <div class="stat" title="Average tenant satisfaction"><label>Satisfaction</label><b id="s-sat">—</b></div>
+      <div class="stat s-pop" title="Workers, residents and hotel guests"><label>Population</label><b id="s-pop">0</b></div>
+      <div class="stat s-tier" title="Building tier"><label>Tier</label><b id="s-tier">1</b></div>
+      <div class="stat s-sat" title="Average tenant satisfaction"><label>Satisfaction</label><b id="s-sat">—</b></div>
       <div class="stat power" title="Power demand vs. available supply"><label>Power</label>
         <div class="meter"><i id="s-power-bar"></i></div><small id="s-power">—</small></div>
+      <div class="stat power water" title="Rooms that need water vs. what your Water Pump Rooms can supply (60 rooms each)"><label>Water</label>
+        <div class="meter"><i id="s-water-bar"></i></div><small id="s-water">—</small></div>
       <div class="spacer"></div>
       <div class="seg" id="speed" role="group" aria-label="Game speed"></div>
       <div class="seg" id="overlay" role="group" aria-label="Overlay"></div>
