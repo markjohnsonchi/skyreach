@@ -3,7 +3,7 @@
 ## Pillars
 
 1. **Flow is the game.** The tower is a circulatory system. Every decision comes down to whether people can get where they need to go, on time and calmly.
-2. **Readable systems.** Every number that matters can be seen, through overlays, the inspector, the finance screen or the energy card. No hidden dice.
+2. **Readable systems.** Every number that matters can be seen, through overlays, the inspector, the finance screen or the utilities card. No hidden dice.
 3. **Modern problems.** Energy, sustainability, flexible work and market cycles replace pure rent-collecting.
 
 ## Time and scale
@@ -66,6 +66,12 @@ Stress is tracked **per cause**: waiting more than 6 min, stairs, trips longer t
 - Daily: storm, heatwave or festival. Fires once the tower is past Tier 2 with 500+ people: about 4% per day, 12% during heatwaves.
 - Fires spread to neighbours and the floor above every 30 min (30% chance) and gut a room after 5 h. Security officers extinguish on arrival. Without security, the brigade comes after 2.5 h and bills $60k.
 - Elevator breakdowns are more likely with heavy use. Mechanics repair them; contractors cost $12k.
+
+### Utilities
+
+- **Electric Substation** (critical, ground floor or basement): every kW the tower uses flows through substations, 400 kW each. With none, nothing is powered and elevators stop; load above their capacity goes unserved (shed by priority like a brownout).
+- **Water Pump Room** (critical, needs power): supplies 60 water-using rooms up to 30 floors above itself, filled from the bottom up. Dry homes and hotel rooms can't be let and their satisfaction collapses; dry restaurants close; dry restrooms give no bonus; dry housekeeping can't clean.
+- **Restrooms**: +5 satisfaction for offices within one floor, when they have water.
 
 ### Energy
 - Unchanged from v0.1: grid capacity with peak pricing, solar needing open sky, battery arbitrage and load shedding.

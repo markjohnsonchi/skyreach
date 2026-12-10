@@ -1,5 +1,5 @@
 // People: daily plans, trips through the building, staff jobs and what happens when they arrive.
-import { TICKS_PER_DAY, WALK_SPEED, STAIR_TICKS, WAIT_STRESS_AFTER, ROOMS, isShaft, groupOf } from './config.js';
+import { TICKS_PER_DAY, WALK_SPEED, STAIR_TICKS, WAIT_STRESS_AFTER, ROOMS, isShaft, groupOf, HOUSEKEEPING } from './config.js';
 import { findRoute, enqueue, shaftUsable, invalidateRoutes } from './transit.js';
 import { lobbyExtent } from './world.js';
 
@@ -167,7 +167,7 @@ function arrive(game, a) {
   if (a.purpose === 'visit') {
     const def = ROOMS[target.type];
     if (def.kind === 'commercial') {
-      if (isOpen(game, target) && target.powered && !target.fire && !target.damaged && target.customers < def.capacity) {
+      if (isOpen(game, target) && target.powered && target.watered !== false && !target.fire && !target.damaged && target.customers < def.capacity) {
         target.customers++;
         a.customerOf = target.id;
         const spend = def.spend * (0.7 + game.rng.next() * 0.6);
@@ -272,7 +272,7 @@ function checkoutRoom(game, room) {
 }
 
 export function pickVenue(game, a, kinds) {
-  const options = game.venues.filter((v) => (kinds.includes(v.type) || kinds.includes(groupOf(v.type))) && v.powered && v.accessible && !v.fire && !v.damaged && isOpen(game, v));
+  const options = game.venues.filter((v) => (kinds.includes(v.type) || kinds.includes(groupOf(v.type))) && v.powered && v.watered !== false && v.accessible && !v.fire && !v.damaged && isOpen(game, v));
   if (!options.length) return null;
   options.sort((p, q) => Math.abs(p.floor - a.floor) - Math.abs(q.floor - a.floor));
   return options[Math.floor(game.rng.next() * Math.min(3, options.length))];
@@ -353,12 +353,37 @@ export function spawnVisitor(game, venue) {
   a.plan = [{ at: game.tick, act: 'visit', target: venue.id }];
 }
 
-export function spawnStaff(game, hub) {
+export const staffCount = (hub) => hub.staffCount ?? ROOMS[hub.type].staff;
+
+export function spawnStaff(game, hub, n = staffCount(hub)) {
   const def = ROOMS[hub.type];
-  for (let i = 0; i < def.staff; i++) {
+  for (let i = 0; i < n; i++) {
     const a = spawnAgent(game, STAFF_KINDS[def.kind], hub.id);
     a.plan = [{ at: game.tick + i * 4, act: 'goto' }];
   }
+}
+
+// Hire or let go of one staff member at a hub (housekeeping: 2 to 6).
+export function hireStaff(game, hub) {
+  const def = ROOMS[hub.type];
+  if (!def.maxStaff || staffCount(hub) >= def.maxStaff) return false;
+  hub.staffCount = staffCount(hub) + 1;
+  spawnStaff(game, hub, 1);
+  return true;
+}
+
+export function dismissStaff(game, hub) {
+  const def = ROOMS[hub.type];
+  if (staffCount(hub) <= def.staff) return false;
+  const team = game.agents.filter((a) => !a.dead && !a.doomed && a.homeId === hub.id);
+  const a = team.find((m) => !m.job) || team[team.length - 1];
+  if (!a) return false;
+  if (a.job) { a.job.assigned = false; a.job = null; }
+  a.doomed = true;
+  if (a.state === 'inRoom' || a.state === 'away') { leaveRoom(game, a); a.dead = true; }
+  else a.plan = [];
+  hub.staffCount = staffCount(hub) - 1;
+  return true;
 }
 
 // Fire: anyone inside heads for the exit.
@@ -379,7 +404,17 @@ export function placeAgent(game, a, room) {
 
 function takeJob(game, a, now) {
   const hour = (now % TICKS_PER_DAY) / 60;
-  if (a.kind === 'housekeeper' && (hour < 10 || hour >= 18)) return;
+  if (a.kind === 'housekeeper') {
+    // Two shifts: nights (22:00–08:00) and days (10:00–18:00), at most 10 rooms each.
+    const H = HOUSEKEEPING, day = Math.floor(now / TICKS_PER_DAY);
+    const night = hour >= H.nightStart || hour < H.nightEnd;
+    if (!night && (hour < H.dayStart || hour >= H.dayEnd)) return;
+    const shift = night ? (hour < H.nightEnd ? day - 1 : day) * 2 : day * 2 + 1;
+    if (a.shift !== shift) { a.shift = shift; a.cleaned = 0; }
+    if (a.cleaned >= H.perShift) return;
+    // Housekeeping can't clean without water at its base.
+    if (game.entities.get(a.homeId)?.watered === false) return;
+  }
   const want = Object.keys(JOB_FOR).filter((t) => JOB_FOR[t] === a.kind);
   const jobs = game.jobs.filter((j) => !j.assigned && want.includes(j.type));
   if (!jobs.length) return;
@@ -404,7 +439,7 @@ function finishJob(game, a) {
   if (job) {
     const target = game.entities.get(job.targetId);
     if (target) {
-      if (job.type === 'clean') { target.dirty = false; target.pests = false; }
+      if (job.type === 'clean') { target.dirty = false; target.pests = false; target.overdue = false; a.cleaned = (a.cleaned || 0) + 1; }
       else if (job.type === 'fire') {
         if (target.fire) { target.fire = false; game.notify(`Security put out the fire on floor ${target.floor}.`, 'good'); }
       } else if (job.type === 'repair') {
@@ -417,6 +452,8 @@ function finishJob(game, a) {
     const i = game.jobs.indexOf(job);
     if (i >= 0) game.jobs.splice(i, 1);
   }
+  // Housekeepers go straight on to the next room on their list while their shift lasts.
+  if (a.kind === 'housekeeper' && !a.doomed) { takeJob(game, a, game.tick); if (a.job) return; }
   goHome(game, a);
 }
 

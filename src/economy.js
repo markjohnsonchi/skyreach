@@ -1,8 +1,8 @@
 // Power grid, market demand, leasing, satisfaction, daily accounting and tier progression.
-import { ROOMS, POWER, TICKS_PER_DAY, RENT_LEVELS, TIERS, SERVICES, MAX_TIER, isShaft, PEDESTRIAN, groupOf, stallsOf } from './config.js';
-import { findRoute } from './transit.js';
+import { ROOMS, POWER, TICKS_PER_DAY, RENT_LEVELS, TIERS, SERVICES, MAX_TIER, isShaft, PEDESTRIAN, groupOf, stallsOf, needsWater, HOUSEKEEPING, needsNightlyClean } from './config.js';
+import { findRoute, speedOf } from './transit.js';
 import { lobbyExtent, cellAt } from './world.js';
-import { spawnTenants, spawnGuests, spawnVisitor, spawnVip, evictRoom, isOpen, planDay } from './agents.js';
+import { spawnTenants, spawnGuests, spawnVisitor, spawnVip, evictRoom, isOpen, planDay, staffCount } from './agents.js';
 
 const SHED_ORDER = ['garden', 'commercial', 'parking', 'metro', 'office', 'escalator', 'recycling', 'maintenance', 'housekeeping', 'hotel', 'residential', 'clinic', 'security', 'datacenter', 'lobby'];
 
@@ -33,10 +33,11 @@ export function tickPower(game) {
   const ev = game.activeEvent?.kind;
   const sun = Math.max(0, Math.sin(Math.PI * (hour - 6) / 13)) * (ev === 'storm' ? 0.15 : 1);
 
-  let demand = 0, solar = 0, batteryCap = 0, banks = 0;
+  let demand = 0, solar = 0, batteryCap = 0, banks = 0, substations = 0, substationCap = 0;
   for (const e of game.entities.values()) {
-    if (isShaft(e)) { for (const c of e.cars) demand += c.moving ? 3.5 * ROOMS[e.type].speed : 0.3; continue; }
+    if (isShaft(e)) { for (const c of e.cars) demand += c.moving ? 3.5 * speedOf(e) : 0.3; continue; }
     const def = ROOMS[e.type];
+    if (def.kind === 'substation') { if (!e.damaged && !e.fire) { substations++; substationCap += def.capacity; } continue; }
     if (def.kind === 'solar') { if (solarExposed(game, e)) solar += POWER.solarPeak * sun; continue; }
     if (def.kind === 'battery') { batteryCap += def.storage; banks++; continue; }
     demand += roomDraw(e, hour, weekday, game);
@@ -48,7 +49,10 @@ export function tickPower(game) {
   const rate = POWER.batteryRate * banks;
   p.stored = Math.min(p.stored, batteryCap);
 
-  let need = demand - solar;
+  // Everything flows through the substations: load beyond their capacity can't be served at all.
+  const overload = Math.max(0, demand - substationCap);
+  const served = demand - overload;
+  let need = served - solar;
   let battery = 0, grid = 0, exported = 0;
   if (need < 0) {
     const charge = Math.min(-need, rate, (batteryCap - p.stored) / POWER.batteryEff * 60);
@@ -67,9 +71,17 @@ export function tickPower(game) {
     if (charge > 0) { grid += charge; battery -= charge; }
   }
   p.stored = Math.max(0, Math.min(batteryCap, p.stored - (battery > 0 ? battery / 60 : (battery / 60) * POWER.batteryEff)));
-  const shortage = Math.max(0, need);
+  const shortage = Math.max(0, need) + overload;
+  const offline = substations === 0;
+  if (offline && !p.offlineWarned && demand > 0) {
+    p.offlineWarned = true;
+    game.notify('No working Electric Substation: the tower has no power and elevators are stopped. Build one on the ground floor or in the basement.', 'bad');
+  } else if (!offline && p.offlineWarned) {
+    p.offlineWarned = false;
+    game.notify('Substation online: power restored.', 'good');
+  }
 
-  Object.assign(p, { demand, solar, grid, battery, exported, shortage, batteryCap, sun, price, gridCapNow: gridCap });
+  Object.assign(p, { demand, solar, grid, offline, substations, substationCap, overload, battery, exported, shortage, batteryCap, sun, price, gridCapNow: gridCap });
   const t = game.stats.today;
   t.gridKWh += grid / 60;
   t.totalKWh += demand / 60;
@@ -77,14 +89,43 @@ export function tickPower(game) {
   if (exported > 0) game.earn('export', (exported / 60) * POWER.exportPrice);
   if (shortage > 0) t.brownoutMin++;
 
-  if (game.tick % 10 === 0 || (shortage > 0) !== p.wasShort) shedLoad(game, shortage, hour, weekday);
+  if (game.tick % 10 === 0 || (shortage > 0) !== p.wasShort || offline !== p.wasOffline) {
+    shedLoad(game, shortage, hour, weekday, offline);
+    computeWater(game);
+  }
   p.wasShort = shortage > 0;
+  p.wasOffline = offline;
 }
 
-function shedLoad(game, shortage, hour, weekday) {
+// Water: each powered pump room supplies a number of rooms up to `lift` floors above itself.
+// Rooms are supplied from the bottom up; anything out of reach or over capacity runs dry.
+export function computeWater(game) {
+  const pumps = [], users = [];
+  for (const e of game.entities.values()) {
+    if (isShaft(e) || PEDESTRIAN.has(e.type)) continue;
+    if (ROOMS[e.type].kind === 'pump') { if (e.powered !== false && !e.damaged && !e.fire) pumps.push({ reach: e.floor + ROOMS.pump.lift, left: ROOMS.pump.serves }); }
+    else if (needsWater(e.type)) users.push(e);
+  }
+  users.sort((a, b) => a.floor - b.floor);
+  pumps.sort((a, b) => a.reach - b.reach);
+  let served = 0;
+  for (const u of users) {
+    const p = pumps.find((q) => q.left > 0 && q.reach >= u.floor);
+    const was = u.watered;
+    u.watered = !!p;
+    if (p) { p.left--; served++; }
+    if (was !== u.watered) game.dirty = true;
+  }
+  const prev = game.water;
+  game.water = { pumps: pumps.length, cap: pumps.length * ROOMS.pump.serves, users: users.length, served, dry: users.length - served };
+  if (prev && prev.dry === 0 && game.water.dry > 0)
+    game.notify(pumps.length ? `${game.water.dry} room(s) have no running water. Add a Water Pump Room (each serves 60 rooms, up to 30 floors above it).` : 'No Water Pump Room: homes, hotels, restaurants and restrooms cannot operate.', 'bad');
+}
+
+function shedLoad(game, shortage, hour, weekday, offline = false) {
   const rooms = [];
-  for (const e of game.entities.values()) if (!isShaft(e) && ROOMS[e.type].power) { e.powered = true; rooms.push(e); }
-  if (shortage <= 0) return;
+  for (const e of game.entities.values()) if (!isShaft(e) && ROOMS[e.type].power) { e.powered = !offline; rooms.push(e); }
+  if (offline || shortage <= 0) return;
   rooms.sort((a, b) => SHED_ORDER.indexOf(ROOMS[a.type].kind) - SHED_ORDER.indexOf(ROOMS[b.type].kind));
   let freed = 0;
   for (const r of rooms) {
@@ -110,7 +151,7 @@ export function tickVisitors(game) {
   const ap = appeal(game);
   for (const v of game.venues) {
     const def = ROOMS[v.type];
-    if (def.kind !== 'commercial' || !v.powered || !v.accessible || v.fire || v.damaged || !isOpen(game, v) || v.customers >= def.capacity) continue;
+    if (def.kind !== 'commercial' || !v.powered || v.watered === false || !v.accessible || v.fire || v.damaged || !isOpen(game, v) || v.customers >= def.capacity) continue;
     let curve;
     const grp = groupOf(v.type);
     if (grp === 'cafe') curve = hour >= 11.5 && hour < 14 ? 1 : hour < 9.5 ? 0.6 : hour >= 18 && hour < 20.5 ? 0.8 : 0.3;
@@ -118,7 +159,8 @@ export function tickVisitors(game) {
     else curve = (hour >= 17 && hour < 20 ? 1 : 0.55) * (weekend ? 1.4 : 1);
     // The metro mostly feeds the lower levels; the spire is a tourist magnet on its own.
     const local = def.landmark ? 1 : v.floor <= 1 ? metro : 1;
-    if (game.rng.chance(def.visitRate * curve * game.market.retail * ap * boost * local / metro)) spawnVisitor(game, v);
+    const tidy = v.overdue ? 0.5 : 1;   // a venue nobody cleaned last night loses half its trade
+    if (game.rng.chance(def.visitRate * curve * game.market.retail * ap * boost * local / metro * tidy)) spawnVisitor(game, v);
   }
 }
 
@@ -134,7 +176,7 @@ export function refreshVenues(game) {
     }
     if (isShaft(e) || PEDESTRIAN.has(e.type)) continue;
     e.accessible = hasLobby && (e.floor === 0 || !!findRoute(game, 0, e.floor));
-    if (kind === 'commercial' || kind === 'garden') venues.push(e);
+    if (kind === 'commercial' || kind === 'garden' || kind === 'restroom') venues.push(e);
   }
   game.venues = venues;
   game.counts = new Proxy(counts, { get: (o, k) => o[k] || 0 });
@@ -159,6 +201,27 @@ export function computeServices(game) {
     out[k] = { units, cap, need, coverage: need ? Math.min(1, cap / need) : 1, label: d.label };
   }
   game.services = out;
+}
+
+// Every night at 22:00 each occupied unit and restroom needs a clean; whatever is still dirty at 08:00 is overdue.
+function nightlyHousekeeping(game, hour) {
+  if (hour === HOUSEKEEPING.nightStart) {
+    for (const e of game.entities.values()) {
+      if (isShaft(e) || PEDESTRIAN.has(e.type) || e.damaged || e.dirty || !needsNightlyClean(e)) continue;
+      e.dirty = true; e.dirtySince = game.tick;
+      game.addJob('clean', e.id);
+    }
+  }
+  if (hour === HOUSEKEEPING.nightEnd) {
+    let missed = 0;
+    for (const e of game.entities.values()) if (e.dirty && ROOMS[e.type].kind !== 'hotel' && !e.overdue) { e.overdue = true; missed++; }
+    if (missed) game.notify(`Housekeeping missed ${missed} room(s) overnight. Each housekeeper cleans up to ${HOUSEKEEPING.perShift} rooms per shift; hire more or add a Housekeeping room.`, 'warn');
+  }
+}
+
+function restroomNear(game, room) {
+  for (const v of game.venues) if (v.type === 'restroom' && v.watered !== false && !v.overdue && !v.damaged && Math.abs(v.floor - room.floor) <= 1) return true;
+  return false;
 }
 
 function locationFactor(room) {
@@ -216,6 +279,7 @@ export function hourly(game) {
   const transit = transitIndex(game);
 
   let satSum = 0, satN = 0;
+  const pested = [];
   for (const e of game.entities.values()) {
     if (isShaft(e) || PEDESTRIAN.has(e.type)) continue;
     const def = ROOMS[e.type];
@@ -250,6 +314,9 @@ export function hourly(game) {
       }
       if (e.pests || (kind === 'hotel' && neighbourPests(game, e))) { mods -= 20; reasons.push(['Pests', 20]); }
       if (!e.powered) { mods -= 25; reasons.push(['No power', 25]); }
+      if (e.watered === false) { mods -= 35; reasons.push(['No running water', 35]); }
+      if (e.overdue && kind !== 'hotel') { mods -= 12; reasons.push(['Not cleaned last night', 12]); }
+      if (kind === 'office' && restroomNear(game, e)) mods += 5;
       if (!e.accessible) { mods -= 40; reasons.push(['No access', 40]); }
       const target = Math.max(0, Math.min(100, 92 - stress * 1.3 + mods));
       e.sat += (target - e.sat) * 0.2;
@@ -258,7 +325,7 @@ export function hourly(game) {
     }
 
     // Leasing / selling during business hours.
-    if (!e.leased && (kind === 'office' || kind === 'residential' || kind === 'datacenter') && hour >= 7 && hour <= 20 && e.accessible && !e.fire) {
+    if (!e.leased && (kind === 'office' || kind === 'residential' || kind === 'datacenter') && hour >= 7 && hour <= 20 && e.accessible && !e.fire && e.watered !== false) {
       const m = kind === 'office' ? game.market.office : kind === 'residential' ? game.market.residential : game.market.office * 0.8;
       const p = 0.07 * m * ap * rl.attract * locationFactor(e) * (kind === 'datacenter' ? 0.5 : 1) * (def.sale ? 0.6 : 1);
       if (r.chance(p)) {
@@ -273,19 +340,21 @@ export function hourly(game) {
     }
 
     // Hotel check-ins, 17:00–23:00. Guests pay when they check out.
-    if (kind === 'hotel' && !e.leased && !e.dirty && !e.pests && !e.fire && e.accessible && hour >= 17 && hour <= 22 && game.vip?.suiteId !== e.id && !(def.suite && game.vip?.state === 'scheduled')) {
+    if (kind === 'hotel' && !e.leased && !e.dirty && !e.pests && !e.fire && e.accessible && e.watered !== false && hour >= 17 && hour <= 22 && game.vip?.suiteId !== e.id && !(def.suite && game.vip?.state === 'scheduled')) {
       if (r.chance(0.3 * game.market.hotel * ap * rl.attract * locationFactor(e) * (e.powered ? 1 : 0.2))) {
         e.leased = true;
         e.nightly = def.rent * rl.mult * (e.sat < 40 ? 0.7 : 1);
         spawnGuests(game, e);
       }
     }
-    // Rooms nobody cleaned by evening get pests.
-    if (kind === 'hotel' && hour === 18 && e.dirty && !e.pests && game.tick - (e.dirtySince ?? 0) > 240) {
+    // Rooms nobody cleaned by evening get pests (hotel rooms the same day; nightly rooms after a missed night).
+    if (hour === 18 && e.dirty && !e.pests && game.tick - (e.dirtySince ?? 0) > (kind === 'hotel' ? 240 : HOUSEKEEPING.pestsAfter)) {
       e.pests = true;
-      game.notify(`Pests in a ${def.name} on floor ${e.floor}. Housekeeping needed!`, 'bad');
+      pested.push(e);
     }
   }
+  if (pested.length) game.notify(pested.length === 1 ? `Pests in a ${ROOMS[pested[0].type].name} on floor ${pested[0].floor}. Housekeeping needed!` : `Pests in ${pested.length} rooms that nobody cleaned. Hire more housekeepers!`, 'bad');
+  nightlyHousekeeping(game, hour);
   game.avgSat = satN ? satSum / satN : 70;
 
   parkCars(game);
@@ -371,6 +440,7 @@ export function daily(game) {
     const def = ROOMS[e.type];
     if (isShaft(e)) { game.spend('upkeep', def.upkeepCar * e.cars.length); continue; }
     if (def.upkeep && !e.damaged) game.spend('upkeep', def.upkeep);
+    if (def.staffWage) game.spend('upkeep', def.staffWage * staffCount(e));
     if (e.leased && !def.sale && (def.kind === 'office' || def.kind === 'residential' || def.kind === 'datacenter')) {
       game.earn('rent', def.rent * RENT_LEVELS[e.rentLevel ?? 1].mult);
       if (def.kind === 'datacenter' && e.outageMin > 0) {

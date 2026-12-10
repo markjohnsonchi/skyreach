@@ -32,6 +32,10 @@ class App {
     if (this.game && params.has('paused')) this.ui.showPauseMenu();
     if (params.has('camy')) this.renderer.cam.y = -(+params.get('camy') + 0.5) * 28;
     if (params.has('camx')) this.renderer.cam.x = +params.get('camx') * 8;
+    if (this.game && params.has('ctxmenu')) {
+      const s = [...this.game.entities.values()].find((e) => e.cars);
+      if (s) this.ui.showShaftMenu(s, innerWidth / 2 + 40, innerHeight / 2 - 60);
+    }
     if (this.game && params.has('inspect')) {
       const want = params.get('inspect');
       this.ui.inspect([...this.game.entities.values()].find((e) => e.type === want) || null);
@@ -44,6 +48,7 @@ class App {
   // Home screen: no game loaded, the demo tower living quietly behind the main menu.
   showHome() {
     this.game = null;
+    this.ui.closeContextMenu();
     this.ui.inspect(null);
     this.ui.closeModal();
     const bg = buildDemo(new Game('sandbox', 7));
@@ -52,6 +57,7 @@ class App {
     this.renderer.setGame(bg);
     this.renderer.overlay = 'none';
     this.renderer.ghost = null;
+    this.renderer.showHandles = false;
     this.renderer.cam.zoom = Math.max(this.renderer.cam.zoom, 1.3);
     document.body.classList.add('menu');
     document.getElementById('toasts').innerHTML = '';
@@ -68,7 +74,7 @@ class App {
     if (demo) buildDemo(g);
     this.attach(g);
     if (demo) g.notify('Welcome to the demo tower. Try the Mood, Power and Traffic overlays, and click an elevator to change its zoning.', 'info');
-    else g.notify('Start by dragging a Lobby along the ground floor, then add Stairs or an Elevator.', 'info');
+    else g.notify('Start by dragging a Lobby along the ground floor. Under it, build an Electric Substation (power) and a Water Pump Room (water): both are critical. Then add Stairs or an Elevator, and a Housekeeping room once tenants move in: every occupied unit needs cleaning nightly.', 'info');
   }
 
   attach(g) {
@@ -77,6 +83,7 @@ class App {
     document.body.classList.remove('menu');
     g.listeners.add((n) => this.ui.toast(n));
     this.renderer.setGame(g);
+    this.renderer.showHandles = true;
     this.ui.inspect(null);
     this.ui.buildPalette();
     this.setSpeed(1);

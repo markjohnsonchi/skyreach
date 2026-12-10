@@ -4,7 +4,7 @@ Thanks for helping build Skyreach!
 
 ## Getting started
 
-1. Clone the repo and run `python3 -m http.server 8642` (or any static server) in it.
+1. Clone the repo and run `python3 serve.py` (or any static server) in it.
 2. Open `http://localhost:8642/?demo` to load the demo tower with every system running.
 3. Run `./tests/run.sh` before and after your change.
 

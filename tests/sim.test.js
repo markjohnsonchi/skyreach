@@ -1,11 +1,12 @@
 // Headless simulation tests. Run with:  ./tests/run.sh   (uses macOS JavaScriptCore `jsc`; any ESM runtime works)
 import { Game } from '../src/game.js';
 import { buildDemo } from '../src/demo.js';
-import { place, checkPlacement, demolish, canDemolish } from '../src/world.js';
+import { place, checkPlacement, demolish, canDemolish, entityAt } from '../src/world.js';
 import { findRoute } from '../src/transit.js';
 import { serialize, deserialize } from '../src/save.js';
 import { TICKS_PER_DAY, ROOMS } from '../src/config.js';
 import { ignite } from '../src/events.js';
+import { staffCount, hireStaff, dismissStaff } from '../src/agents.js';
 import { computeServices, refreshVenues, parkCars } from '../src/economy.js';
 
 const log = globalThis.print || console.log;
@@ -15,6 +16,9 @@ function test(name, fn) {
   catch (e) { failures++; log(`  FAIL ${name}\n       ${e.message}`); }
 }
 function assert(cond, msg) { if (!cond) throw new Error(msg); }
+
+// Critical utilities under a lobby that starts at x: a substation and a water pump room in the basement.
+function utilities(g, x) { assert(place(g, 'substation', -1, x, 8) && place(g, 'pump', -1, x + 8, 6), 'utilities placed'); }
 
 test('placement rules', () => {
   const g = new Game('climb', 1);
@@ -43,7 +47,7 @@ test('routing via stairs and elevators', () => {
   place(g, 'lobby', 0, 0, 20);
   for (let f = 1; f <= 6; f++) place(g, 'office', f, 0, 9);
   assert(findRoute(g, 0, 3) === null, 'no route without transit');
-  for (let f = 0; f <= 1; f++) place(g, 'stairs', f, 20, 3);
+  for (let f = 0; f <= 1; f++) assert(place(g, 'stairs', f, 3, 3), `stairs in front of floor ${f}`);
   assert(findRoute(g, 0, 2)?.length === 2, 'two flights of stairs');
   place(g, 'elevator', 0, 30, 4, 6);
   const r = findRoute(g, 0, 6);
@@ -72,6 +76,7 @@ test('demo tower simulates 3 days without stuck people', () => {
 test('climb scenario: a small starter tower leases and earns', () => {
   const g = new Game('climb', 4);
   place(g, 'lobby', 0, 20, 60);
+  utilities(g, 20);
   assert(place(g, 'elevator', 0, 80, 4, 8), 'elevator placed');
   for (let f = 1; f <= 8; f++) { place(g, 'office', f, 22, 9); place(g, 'office', f, 31, 9); place(g, 'apartment', f, 44, 12); }
   place(g, 'cafe', 1, 56, 10);
@@ -109,19 +114,127 @@ test('save and load round trip', () => {
 const ents = (g, type) => [...g.entities.values()].filter((e) => e.type === type);
 const run = (g, n) => { for (let i = 0; i < n; i++) g.step(); };
 
+test('utilities: no substation means no power; pumps supply water within reach and capacity', () => {
+  const g = new Game('sandbox', 41);
+  place(g, 'lobby', 0, 0, 60);
+  const el = place(g, 'elevator', 0, 50, 4, 20);
+  for (let f = 1; f <= 40; f++) place(g, 'apartment', f, 0, 12);
+  run(g, 20);
+  assert(g.power.offline && ents(g, 'lobby')[0].powered === false, 'no substation: lobby unpowered');
+  el.cars[0].passengers.push({ id: -1, elevTo: 10, state: 'riding', si: 0, floor: 0, x: 0 });
+  const f0 = el.cars[0].floor; run(g, 20);
+  assert(el.cars[0].floor === f0, 'elevators stop without power');
+  assert(ents(g, 'apartment').every((a) => a.watered === false), 'no pump: every home is dry');
+  assert(!checkPlacement(g, 'substation', 3, 20, 8).ok, 'substation must be ground floor or basement');
+  place(g, 'substation', -1, 10, 8);
+  place(g, 'pump', -1, 18, 6);
+  run(g, 20);
+  assert(!g.power.offline && ents(g, 'lobby')[0].powered, 'substation restores power');
+  const apts = ents(g, 'apartment');
+  assert(apts.filter((a) => a.watered).length === 29 && !apts.find((a) => a.floor === 30).watered, `pump on −1 reaches floor 29 (${apts.filter((a) => a.watered).length})`);
+  for (let f = 1; f <= 29; f++) { place(g, 'apartment', f, 12, 12); place(g, 'apartment', f, 24, 12); }
+  run(g, 20);
+  assert(g.water.served === 60 && g.water.dry === 38, `one pump serves 60 rooms (${g.water.served}/${g.water.users})`);
+  place(g, 'pump', -1, 24, 6);
+  run(g, 20);
+  assert(g.water.served === 87, `two pumps serve every home in reach (${g.water.served})`);
+  for (let i = 0; i < 24; i++) run(g, 60);
+  assert(apts.every((a) => !a.leased || a.watered), 'dry homes never lease');
+});
+
+test('housekeeping: nightly cleans, 10 rooms per housekeeper per shift, hire 2→6', () => {
+  const g = new Game('sandbox', 51);
+  place(g, 'lobby', 0, 0, 60);
+  utilities(g, 0);
+  const hk = place(g, 'housekeeping', 0, 50, 6) || place(g, 'housekeeping', 1, 50, 6);
+  place(g, 'elevator', 0, 40, 4, 4);
+  const offices = [];
+  for (let f = 1; f <= 4; f++) for (let x = 0; x + 9 <= 36; x += 9) offices.push(place(g, 'office', f, x, 9));
+  const wc = place(g, 'restroom', 1, 36, 4);
+  for (const o of offices) o.leased = true;   // 16 offices + 1 restroom = 17 nightly cleans
+  assert(hk && staffCount(hk) === 2, 'housekeeping starts with 2');
+  assert(!dismissStaff(g, hk), 'cannot go below 2');
+  const until = (h) => { do g.step(); while (g.minuteOfDay !== h * 60 + 1); };
+  until(22);
+  assert(offices.every((o) => o.dirty) && wc.dirty, 'every occupied unit and restroom needs a nightly clean');
+  until(8);
+  const cleaned = g.agents.filter((a) => a.kind === 'housekeeper').reduce((n, a) => n + (a.cleaned || 0), 0);
+  assert(cleaned <= 20 && cleaned > 0, `2 housekeepers clean at most 20 rooms a shift (${cleaned})`);
+  for (let i = 0; i < 4; i++) assert(hireStaff(g, hk), 'hire');
+  assert(!hireStaff(g, hk) && staffCount(hk) === 6, 'max 6 housekeepers');
+  assert(g.agents.filter((a) => !a.dead && a.kind === 'housekeeper').length === 6, 'six housekeeper agents');
+  until(22); until(8);
+  assert(offices.every((o) => !o.overdue) && !wc.overdue, '6 housekeepers keep up with 17 rooms');
+  // Restrooms that miss their clean close until cleaned.
+  wc.dirty = true; wc.overdue = true;
+  assert(dismissStaff(g, hk) && staffCount(hk) === 5, 'let one go');
+});
+
 test('stairs: at most 4 flights in a row; escalators up to 7', () => {
   for (const [type, ok, refused] of [['stairs', 4, 5], ['escalator', 7, 8]]) {
     const g = new Game('sandbox', 10);
     place(g, 'lobby', 0, 0, 30);
+    for (let f = 1; f <= 9; f++) place(g, 'office', f, 9, 9);
     for (let f = 0; f <= 8; f++) assert(place(g, type, f, 10, ROOMS[type].w), `${type} ${f}`);
     assert(findRoute(g, 0, ok)?.length === ok, `${ok} ${type} ok`);
     assert(findRoute(g, 0, refused) === null, `${refused} ${type} in a row refused`);
   }
 });
 
+test('stairs and escalators stand in front of rooms without replacing them', () => {
+  const g = new Game('sandbox', 21);
+  const lobby = place(g, 'lobby', 0, 0, 30);
+  const off = place(g, 'office', 1, 0, 9);
+  const st = place(g, 'stairs', 0, 4, 3);
+  assert(st && g.entities.has(lobby.id), 'lobby is not carved by stairs');
+  assert(place(g, 'escalator', 1, 2, 4) && g.entities.has(off.id), 'escalator in front of an office keeps the office');
+  assert(off.w === 9 && lobby.w === 30, 'rooms keep their full width');
+  assert(!checkPlacement(g, 'stairs', 0, 5, 3).ok, 'stairs cannot overlap stairs');
+  assert(!checkPlacement(g, 'stairs', 3, 20, 3).ok, 'stairs need support');
+  assert(entityAt(g, 0, 5) === st, 'clicking the stairs selects them');
+  assert(demolish(g, st) && g.entities.has(lobby.id), 'demolishing stairs leaves the lobby');
+  place(g, 'elevator', 0, 20, 4, 2);
+  assert(!checkPlacement(g, 'stairs', 1, 19, 3).ok, 'stairs cannot block a shaft');
+});
+
+test('elevators extend above/below for 10% per floor, up to 30 floors', () => {
+  const g = new Game('sandbox', 22);
+  place(g, 'lobby', 0, 0, 40);
+  utilities(g, 0);
+  const el = place(g, 'elevator', 0, 10, 4, 10);
+  const base = ROOMS.elevator.cost;
+  const c = checkPlacement(g, 'elevator', 11, 10, 4, 11);
+  assert(c.ok && c.extends === el.id && c.cost === base * 0.1, `one floor above costs 10% (${c.cost})`);
+  const m = g.money;
+  assert(place(g, 'elevator', 11, 11, 4, 14) === el, 'extends the same shaft (x snaps to it)');
+  assert(el.top === 14 && el.served[14] && g.money === m - base * 0.1 * 4, 'four floors added for 40%');
+  assert(entityAt(g, 13, 11) === el, 'new floors belong to the shaft');
+  assert(!checkPlacement(g, 'elevator', 15, 10, 4, 30).ok, 'total span capped at 30 floors');
+  assert(checkPlacement(g, 'elevator', 15, 10, 4, 29).ok, 'exactly 30 floors is fine');
+  for (let i = 0; i < 300; i++) g.step();
+  assert(findRoute(g, 0, 14)?.[0]?.kind === 'elev', 'route uses the extended floors');
+});
+
+test('elevator speed upgrades make cars faster', () => {
+  const travel = (lv) => {
+    const g = new Game('sandbox', 23);
+    place(g, 'lobby', 0, 0, 40);
+    utilities(g, 0);
+    const el = place(g, 'elevator', 0, 10, 4, 20);
+    el.speedLv = lv; el.park = 'stay';
+    el.cars[0].passengers.push({ id: -1, elevTo: 20, state: 'riding', si: 0, floor: 0, x: 0 });
+    let n = 0;
+    while (el.cars[0].floor < 20 && n < 500) { g.step(); n++; }
+    return n;
+  };
+  const slow = travel(0), fast = travel(4);
+  assert(fast < slow * 0.7, `upgraded car is faster (${slow} → ${fast} ticks)`);
+});
+
 test('express elevators stop only at lobby floors; standard max 30 floors', () => {
   const g = new Game('sandbox', 12);
   place(g, 'lobby', 0, 0, 40);
+  utilities(g, 0);
   assert(!checkPlacement(g, 'elevator', 0, 10, 4, 30).ok, 'standard elevator spanning 31 floors refused');
   for (let f = 1; f <= 30; f++) place(g, f % 15 === 0 ? 'lobby' : 'office', f, 0, f % 15 === 0 ? 40 : 9);
   const ex = place(g, 'express', 0, 20, 6, 30);
@@ -134,6 +247,7 @@ test('express elevators stop only at lobby floors; standard max 30 floors', () =
 test('max 3 vehicles per trip and service elevators are staff-only', () => {
   const g = new Game('sandbox', 13);
   place(g, 'lobby', 0, 0, 60);
+  utilities(g, 0);
   const zones = [[0, 2], [2, 4], [4, 6], [6, 8]];
   zones.forEach(([a, b], i) => {
     const s = place(g, 'elevator', 0, 10 + i * 6, 4, 8);
@@ -154,6 +268,7 @@ test('hotels: pay at checkout, housekeeping cleans, neglect breeds pests', () =>
   for (const withHk of [true, false]) {
     const g = new Game('sandbox', 20);
     place(g, 'lobby', 0, 0, 60);
+    utilities(g, 0);
     place(g, 'elevator', 0, 30, 4, 3);
     for (let f = 1; f <= 3; f++) for (let x = 0; x < 30; x += 6) place(g, 'twin', f, x, 6);
     if (withHk) place(g, 'housekeeping', 1, 34, 6);
@@ -170,6 +285,7 @@ test('hotels: pay at checkout, housekeeping cleans, neglect breeds pests', () =>
 test('condos sell once; unhappy owners force a buyback', () => {
   const g = new Game('sandbox', 21);
   place(g, 'lobby', 0, 0, 40);
+  utilities(g, 0);
   place(g, 'elevator', 0, 30, 4, 5);
   for (let f = 1; f <= 5; f++) place(g, 'condo', f, 0, 12);
   g.market.residential = 1.8;
@@ -245,6 +361,7 @@ test('Lobby - 2 FLR spans two floors, supports rooms above and is carved by elev
 test('parking: square stalls, 5 cars of demand each, filled by people present', () => {
   const g = new Game('sandbox', 31);
   place(g, 'lobby', 0, 0, 60);
+  utilities(g, 40);
   assert(!checkPlacement(g, 'parking', -1, 0, 10).ok, 'width must be whole stalls');
   const deck = place(g, 'parking', -1, 0, 30);
   assert(deck, 'ten-stall deck');

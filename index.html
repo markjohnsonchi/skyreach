@@ -44,6 +44,21 @@
     <div id="hint"></div>
     <div id="modal" class="hidden"><div class="modal-body"></div></div>
   </div>
+  <script>
+    // If the game fails to start (often a stale browser cache after an update), say so instead of showing a black screen.
+    (function () {
+      function show(msg) {
+        if (document.getElementById('bootfail')) return;
+        var d = document.createElement('div');
+        d.id = 'bootfail';
+        d.innerHTML = '<b>Skyreach hit an error.</b><br>If you just updated the game, do a hard refresh (Cmd+Shift+R / Ctrl+Shift+R).<pre></pre><button onclick="location.reload()">Reload</button>';
+        d.querySelector('pre').textContent = msg;
+        document.body.appendChild(d);
+      }
+      window.addEventListener('error', function (e) { show(e.message + (e.filename ? '\n' + e.filename.split('/').slice(-2).join('/') + ':' + e.lineno : '')); });
+      window.addEventListener('unhandledrejection', function (e) { show(String(e.reason && e.reason.stack || e.reason)); });
+    })();
+  </script>
   <script type="module" src="src/main.js"></script>
 </body>
 </html>

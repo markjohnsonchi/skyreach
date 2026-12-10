@@ -1,5 +1,5 @@
 // Canvas renderer: sky, skyline, the cut-away tower, people, overlays and build previews.
-import { UNIT_W as U, FLOOR_H as H, ROOMS, TICKS_PER_DAY, TIERS, isShaft, STALL_W, stallsOf } from './config.js';
+import { UNIT_W as U, FLOOR_H as H, ROOMS, TICKS_PER_DAY, TIERS, isShaft, STALL_W, stallsOf, PEDESTRIAN } from './config.js';
 import { solarExposed } from './economy.js';
 import { waitingCount, capacityOf } from './transit.js';
 import { Rng } from './rng.js';
@@ -79,6 +79,55 @@ export class Renderer {
     return { ux: Math.floor(p.x / U), fx: p.x / U, floor: Math.floor(-p.y / H) };
   }
 
+  // Extension handles: a small arrow tab centred on the top and bottom edge of every elevator shaft.
+  // Kept a constant size on screen so they stay grabbable at any zoom.
+  handleRects(s) {
+    const z = this.cam.zoom, hw = 7 / z, hh = 6 / z, cx = (s.x + s.w / 2) * U;
+    const top = -(s.top + 1) * H, bot = -s.floor * H;
+    return [
+      { end: 'top', x: cx - hw, y: top - 2 * hh - 1 / z, w: 2 * hw, h: 2 * hh },
+      { end: 'bottom', x: cx - hw, y: bot + 1 / z, w: 2 * hw, h: 2 * hh },
+    ];
+  }
+
+  handleAt(sx, sy) {
+    if (!this.game || !this.showHandles) return null;
+    const p = this.toWorld(sx, sy), pad = 3 / this.cam.zoom;
+    for (const s of this.game.entities.values()) {
+      if (!isShaft(s)) continue;
+      for (const r of this.handleRects(s))
+        if (p.x >= r.x - pad && p.x <= r.x + r.w + pad && p.y >= r.y - pad && p.y <= r.y + r.h + pad) return { shaft: s, end: r.end };
+    }
+    return null;
+  }
+
+  drawHandles(view) {
+    const { ctx } = this;
+    const z = this.cam.zoom;
+    for (const s of this.game.entities.values()) {
+      if (!isShaft(s)) continue;
+      if ((s.x + s.w) * U < view.x0 || s.x * U > view.x1) continue;
+      for (const r of this.handleRects(s)) {
+        if (r.y > view.y1 || r.y + r.h < view.y0) continue;
+        const hot = this.hoverHandle && this.hoverHandle.shaft === s && this.hoverHandle.end === r.end;
+        ctx.fillStyle = hot ? 'rgba(255,200,87,0.95)' : 'rgba(18,22,32,0.82)';
+        ctx.beginPath();
+        ctx.roundRect ? ctx.roundRect(r.x, r.y, r.w, r.h, 2.5 / z) : ctx.rect(r.x, r.y, r.w, r.h);
+        ctx.fill();
+        ctx.strokeStyle = hot ? '#fff3cf' : 'rgba(160,190,230,0.7)';
+        ctx.lineWidth = 1 / z;
+        ctx.stroke();
+        const cx = r.x + r.w / 2, cy = r.y + r.h / 2, a = 3.2 / z;
+        ctx.fillStyle = hot ? '#1a1406' : '#e9f0fa';
+        ctx.beginPath();
+        if (r.end === 'top') { ctx.moveTo(cx - a, cy + a * 0.6); ctx.lineTo(cx + a, cy + a * 0.6); ctx.lineTo(cx, cy - a * 0.7); }
+        else { ctx.moveTo(cx - a, cy - a * 0.6); ctx.lineTo(cx + a, cy - a * 0.6); ctx.lineTo(cx, cy + a * 0.7); }
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+  }
+
   zoomAt(sx, sy, factor) {
     const before = this.toWorld(sx, sy);
     this.cam.zoom = Math.max(0.25, Math.min(5, this.cam.zoom * factor));
@@ -120,13 +169,15 @@ export class Renderer {
 
     const night = light < 0.5;
     const labels = z * H >= 34;
-    for (const e of game.entities.values()) {
-      if (isShaft(e)) continue;
+    // Rooms first, then stairs/escalators standing in front of them.
+    for (const pass of [false, true]) for (const e of game.entities.values()) {
+      if (isShaft(e) || PEDESTRIAN.has(e.type) !== pass) continue;
       const x = e.x * U, y = -((e.top ?? e.floor) + 1) * H, w = e.w * U;
       if (x > view.x1 || x + w < view.x0 || y > view.y1 || -e.floor * H < view.y0) continue;
       this.drawRoom(e, x, y, w, night, labels);
     }
     for (const e of game.entities.values()) if (isShaft(e)) this.drawShaft(e, view, labels, alpha);
+    if (this.showHandles) this.drawHandles(view);
     this.drawAgents(view, alpha);
     this.drawOverlay(view);
     this.drawGhost();
@@ -269,10 +320,10 @@ export class Renderer {
     switch (e.type) {
       case 'escalator': {
         ctx.fillStyle = '#e9eef3';
-        const n = 6;
+        const n = 8, x0 = 3, x1 = w - 4;
         for (let i = 0; i < n; i++) {
           const f = ((i / n + (t % 12) / 12 / n) % 1);
-          ctx.fillRect(x + 1 + f * (w - 4), y + 22 - f * 20, 2, 1);
+          ctx.fillRect(x + x0 + f * (x1 - x0), y + 24.3 - f * 20, 1.4, 0.4);
         }
         break;
       }
@@ -321,7 +372,7 @@ export class Renderer {
     if (!occupied && leasable) { ctx.fillStyle = 'rgba(40,44,56,0.35)'; ctx.fillRect(x, y + 2, w, hh - 4); }
     if (night && !lit) { ctx.fillStyle = 'rgba(8,12,28,0.58)'; ctx.fillRect(x, y, w, hh); }
     if (e.powered === false) { ctx.fillStyle = 'rgba(10,10,20,0.55)'; ctx.fillRect(x, y, w, hh); }
-    if (e.dirty && kind === 'hotel') { ctx.fillStyle = '#7a5b2a'; for (let i = 0; i < 5; i++) ctx.fillRect(x + 6 + i * 5, fy - 1 - (i % 2), 2, 1); }
+    if (e.dirty && (kind === 'hotel' || e.overdue)) { ctx.fillStyle = '#7a5b2a'; for (let i = 0; i < 5; i++) ctx.fillRect(x + 6 + i * 5, fy - 1 - (i % 2), 2, 1); }
     if (e.pests) { ctx.fillStyle = '#2a1a0a'; for (let i = 0; i < e.w * 2; i++) ctx.fillRect(x + ((i * 37 + t) % (w - 2)), y + H - 4 - (i * 13 % 9), 1.6, 1); }
     if (e.fire) this.drawFire(x, y, w, t);
 
@@ -332,8 +383,9 @@ export class Renderer {
       if (leasable && !e.leased) tag = def.sale ? 'FOR SALE' : 'FOR LEASE';
       else if (e.fire) tag = 'FIRE!';
       else if (e.pests) tag = 'PESTS';
-      else if (e.dirty) tag = 'NEEDS CLEANING';
+      else if (e.dirty && (kind === 'hotel' || e.overdue)) tag = kind === 'restroom' ? 'CLOSED: DIRTY' : 'NEEDS CLEANING';
       else if (e.powered === false) tag = 'NO POWER';
+      else if (e.watered === false) tag = 'NO WATER';
       else if (e.accessible === false && !['parking', 'battery', 'recycling', 'stairs', 'escalator'].includes(kind)) tag = 'NO ACCESS';
       if (tag) {
         const fs = Math.min(5, 11 / this.cam.zoom);
@@ -569,6 +621,7 @@ export class Renderer {
         ctx.fillRect(e.x * U, -(e.top + 1) * H, e.w * U, (e.top - e.floor + 1) * H);
         continue;
       }
+      if (PEDESTRIAN.has(e.type)) continue;
       const def = ROOMS[e.type];
       const x = e.x * U, y = -((e.top ?? e.floor) + 1) * H, w = e.w * U, hh = ((e.top ?? e.floor) - e.floor + 1) * H;
       if (x > view.x1 || x + w < view.x0 || y > view.y1 || y + H < view.y0) continue;
@@ -581,6 +634,11 @@ export class Renderer {
         else if (def.kind === 'battery') color = 'rgba(120,230,140,0.7)';
         else if (e.powered === false) color = 'rgba(230,40,40,0.75)';
         else if (def.power) color = `rgba(255,190,60,${Math.min(0.7, 0.1 + def.power / 40)})`;
+        else color = 'rgba(30,30,40,0.5)';
+      } else if (ov === 'water') {
+        if (def.kind === 'pump') color = e.powered === false ? 'rgba(230,40,40,0.8)' : 'rgba(60,170,255,0.9)';
+        else if (e.watered === false) color = 'rgba(230,40,40,0.75)';
+        else if (e.watered) color = 'rgba(90,190,255,0.5)';
         else color = 'rgba(30,30,40,0.5)';
       } else if (ov === 'traffic') {
         color = e.accessible === false ? 'rgba(230,40,40,0.7)' : 'rgba(20,25,40,0.45)';
@@ -607,7 +665,7 @@ export class Renderer {
     ctx.strokeRect(x, y, w, h);
     const z = this.cam.zoom;
     ctx.font = `600 ${11 / z}px Inter, system-ui, sans-serif`;
-    const text = gh.ok ? `$${gh.cost.toLocaleString('en-US')}` : gh.reason;
+    const text = gh.label || (gh.ok ? `$${gh.cost.toLocaleString('en-US')}` : gh.reason);
     const tw = ctx.measureText(text).width;
     ctx.fillStyle = 'rgba(12,14,20,0.85)';
     ctx.fillRect(x, y - 18 / z, tw + 10 / z, 15 / z);

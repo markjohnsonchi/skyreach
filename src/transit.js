@@ -16,6 +16,8 @@ export function invalidateRoutes(game) {
 
 export const shaftUsable = (s) => s.cars.some((c) => !c.broken);
 export const capacityOf = (s) => ROOMS[s.type].capacity;
+// Car speed multiplier: the shaft type's base speed, +25% per purchased speed upgrade.
+export const speedOf = (s) => ROOMS[s.type].speed * (1 + 0.25 * (s.speedLv || 0));
 
 // Express cars only open their doors at lobby floors (ground, sky lobbies) and in the basement.
 export function canStop(s, f) {
@@ -123,7 +125,7 @@ export function findRoute(game, from, to, staff = false) {
     }
     if (cur.legs < MAX_VEHICLE_LEGS) {
       for (const s of shaftsAt.get(cur.f) || []) {
-        const speed = ROOMS[s.type].speed;
+        const speed = speedOf(s);
         for (let g = s.floor; g <= s.top; g++) {
           if (g === cur.f || !s.served[g]) continue;
           relax(g, cur.legs + 1, 0, ELEV_BASE + load.get(s) + (ELEV_PER_FLOOR * Math.abs(g - cur.f)) / speed,
@@ -186,6 +188,8 @@ export function tickElevators(game) {
     for (const s of shafts) {
       assignCalls(s);
       s.cars.forEach((car, i) => stepCar(game, s, car, i, rushHour));
+      // Speed upgrades: each level gives moving cars one extra movement step in four.
+      if (k < (s.speedLv || 0)) s.cars.forEach((car, i) => { if (car.moving && !car.door && !car.stopHere) stepCar(game, s, car, i, rushHour); });
     }
   }
 }
@@ -302,7 +306,7 @@ function parkFloor(s, i, rushHour) {
 }
 
 function stepCar(game, s, car, i, rushHour) {
-  if (car.broken) { car.moving = false; return; }
+  if (car.broken || game.power.offline) { car.moving = false; return; }
   if (car.door > 0) { car.door--; return; }
   const cap = capacityOf(s);
   if (Number.isInteger(car.floor)) {

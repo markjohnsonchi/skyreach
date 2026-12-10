@@ -1,6 +1,6 @@
 // Mouse, trackpad and keyboard handling: camera control and the build tools.
 import { ROOMS, UNIT_W, FLOOR_H } from './config.js';
-import { checkPlacement, place, entityAt } from './world.js';
+import { checkPlacement, place, entityAt, findShaftExtension } from './world.js';
 
 export function attachInput(app) {
   const r = app.renderer;
@@ -20,8 +20,13 @@ export function attachInput(app) {
       return [{ floor: start.floor, x: x0, w, top: start.floor + (def.floors || 1) - 1 }];
     }
     if (def.drag === 'v') {
+      const x = start.ux - Math.floor(def.w / 2);
+      // Building right above or below a shaft of the same type extends it (10% per floor).
+      const lo = Math.min(start.floor, cur.floor), hi = Math.max(start.floor, cur.floor);
+      const ext = findShaftExtension(g, tool, lo, hi, x, def.w);
+      if (ext) return [{ floor: lo, x: ext.x, w: def.w, top: hi }];
       const top = cur.floor === start.floor ? start.floor + 1 : cur.floor;
-      return [{ floor: start.floor, x: start.ux - Math.floor(def.w / 2), w: def.w, top }];
+      return [{ floor: start.floor, x, w: def.w, top }];
     }
     const anchor = start.ux - Math.floor(def.w / 2);
     const dx = cur.fx - start.fx;
@@ -51,6 +56,18 @@ export function attachInput(app) {
     if (items.length > 1 && ev.ok) r.ghost.cost = ev.cost;
   };
 
+  // Arrow-handle extension: the span of new floors between the grabbed end and the pointer.
+  const extendSpan = (s, end, cell) => (end === 'top'
+    ? { lo: s.top + 1, hi: Math.max(s.top + 1, cell.floor) }
+    : { lo: Math.min(s.floor - 1, cell.floor), hi: s.floor - 1 });
+
+  const extendGhost = (s, end, cell) => {
+    const { lo, hi } = extendSpan(s, end, cell);
+    const c = checkPlacement(app.game, s.type, lo, s.x, s.w, hi);
+    r.ghost = { x: s.x, w: s.w, floor: lo, top: hi, ok: c.ok, reason: c.reason,
+      cost: c.cost, label: c.ok ? `+${hi - lo + 1} floor${hi > lo ? 's' : ''} · $${c.cost.toLocaleString('en-US')}` : null };
+  };
+
   const commit = (tool, start, cur) => {
     const items = plan(tool, start, cur);
     let built = 0, reason = '';
@@ -70,8 +87,11 @@ export function attachInput(app) {
     const tool = app.ui.tool;
     const base = { sx: e.offsetX, sy: e.offsetY, camX: r.cam.x, camY: r.cam.y, moved: false };
     if (e.button === 1 || spaceDown) { drag = { ...base, mode: 'pan' }; return; }
-    if (e.button === 2) { drag = { ...base, mode: 'pan-or-cancel' }; return; }
+    if (e.button === 2) { app.ui.closeContextMenu(); drag = { ...base, mode: 'pan-or-cancel' }; return; }
+    app.ui.closeContextMenu();
     if (e.button !== 0) return;
+    const h = tool !== 'demolish' && r.handleAt(e.offsetX, e.offsetY);
+    if (h) { drag = { ...base, mode: 'extend', shaft: h.shaft, end: h.end }; extendGhost(h.shaft, h.end, cell); return; }
     if (tool === 'inspect') { drag = { ...base, mode: 'pan-or-select', cell }; return; }
     if (tool === 'demolish') {
       const ent = entityAt(app.game, cell.floor, cell.ux);
@@ -94,7 +114,17 @@ export function attachInput(app) {
         canvas.classList.add('panning');
       }
       if (drag.mode === 'build') updateGhost(cell);
+      if (drag.mode === 'extend') extendGhost(drag.shaft, drag.end, cell);
       app.ui.tooltip(null);
+      return;
+    }
+    const h = app.ui.tool !== 'demolish' && r.handleAt(e.offsetX, e.offsetY);
+    r.hoverHandle = h || null;
+    canvas.classList.toggle('extend', !!h);
+    if (h) {
+      r.ghost = null;
+      const d = ROOMS[h.shaft.type];
+      app.ui.tooltipText(`<b>Extend ${d.name}</b><br>Drag ${h.end === 'top' ? 'up' : 'down'} (or click for one floor)<br>$${Math.round(d.cost * 0.1).toLocaleString('en-US')} per floor · max ${d.maxSpan} floors`, e.offsetX, e.offsetY);
       return;
     }
     updateGhost(cell);
@@ -109,8 +139,24 @@ export function attachInput(app) {
     const cell = r.cellAt(e.offsetX, e.offsetY);
     canvas.classList.remove('panning');
     if (drag.mode === 'pan-or-select' && !drag.moved) app.ui.inspect(entityAt(app.game, cell.floor, cell.ux));
-    if (drag.mode === 'pan-or-cancel' && !drag.moved) app.ui.setTool('inspect');
+    if (drag.mode === 'pan-or-cancel' && !drag.moved) {
+      // Right-click on an elevator opens its options menu; elsewhere it cancels the build tool.
+      const ent = entityAt(app.game, cell.floor, cell.ux);
+      if (ent && ent.cars) app.ui.showShaftMenu(ent, e.clientX, e.clientY);
+      else app.ui.setTool('inspect');
+    }
     if (drag.mode === 'build') commit(app.ui.tool, drag.start, cell);
+    if (drag.mode === 'extend') {
+      const s = drag.shaft;
+      const { lo, hi } = extendSpan(s, drag.end, cell);
+      const c = checkPlacement(app.game, s.type, lo, s.x, s.w, hi);
+      if (c.ok && app.game.entities.has(s.id)) {
+        place(app.game, s.type, lo, s.x, s.w, hi);
+        app.ui.toast({ msg: `${ROOMS[s.type].name} extended to floors ${s.floor}–${s.top}.`, tone: 'good' });
+        if (app.ui.inspected === s) app.ui.inspect(s);
+      } else app.ui.toast({ msg: c.reason, tone: 'warn' });
+      r.ghost = null;
+    }
     drag = null;
     updateGhost(cell);
   });
@@ -131,6 +177,7 @@ export function attachInput(app) {
     const k = e.key.toLowerCase();
     if ((e.metaKey || e.ctrlKey) && k === 's') { e.preventDefault(); app.saveGame(); return; }
     if (k === 'escape') {
+      if (app.ui.closeContextMenu()) return;
       if (app.modalOpen) app.ui.closeModal();
       else if (app.ui.tool !== 'inspect') app.ui.setTool('inspect');
       else if (app.ui.inspected) app.ui.inspect(null);

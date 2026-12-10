@@ -15,6 +15,9 @@ export const ELEV_SUBSTEPS = 4;     // elevator updates per tick: cars move 2 fl
 export const CAR_SPEED = 0.5;       // floors per substep (keep a divisor of 1)
 export const DOOR_TICKS = 2;        // substeps the doors stay open
 export const MAX_CARS = 8;
+export const EXTEND_RATE = 0.1;    // extending a shaft costs 10% of its base price per added floor
+export const SPEED_UPGRADE_RATE = 0.1; // each speed upgrade costs 10% of the base price
+export const MAX_SPEED_LV = 4;     // +25% car speed per level
 export const WAIT_STRESS_AFTER = 6;  // minutes of waiting before stress builds
 
 // Rating ladder. Population thresholds follow the genre's classic 300 / 1,000 / ~5,000 / ~10,000 curve,
@@ -150,25 +153,42 @@ export const ROOMS = {
                  desc: 'Floor −3 or deeper, one per tower. Floods the lower levels with shoppers. Needed for Tier 5.' },
   maintenance: { name: 'Maintenance Hub', cat: 'Services', w: 8, cost: 30000, tier: 1, kind: 'maintenance', staff: 3, upkeep: 450, power: 2, color: '#e0b14a',
                  desc: '3 mechanics who travel to broken elevator cars and fix them.' },
-  housekeeping:{ name: 'Housekeeping', cat: 'Services', w: 6, cost: 25000, tier: 2, kind: 'housekeeping', staff: 4, upkeep: 300, power: 1, color: '#9fd3c7',
-                 desc: '4 housekeepers clean hotel rooms between 10:00 and 18:00. Without them, hotels get pests.' },
+  housekeeping:{ name: 'Housekeeping', cat: 'Services', w: 6, cost: 25000, tier: 1, kind: 'housekeeping', staff: 2, maxStaff: 6, hireCost: 8000, staffWage: 90, upkeep: 120, power: 1, color: '#9fd3c7',
+                 desc: 'Starts with 2 housekeepers (hire up to 6). Each cleans up to 10 rooms per shift: every occupied office, shop, café, restaurant, home and restroom nightly (22:00–08:00), and hotel rooms after checkout (10:00–18:00).' },
   security:    { name: 'Security Office', cat: 'Services', w: 6, cost: 40000, tier: 2, kind: 'security', staff: 4, upkeep: 400, power: 1.5, color: '#5d7896',
                  desc: '4 officers who rush to fires. Spread them out: they have to travel. Needed for Tier 3.' },
   clinic:      { name: 'Medical Clinic', cat: 'Services', w: 10, cost: 80000, tier: 3, kind: 'clinic', upkeep: 500, power: 3, color: '#e7eef5',
                  desc: 'Covers medical needs for 1,000 people. Demand appears past 800 population.' },
   recycling:   { name: 'Recycling Center', cat: 'Services', w: 10, cost: 60000, tier: 3, kind: 'recycling', placement: 'basement', upkeep: 350, power: 4, color: '#6f9a6a',
                  desc: 'Basement only. Handles waste for 900 people. Demand appears past 800 population.' },
+  restroom:    { name: 'Restrooms', cat: 'Services', w: 4, cost: 10000, tier: 1, kind: 'restroom', upkeep: 60, power: 0.3, color: '#bfe3ef',
+                 desc: 'Raises satisfaction of offices on its floor and the floors next to it. Needs water.' },
   garden:      { name: 'Sky Garden', cat: 'Services', w: 10, cost: 20000, tier: 2, kind: 'garden', upkeep: 80, power: 1, color: '#7cc47f',
                  desc: 'Raises satisfaction of everyone within 3 floors.' },
-  solar:       { name: 'Solar Array', cat: 'Energy', w: 6, cost: 18000, tier: 1, kind: 'solar', placement: 'roof', color: '#3d5a80',
+  substation:  { name: 'Electric Substation', cat: 'Utilities', w: 8, cost: 60000, tier: 1, kind: 'substation', placement: 'low', critical: true, capacity: 400, upkeep: 300, color: '#c9a227',
+                 desc: 'CRITICAL. Ground floor or basement. Steps grid power down for the tower and distributes up to 400 kW. Without one, nothing in the tower runs: no lights, no elevators.' },
+  pump:        { name: 'Water Pump Room', cat: 'Utilities', w: 6, cost: 40000, tier: 1, kind: 'pump', critical: true, serves: 60, lift: 30, upkeep: 200, power: 4, color: '#3f8fc4',
+                 desc: 'CRITICAL. Supplies water to 60 rooms up to 30 floors above it; add booster pump rooms higher up. Homes, hotel rooms, restaurants, restrooms and housekeeping cannot operate without water. Needs power.' },
+  solar:       { name: 'Solar Array', cat: 'Utilities', w: 6, cost: 18000, tier: 1, kind: 'solar', placement: 'roof', color: '#3d5a80',
                  desc: 'Needs open sky above it. Produces up to 30 kW around noon.' },
-  battery:     { name: 'Battery Bank', cat: 'Energy', w: 5, cost: 45000, tier: 3, kind: 'battery', placement: 'basement', storage: 400, color: '#4f7d5c',
+  battery:     { name: 'Battery Bank', cat: 'Utilities', w: 5, cost: 45000, tier: 3, kind: 'battery', placement: 'basement', storage: 400, color: '#4f7d5c',
                  desc: 'Stores 400 kWh. Charges off-peak or from solar, discharges at peak and during shortages.' },
   spire:       { name: 'Sky Spire', cat: 'Landmark', w: 20, cost: 3000000, tier: 5, kind: 'commercial', landmark: true, placement: 'top', unique: true, spend: 30, capacity: 60, open: [9, 23], visitRate: 0.18, upkeep: 1500, power: 12, color: '#9ad0ff',
                  desc: 'Observation deck crowning floor 100. Tourists pour in. Earns Landmark status.' },
 };
 
-export const CATEGORIES = ['Core', 'Work', 'Living', 'Commerce', 'Services', 'Energy', 'Landmark'];
+export const CATEGORIES = ['Core', 'Work', 'Living', 'Commerce', 'Services', 'Utilities', 'Landmark'];
+
+// Rooms that cannot operate without running water.
+// Nightly housekeeping: which rooms need a clean every night, and the housekeepers' shifts.
+export const HOUSEKEEPING = { perShift: 10, nightStart: 22, nightEnd: 8, dayStart: 10, dayEnd: 18, pestsAfter: 20 * 60 };
+export const needsNightlyClean = (e) => {
+  const k = ROOMS[e.type]?.kind;
+  return k === 'restroom' || k === 'commercial' && !ROOMS[e.type].landmark || ((k === 'office' || k === 'residential') && e.leased);
+};
+
+export const WATER_KINDS = new Set(['residential', 'hotel', 'housekeeping', 'restroom']);
+export const needsWater = (type) => WATER_KINDS.has(ROOMS[type]?.kind) || ROOMS[type]?.group === 'restaurant' || type === 'restaurant';
 
 export const STALL_W = 3;            // parking stall width in units (square: 24 px wide × 24 px tall)
 export const stallsOf = (e) => Math.floor(e.w / STALL_W);

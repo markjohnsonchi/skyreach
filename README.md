@@ -11,7 +11,7 @@ Skyreach is an original game in the classic tower-sim genre. Its mechanics are r
 - **Needs.** Noise, distance to transit, and medical, recycling and parking coverage. Each room shows its top complaints, so unhappiness is never hidden.
 - **Grand lobbies and real parking.** A double-height *Lobby - 2 FLR* calms elevator crowds. Parking is built stall by stall: each square stall holds one visible car and covers demand for 5 cars.
 - **Hazards.** Spreading fires that security officers must physically reach, plus breakdowns, storms and heatwaves.
-- **Energy grid.** Peak pricing, solar that needs open sky, battery arbitrage and brownouts.
+- **Utilities.** Critical Electric Substations (no substation, no power) and Water Pump Rooms (homes, hotels, restaurants, restrooms and housekeeping need water). Peak pricing, solar that needs open sky, battery arbitrage and brownouts.
 - **Progression.** Five tiers plus a Landmark rating. Tiers 4 and 5 require a VIP critic's overnight review. Crown floor 100 with the Sky Spire.
 - **Commerce with character.** Six styles each of café, shop and restaurant (bakery, noodle bar, bookshop, electronics, sushi bar, fine dining…). Each has its own hours, spend, size and look.
 - **Retro pixel-art look.** Procedurally painted cut-away interiors at double pixel density for every room, detailed elevators (landing doors, floor numbers, cables, sliding cab doors with riders), animated people, sliding elevator doors, a day/night cycle with drifting clouds, street lamps and a lit skyline. No image assets are needed beyond the logo.
@@ -22,7 +22,7 @@ Skyreach is an original game in the classic tower-sim genre. Its mechanics are r
 No build step and no dependencies. Serve the folder with any static server:
 
 ```sh
-python3 -m http.server 8642
+python3 serve.py
 # open http://localhost:8642
 ```
 

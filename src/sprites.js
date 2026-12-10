@@ -36,7 +36,7 @@ function painter(c, S) {
     if (y + h >= 23.5 && y + h <= 25) { c.fillStyle = 'rgba(0,0,0,0.18)'; c.fillRect(X - S * 0.5, Math.round((y + h) * S) - 1, Wd + S, Math.round(0.6 * S)); }
   };
   const circ = (cx, cy, rad, col) => { c.fillStyle = col; c.beginPath(); c.arc(cx * S, cy * S, rad * S, 0, 7); c.fill(); };
-  return { r, box, circ };
+  return { r, box, circ, c, S };
 }
 
 // Shared shell: ceiling slab + cornice, textured back wall with wainscot, skirting and floor slab.
@@ -566,27 +566,116 @@ const ROOM_ART = {
     for (let x = 12; x < W - 8; x += 40) { r(x, 16, 1, 7.5, '#444'); r(x - 2, 13, 6, 3, '#666'); r(x + 3.5, 13.5, 1.5, 2, '#9fd0f5'); }
     r(0, 18, W, 0.5, '#c0c8d0');
   },
-  stairs(p, W) {
-    const { r } = p;
-    shell(p, W, '#a7aeb8', { floor: '#6a717b', wainscot: false, texture: false });
-    const n = 8;
-    for (let i = 0; i < n; i++) {
-      const sx = 1 + (i * (W - 2)) / n, sy = 24.5 - ((i + 1) * 21) / n;
-      r(sx, sy, (W - 2) / n + 0.5, 24.5 - sy, i % 2 ? '#7a828d' : '#848c97');
-      r(sx, sy, (W - 2) / n + 0.5, 0.5, '#c3c9d1');
+  substation(p, W, o) {
+    const { r, box, circ } = p;
+    shell(p, W, '#8f949a', { floor: '#4a4d52', wainscot: false });
+    // Cable trays along the ceiling with drops to the gear.
+    r(0, 3.2, W, 1, '#5d6269'); r(0, 3.2, W, 0.3, '#868c94');
+    for (let x = 2; x < W; x += 3) r(x, 3.5, 1.5, 0.4, '#2b2b2b');
+    // Two oil-filled transformers with cooling fins and porcelain bushings.
+    for (const tx of [3, 21]) {
+      if (tx + 16 > W) break;
+      box(tx, 10, 14, 14.5, '#6f7a5a');
+      for (let f = tx + 1; f < tx + 14; f += 2) r(f, 11, 0.8, 12.5, '#5a6448');
+      for (const bx of [tx + 3, tx + 7, tx + 11]) { r(bx, 6.5, 1.2, 3.5, '#d9d2c3'); r(bx - 0.3, 7.5, 1.8, 0.4, '#b5ad9c'); r(bx - 0.3, 8.7, 1.8, 0.4, '#b5ad9c'); r(bx + 0.3, 4.4, 0.5, 2.1, '#333'); }
+      r(tx + 1, 22, 12, 0.6, '#3c4230');
     }
-    for (let i = 0; i <= n; i += 2) { const sx = 1 + (i * (W - 2)) / n; r(sx, 24.5 - ((i + 1) * 21) / n - 5, 0.5, 5, '#5a3d2b'); }
-    for (let i = 0; i < 40; i++) { const t = i / 40; r(1 + t * (W - 2), 19 - t * 21 - 0.5, 0.8, 0.5, '#7a5236'); }
+    // Switchgear cabinets with indicator lamps.
+    for (let x = 40; x + 7 <= W - 1; x += 8) {
+      box(x, 6, 7, 18.5, '#c7ccd1');
+      r(x + 0.5, 7, 6, 4, '#aab0b7'); r(x + 1, 8, 2, 1.2, '#222'); r(x + 3.8, 8, 2, 1.2, '#222');
+      circ(x + 1.6, 13, 0.6, o.lit ? '#59e37d' : '#2e6b3c'); circ(x + 3.5, 13, 0.6, '#e3c259'); circ(x + 5.4, 13, 0.6, o.lit ? '#59e37d' : '#2e6b3c');
+      r(x + 3.2, 15, 0.5, 8, '#8d939a'); r(x + 5.6, 17, 0.6, 2.5, '#555');
+    }
+    // High-voltage warning sign and hazard striping at the floor edge.
+    const sx = Math.min(W - 8, 37.5);
+    r(sx - 2.2, 14.5, 4.4, 4, '#f2c230'); r(sx - 1.5, 15.2, 3, 0.4, '#111'); r(sx - 0.25, 15.6, 0.5, 2, '#111'); r(sx - 0.25, 18, 0.5, 0.4, '#111');
+    for (let x = 0; x < W; x += 2) r(x, 24.5, 1, 0.6, x % 4 ? '#111' : '#f2c230');
+  },
+  pump(p, W, o) {
+    const { r, box, circ } = p;
+    shell(p, W, '#7d8f9c', { floor: '#3e4a52', wainscot: false });
+    // Main headers across the ceiling and risers that climb through the slab.
+    r(0, 4, W, 2.2, '#2f78b7'); r(0, 4, W, 0.5, '#6fb2ea'); r(0, 5.8, W, 0.4, '#1d4f7a');
+    for (const x of [4, W - 6]) { r(x, 0, 2.2, 22, '#2f78b7'); r(x, 0, 0.5, 22, '#6fb2ea'); r(x + 1.8, 0, 0.4, 22, '#1d4f7a'); r(x - 0.5, 9, 3.2, 1, '#9aa3ad'); }
+    // Two duty pumps on plinths: motor, coupling guard and pump casing.
+    for (const px of [10, 25]) {
+      if (px + 13 > W - 7) break;
+      box(px - 1, 21.5, 14, 3, '#9aa3ad');
+      box(px, 15, 6.5, 6.5, '#3d6fa1');
+      for (let f = px + 0.5; f < px + 6.5; f += 1.2) r(f, 15.4, 0.5, 5.6, '#2f5a85');
+      box(px + 6.5, 16.5, 2, 4, '#e3a72f');
+      circ(px + 11, 18.5, 3, '#3d6fa1'); circ(px + 11, 18.5, 1.2, '#2a4c70');
+      r(px + 10.3, 6.2, 1.4, 9.3, '#2f78b7'); r(px + 10.3, 6.2, 0.4, 9.3, '#6fb2ea');
+      circ(px + 11, 11, 1.1, '#e8e8e8'); r(px + 10.9, 10.3, 0.3, 0.8, '#c0392b');
+    }
+    // Pressure vessel and a control panel.
+    const tx = W - 13;
+    if (tx > 38) { box(tx, 9, 5, 15.5, '#c8d0d8'); r(tx + 0.5, 8.2, 4, 1, '#a8b0b8'); r(tx + 1, 12, 3, 0.5, '#8a929a'); }
+    box(1, 11, 2.5, 6, '#d6dade'); r(1.5, 12, 1.5, 1, o.lit ? '#59e37d' : '#2e6b3c');
+    // A little water on the floor sheen.
+    r(14, 24.6, 10, 0.4, 'rgba(160,210,255,0.35)');
+  },
+  restroom(p, W) {
+    const { r, box } = p;
+    shell(p, W, '#e6eef1', { floor: '#9aa7ad', wainscot: false, texture: false });
+    for (let y = 3; y < 23.5; y += 2) for (let x = (y % 4 ? 0 : 1); x < W; x += 2) r(x, y, 0.15, 2, '#cfdadf');
+    for (let y = 3; y < 23.5; y += 2) r(0, y, W, 0.15, '#cfdadf');
+    // Two cubicles.
+    for (const x of [1, 8]) { box(x, 6, 6.5, 18, '#5f8fa6'); r(x + 5.2, 14, 0.8, 0.5, '#d9d9d9'); r(x, 6, 6.5, 0.4, '#86b2c7'); r(x + 0.5, 23.5, 5.5, 0.5, 'rgba(0,0,0,0.25)'); }
+    // Vanity, basins and mirror.
+    const vx = 16;
+    if (vx + 14 <= W) {
+      r(vx, 5, 14, 7, '#b9d7e8'); r(vx, 5, 14, 0.4, '#f4fbff'); r(vx + 2, 6, 3, 5, 'rgba(255,255,255,0.35)');
+      box(vx, 15, 14, 2, '#e9e3d9'); r(vx + 2, 15.4, 3, 0.8, '#cfd8dc'); r(vx + 9, 15.4, 3, 0.8, '#cfd8dc');
+      r(vx + 3.2, 13.5, 0.5, 1.6, '#aab'); r(vx + 10.2, 13.5, 0.5, 1.6, '#aab');
+      box(vx + 1, 17, 12, 6.5, '#7d8f9c');
+    }
+    // Gender-neutral pictogram sign.
+    r(W - 3.5, 7, 2.5, 3.5, '#2b3a4a'); r(W - 2.6, 7.6, 0.7, 0.7, '#fff'); r(W - 2.8, 8.5, 1.1, 1.5, '#fff');
+  },
+  // Stairs and escalators are free-standing overlays drawn in front of the room behind them,
+  // so they have no back wall: everything outside the structure stays transparent.
+  stairs(p, W) {
+    const { r, c, S } = p;
+    const poly = (pts, col) => { c.fillStyle = col; c.beginPath(); pts.forEach(([x, y], i) => (i ? c.lineTo(x * S, y * S) : c.moveTo(x * S, y * S))); c.closePath(); c.fill(); };
+    const x0 = 1, x1 = W - 3, yb = 24.5, yt = 3.5, n = 9;
+    // Steel stringer under the flight, with a shadow cast on the wall behind.
+    poly([[x0 + 1.5, yb + 1], [x1 + 1.5, yt + 2], [x1 + 1.5, yt + 5], [x0 + 4, yb + 1]], 'rgba(0,0,0,0.16)');
+    poly([[x0, yb], [x1, yt], [x1, yt + 3], [x0 + 3, yb]], '#3d434c');
+    poly([[x0, yb], [x1, yt], [x1, yt + 0.8], [x0 + 0.9, yb]], '#6b737e');
+    // Treads and risers.
+    for (let i = 0; i < n; i++) {
+      const sx = x0 + (i * (x1 - x0)) / n, sw = (x1 - x0) / n, sy = yb - ((i + 1) * (yb - yt)) / n;
+      r(sx, sy, sw + 0.3, 0.9, '#b9bfc7');
+      r(sx, sy, sw + 0.3, 0.3, '#e3e7ec');
+      r(sx, sy + 0.9, 0.4, (yb - yt) / n - 0.9, '#545b65');
+    }
+    // Top landing and bottom plinth.
+    r(x1, yt - 0.2, W - x1, 1.2, '#b9bfc7'); r(x1, yt - 0.2, W - x1, 0.3, '#e3e7ec'); r(x1, yt + 1, W - x1, 2, '#3d434c');
+    r(x0 - 1, yb, 4, 0.8, '#545b65');
+    // Glass balustrade with a timber handrail and steel posts.
+    poly([[x0, yb - 0.5], [x1, yt - 0.5], [x1, yt - 6.5], [x0, yb - 6.5]], 'rgba(185,220,240,0.28)');
+    for (let i = 0; i <= n; i += 3) { const t = i / n; const px = x0 + t * (x1 - x0), py = yb - t * (yb - yt); r(px, py - 7, 0.5, 6.5, '#7d858f'); }
+    for (let i = 0; i < 48; i++) { const t = i / 48; r(x0 + t * (x1 - x0), yb - 7 - t * (yb - yt), (x1 - x0) / 48 + 0.2, 0.7, '#7a5236'); }
+    r(x1, yt - 7, W - x1, 0.7, '#7a5236');
   },
   escalator(p, W) {
-    const { r } = p;
-    shell(p, W, '#c9d2dc', { floor: '#77828f', wainscot: false, texture: false });
-    for (let i = 0; i < 60; i++) {
-      const t = i / 60, x = 1 + t * (W - 2);
-      r(x, 23 - t * 20, 0.8, 2.5, '#4b545f');
-      r(x, 17.5 - t * 19, 0.8, 0.8, '#2b2f3a');
-      r(x, 18.5 - t * 19, 0.8, 4, 'rgba(180,210,235,0.45)');
-    }
+    const { r, c, S } = p;
+    const poly = (pts, col) => { c.fillStyle = col; c.beginPath(); pts.forEach(([x, y], i) => (i ? c.lineTo(x * S, y * S) : c.moveTo(x * S, y * S))); c.closePath(); c.fill(); };
+    const x0 = 3, x1 = W - 4, yb = 24.5, yt = 4.5;
+    // Truss with brushed-steel cladding; flat comb sections at each end.
+    poly([[x0 + 1, yb + 1.5], [x1 + 2, yt + 3], [x1 + 2, yt + 7], [x0 + 4, yb + 1.5]], 'rgba(0,0,0,0.16)');
+    poly([[0, yb], [x0, yb], [x1, yt], [W, yt], [W, yt + 3.5], [x1 + 1, yt + 3.5], [x0 + 3, yb + 0.5], [0, yb + 0.5]], '#8d98a5');
+    poly([[0, yb - 1], [x0, yb - 1], [x1, yt - 1], [W, yt - 1], [W, yt], [x1, yt], [x0, yb], [0, yb]], '#2b2f3a');
+    poly([[x0 + 3, yb + 0.5], [x1 + 1, yt + 3.5], [x1 + 1, yt + 4.2], [x0 + 3.8, yb + 0.5]], '#5d6672');
+    // Glass balustrades and the black rubber handrail.
+    poly([[0, yb - 1], [x0, yb - 1], [x1, yt - 1], [W, yt - 1], [W, yt - 7], [x1, yt - 7], [x0, yb - 7], [0, yb - 7]], 'rgba(185,220,240,0.3)');
+    for (let i = 0; i < 60; i++) { const t = i / 60; r(x0 + t * (x1 - x0), yb - 7.6 - t * (yb - yt), (x1 - x0) / 60 + 0.2, 0.9, '#1d2026'); }
+    r(0, yb - 7.6, x0 + 0.2, 0.9, '#1d2026'); r(x1, yt - 7.6, W - x1, 0.9, '#1d2026');
+    r(0, yb - 7.6, 1.2, 7, '#1d2026'); r(W - 1.2, yt - 7.6, 1.2, 7, '#1d2026');
+    // Light strip under the handrail.
+    for (let i = 0; i < 60; i++) { const t = i / 60; r(x0 + t * (x1 - x0), yb - 6.6 - t * (yb - yt), (x1 - x0) / 60 + 0.2, 0.3, 'rgba(220,240,255,0.7)'); }
   },
 };
 ROOM_ART.officelg = ROOM_ART.office;
@@ -646,7 +735,7 @@ export function roomSprite(e, night, lit) {
   return c;
 }
 
-const OPEN_AIR = new Set(['garden', 'spire', 'solar']);
+const OPEN_AIR = new Set(['garden', 'spire', 'solar', 'stairs', 'escalator']);
 
 // Realism pass: ambient occlusion, light pools from ceiling fixtures, daylight wash, then a gentle
 // colour grade (less saturated, slightly warm) with fine grain so surfaces read as materials, not flat fills.

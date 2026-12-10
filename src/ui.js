@@ -1,10 +1,10 @@
 // DOM user interface: top bar, build palette, inspector, side cards, toasts and modals.
-import { ROOMS, CATEGORIES, TIERS, RENT_LEVELS, SPEEDS, POWER, MAX_CARS, SKY_LOBBY_EVERY, SERVICES, MAX_TIER, isShaft, stallsOf } from './config.js';
+import { ROOMS, CATEGORIES, TIERS, RENT_LEVELS, SPEEDS, POWER, MAX_CARS, SKY_LOBBY_EVERY, SERVICES, MAX_TIER, MAX_SPEED_LV, SPEED_UPGRADE_RATE, EXTEND_RATE, HOUSEKEEPING, needsNightlyClean, isShaft, stallsOf } from './config.js';
 import { SCENARIOS } from './scenarios.js';
 import { tierProgress, solarExposed } from './economy.js';
 import { canDemolish, demolish } from './world.js';
-import { newCar, invalidateRoutes, ejectShaft, waitingCount, canStop } from './transit.js';
-import { occupantsOf } from './agents.js';
+import { newCar, invalidateRoutes, ejectShaft, waitingCount, canStop, speedOf } from './transit.js';
+import { occupantsOf, staffCount, hireStaff, dismissStaff } from './agents.js';
 import { EVENTS, repairCost } from './events.js';
 import { previewSprite } from './sprites.js';
 import { hasLocalSave } from './save.js';
@@ -12,7 +12,7 @@ import { hasLocalSave } from './save.js';
 const $ = (s) => document.querySelector(s);
 const money = (n) => (n < 0 ? '−$' : '$') + Math.abs(Math.round(n)).toLocaleString('en-US');
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const OVERLAYS = [['none', 'View'], ['satisfaction', 'Mood'], ['power', 'Power'], ['traffic', 'Traffic']];
+const OVERLAYS = [['none', 'View'], ['satisfaction', 'Mood'], ['power', 'Power'], ['water', 'Water'], ['traffic', 'Traffic']];
 
 export class UI {
   constructor(app) {
@@ -24,6 +24,7 @@ export class UI {
     $('#btn-finance').onclick = () => this.showFinance();
     $('#btn-log').onclick = () => this.showLog();
     $('#btn-menu').onclick = () => this.showPauseMenu();
+    document.addEventListener('pointerdown', (e) => { if (!e.target.closest?.('#ctxmenu') && e.target.id !== 'view') this.closeContextMenu(); });
     $('#modal').addEventListener('click', (e) => { if (e.target.id === 'modal' && this.app.game) this.closeModal(); });
   }
 
@@ -215,7 +216,9 @@ export class UI {
     const p = g.power;
     const el = $('#powercard');
     if (!el.dataset.built) {
-      el.innerHTML = `<h5 style="margin-top:0">Energy</h5>
+      el.innerHTML = `<h5 style="margin-top:0">Utilities</h5>
+        <div class="kv"><span>Substations</span><b data-p="subst"></b></div>
+        <div class="kv"><span>Water supply</span><b data-p="water"></b></div>
         <div class="kv"><span>Demand</span><b data-p="demand"></b></div>
         <div class="kv"><span>Solar</span><b data-p="solar"></b></div>
         <div class="kv"><span>Battery</span><b data-p="battery"></b></div>
@@ -235,9 +238,19 @@ export class UI {
     set('price', `$${p.price.toFixed(2)}/kWh${p.price > POWER.priceOffPeak * (g.scenario.priceMult || 1) ? ' · peak' : ''}`);
     const share = g.gridShareYesterday();
     set('share', isFinite(share) ? Math.round(share * 100) + '%' : '—');
+    const w = g.water || { pumps: 0, users: 0, served: 0, dry: 0 };
+    const subst = el.querySelector('[data-p=subst]'), water = el.querySelector('[data-p=water]');
+    subst.textContent = p.substations ? `${p.substations} · ${p.substationCap} kW` : 'NONE: tower offline';
+    subst.style.color = !p.substations ? 'var(--bad)' : p.overload > 0 ? 'var(--warn)' : '';
+    water.textContent = w.users ? `${w.served} / ${w.users} rooms · ${w.pumps} pump${w.pumps === 1 ? '' : 's'}` : w.pumps ? `${w.pumps} pump${w.pumps === 1 ? '' : 's'} · no users yet` : 'no pump room';
+    water.style.color = w.dry > 0 ? 'var(--bad)' : '';
     const sh = el.querySelector('[data-p=short]');
-    sh.classList.toggle('hidden', !(p.shortage > 0));
-    sh.textContent = `Brownout: ${p.shortage.toFixed(0)} kW short`;
+    const msg = !p.substations && p.demand > 0 ? 'No substation: nothing in the tower can run'
+      : p.overload > 0 ? `Substations overloaded: ${p.overload.toFixed(0)} kW unserved`
+      : p.shortage > 0 ? `Brownout: ${p.shortage.toFixed(0)} kW short`
+      : w.dry > 0 ? `${w.dry} room(s) without water` : '';
+    sh.classList.toggle('hidden', !msg);
+    sh.textContent = msg;
     el.querySelector('[data-p=upgrade]').disabled = g.money < POWER.gridStepCost;
   }
 
@@ -269,7 +282,7 @@ export class UI {
     else if (leasable) html += `<div class="kv"><span>${k === 'hotel' ? 'Nightly rate' : 'Rent'}</span><b data-i="rent"></b></div>`;
     if (leasable) html += `<h5>Pricing</h5><div class="seg" data-i="rentseg">${RENT_LEVELS.map((r, i) => `<button data-r="${i}">${r.name}</button>`).join('')}</div>`;
     if (def.sale) html += `<div class="sub" style="margin-top:6px">Sold once. If the owners move out unhappy, you must buy the condo back.</div>`;
-    if (k === 'hotel') html += `<div class="sub" style="margin-top:6px">Guests check in 17:00–23:00 and pay at checkout. Housekeeping cleans 10:00–18:00. Rooms left dirty get pests, which spread.</div>`;
+    if (k === 'hotel') html += `<div class="sub" style="margin-top:6px">Guests check in 17:00–23:00 and pay at checkout. Housekeeping cleans hotel rooms 10:00–18:00. Rooms left dirty get pests, which spread.</div>`;
     if (k === 'commercial') {
       html += `<div class="kv"><span>Hours</span><b>${def.open[0]}:00–${def.open[1]}:00</b></div>
         <div class="kv"><span>Customers now</span><b data-i="cust"></b></div>
@@ -280,7 +293,11 @@ export class UI {
     if (k === 'datacenter') html += `<div class="kv"><span>Power draw</span><b>${def.power} kW constant</b></div>`;
     if (k === 'solar') html += `<div class="kv"><span>Output now</span><b data-i="solar"></b></div>`;
     if (k === 'battery') html += `<div class="kv"><span>Bank charge</span><b data-i="batt"></b></div>`;
-    if (def.staff) html += `<div class="kv"><span>Staff</span><b>${def.staff}</b></div><div class="kv"><span>Open jobs</span><b data-i="jobs"></b></div>`;
+    if (def.staff) html += `<div class="kv"><span>Staff</span><b data-i="staff">${def.staff}</b></div><div class="kv"><span>Open jobs</span><b data-i="jobs"></b></div>`;
+    if (def.maxStaff) html += `<div class="kv"><span>Capacity</span><b data-i="hkcap"></b></div>
+      <div class="kv"><span>Wages</span><b data-i="wages"></b></div>
+      <div class="row"><button class="btn" data-i="hire">+ Hire housekeeper · ${money(def.hireCost)}</button><button class="btn" data-i="fire">− Let one go</button></div>
+      <div class="sub" style="margin-top:6px">Each housekeeper cleans up to ${HOUSEKEEPING.perShift} rooms per shift. Night shift (22:00–08:00): every occupied office, shop, café, restaurant, home and restroom. Day shift (10:00–18:00): hotel rooms after checkout. Rooms missed overnight lose satisfaction or trade, restrooms close, and after a day they get pests.</div>`;
     if (k === 'parking') html += `<div class="kv"><span>Stalls</span><b>${stallsOf(e)} (covers ${stallsOf(e) * SERVICES.parking.perStall} cars)</b></div><div class="kv"><span>Cars parked now</span><b data-i="parked"></b></div>`;
     if (e.type === 'lobby2') html += `<div class="sub" style="margin-top:6px">Grand double-height lobby: people waiting for elevators on floor ${e.floor} build stress 40% slower.</div>`;
     if (k === 'clinic' || k === 'recycling' || k === 'parking') html += `<div class="sub" style="margin-top:6px">See the Services card for building-wide coverage.</div>`;
@@ -288,6 +305,20 @@ export class UI {
     html += `<div class="row"><button class="btn danger" data-i="demolish">Demolish</button></div>`;
     el.innerHTML = html;
     el.querySelector('[data-i=demolish]').onclick = () => this.tryDemolish(e);
+    const hire = el.querySelector('[data-i=hire]');
+    if (hire) {
+      hire.onclick = () => {
+        if (staffCount(e) >= def.maxStaff) return this.toast({ msg: `A Housekeeping room holds at most ${def.maxStaff} housekeepers. Build another for more.`, tone: 'warn' });
+        if (this.game.money < def.hireCost) return this.toast({ msg: 'Not enough money.', tone: 'bad' });
+        this.game.spend('construction', def.hireCost);
+        hireStaff(this.game, e);
+        this.refreshInspector();
+      };
+      el.querySelector('[data-i=fire]').onclick = () => {
+        if (!dismissStaff(this.game, e)) return this.toast({ msg: `A Housekeeping room keeps at least ${def.staff} housekeepers.`, tone: 'warn' });
+        this.refreshInspector();
+      };
+    }
     el.querySelector('[data-i=repair]').onclick = () => {
       const cost = repairCost(e);
       if (this.game.money < cost) return this.toast({ msg: 'Not enough money to rebuild.', tone: 'bad' });
@@ -306,7 +337,10 @@ export class UI {
       <div class="kv"><span>Cars</span><b data-i="cars"></b></div>
       <div class="kv"><span>People waiting</span><b data-i="wait"></b></div>
       <div class="kv"><span>Upkeep</span><b data-i="upkeep"></b></div>
+      <div class="kv"><span>Car speed</span><b data-i="speed"></b></div>
       <div class="row"><button class="btn" data-i="add">+ Car · ${money(d.perCar)}</button><button class="btn" data-i="rem">− Car</button></div>
+      <div class="row"><button class="btn" data-i="faster"></button></div>
+      <div class="sub">Extend it: drag the ▲/▼ arrows on its top and bottom (click one to add a single floor), for ${money(d.cost * EXTEND_RATE)} per floor (max ${d.maxSpan} floors). Right-click an elevator for quick options.</div>
       <h5>Idle cars wait at</h5>
       <div class="seg" data-i="park"><button data-p="lobby">Lobby</button><button data-p="spread">Spread out</button><button data-p="stay">Where they stop</button></div>
       <label class="kv" style="cursor:pointer"><span>Morning rush: return empty cars to the lobby (weekdays 6:30–9:30)</span><input type="checkbox" data-i="rush"></label>
@@ -337,14 +371,8 @@ export class UI {
     }));
     el.querySelector('[data-i=park]').onclick = (ev) => { const b = ev.target.closest('button'); if (b) { s.park = b.dataset.p; this.refreshInspector(); } };
     el.querySelector('[data-i=rush]').onchange = (ev) => { s.rush = ev.target.checked; };
-    el.querySelector('[data-i=add]').onclick = () => {
-      if (s.cars.length >= MAX_CARS) return this.toast({ msg: `Max ${MAX_CARS} cars per shaft.`, tone: 'warn' });
-      if (this.game.money < d.perCar) return this.toast({ msg: 'Not enough money.', tone: 'bad' });
-      this.game.spend('construction', d.perCar);
-      s.cars.push(newCar(s.floor));
-      invalidateRoutes(this.game);
-      this.refreshInspector();
-    };
+    el.querySelector('[data-i=add]').onclick = () => this.addCar(s);
+    el.querySelector('[data-i=faster]').onclick = () => this.upgradeSpeed(s);
     el.querySelector('[data-i=rem]').onclick = () => {
       const idx = s.cars.findIndex((c) => !c.passengers.length);
       if (s.cars.length <= 1 || idx < 0) return this.toast({ msg: s.cars.length <= 1 ? 'A shaft needs at least one car.' : 'All cars are carrying passengers. Try again in a moment.', tone: 'warn' });
@@ -382,6 +410,9 @@ export class UI {
       const wc = waitingCount(e);
       chips.push(wc > 30 ? ['bad', 'Overloaded'] : wc > 12 ? ['warn', 'Busy'] : ['good', 'Flowing']);
       setT('cars', `${e.cars.length} / ${MAX_CARS}`);
+      setT('speed', `${Math.round(speedOf(e) * 100)}% · level ${e.speedLv || 0}/${MAX_SPEED_LV}`);
+      const fb = q('faster');
+      if (fb) { const lv = e.speedLv || 0; fb.textContent = lv >= MAX_SPEED_LV ? 'Speed fully upgraded' : `⚡ Speed upgrade +25% · ${money(this.speedUpgradeCost(e))}`; fb.disabled = lv >= MAX_SPEED_LV; }
       setT('wait', wc);
       setT('upkeep', `${money(ROOMS[e.type].upkeepCar * e.cars.length)}/day`);
       el.querySelectorAll('.floors button').forEach((b) => b.classList.toggle('on', !!e.served[+b.dataset.f]));
@@ -394,9 +425,13 @@ export class UI {
       if (e.damaged) chips.push(['bad', 'Burned out']);
       if (e.fire) chips.push(['bad', 'ON FIRE']);
       if (['office', 'residential', 'datacenter'].includes(k) && !e.damaged) chips.push(e.leased ? ['good', def.sale ? 'Sold' : 'Leased'] : ['warn', def.sale ? 'For sale' : 'For lease']);
+      if (k !== 'hotel' && e.overdue) chips.push(['warn', k === 'restroom' ? 'Closed: not cleaned' : 'Not cleaned last night']);
+      else if (k !== 'hotel' && e.dirty) chips.push(['', 'Awaiting nightly clean']);
       if (k === 'hotel' && !e.damaged) chips.push(e.pests ? ['bad', 'Pests!'] : e.dirty ? ['warn', 'Needs cleaning'] : e.leased ? ['good', 'Occupied'] : ['', 'Vacant']);
       if (this.game.vip?.suiteId === e.id) chips.push(['good', 'VIP staying']);
       if (e.powered === false) chips.push(['bad', 'No power']);
+      if (e.watered === false) chips.push(['bad', 'No water']);
+      if (def.critical) chips.push(['warn', 'Critical utility']);
       if (e.accessible === false && !['battery', 'solar', 'recycling', 'parking'].includes(k)) chips.push(['bad', 'No access: connect with stairs/elevator']);
       if (e.unhappy) chips.push(['bad', 'Threatening to leave']);
       if (k === 'solar' && !solarExposed(this.game, e)) chips.push(['bad', 'Covered: no sun']);
@@ -429,6 +464,14 @@ export class UI {
       setT('batt', p.batteryCap ? `${Math.round(p.stored)} / ${p.batteryCap} kWh` : '—');
       const jobType = { maintenance: 'repair', housekeeping: 'clean', security: 'fire' }[k];
       setT('jobs', this.game.jobs.filter((j) => j.type === jobType).length);
+      if (ROOMS[e.type].maxStaff) {
+        const n = staffCount(e), d = ROOMS[e.type];
+        setT('staff', `${n} / ${d.maxStaff}`);
+        setT('hkcap', `${n * HOUSEKEEPING.perShift} rooms per shift`);
+        setT('wages', `${money(d.staffWage * n)}/day`);
+        const h = q('hire'); if (h) h.disabled = n >= d.maxStaff;
+        const f = q('fire'); if (f) f.disabled = n <= d.staff;
+      }
     }
     const ch = q('chips');
     const html = chips.map(([c, t]) => `<span class="chip ${c}">${esc(t)}</span>`).join('');
@@ -444,10 +487,80 @@ export class UI {
       const state = sv.need === 0 ? `not needed yet (${SERVICES[k].from}+ people)` : SERVICES[k].perStall ? `${pct}% · ${sv.units} stalls for ${sv.need} cars` : `${pct}% · ${sv.units} × ${ROOMS[SERVICES[k].room].name}`;
       html += `<div class="kv"><span>${sv.label}</span><b style="color:${sv.need === 0 ? 'var(--muted)' : pct >= 100 ? 'var(--good)' : pct >= 60 ? 'var(--warn)' : 'var(--bad)'}">${state}</b></div>`;
     }
+    let hk = 0, nightly = 0, overdue = 0;
+    for (const e of g.entities.values()) {
+      if (ROOMS[e.type].maxStaff) hk += staffCount(e);
+      if (!e.cars && needsNightlyClean(e)) nightly++;
+      if (e.overdue) overdue++;
+    }
+    const hkCap = hk * HOUSEKEEPING.perShift;
+    html += `<div class="kv"><span>Housekeeping (nightly)</span><b style="color:${overdue || hkCap < nightly ? 'var(--bad)' : 'var(--good)'}">${hk} staff · ${hkCap} cleans for ${nightly} rooms${overdue ? ` · ${overdue} missed` : ''}</b></div>`;
     const jobs = { repair: 0, clean: 0, fire: 0 };
     for (const j of g.jobs) jobs[j.type]++;
     html += `<div class="kv"><span>Open jobs: repairs / cleaning / fires</span><b>${jobs.repair} / ${jobs.clean} / ${jobs.fire}</b></div>`;
     if (html !== this._svcHtml) { el.innerHTML = html; this._svcHtml = html; }
+  }
+
+  // ---------- elevator upgrades ----------
+  speedUpgradeCost(s) { return Math.round(ROOMS[s.type].cost * SPEED_UPGRADE_RATE); }
+
+  addCar(s) {
+    const d = ROOMS[s.type];
+    if (s.cars.length >= MAX_CARS) { this.toast({ msg: `Max ${MAX_CARS} cars per shaft.`, tone: 'warn' }); return false; }
+    if (this.game.money < d.perCar) { this.toast({ msg: 'Not enough money.', tone: 'bad' }); return false; }
+    this.game.spend('construction', d.perCar);
+    s.cars.push(newCar(s.floor));
+    invalidateRoutes(this.game);
+    this.toast({ msg: `${d.name}: now ${s.cars.length} cars in this shaft.`, tone: 'good' });
+    this.refreshInspector();
+    return true;
+  }
+
+  upgradeSpeed(s) {
+    const lv = s.speedLv || 0, cost = this.speedUpgradeCost(s);
+    if (lv >= MAX_SPEED_LV) { this.toast({ msg: 'This elevator is already at top speed.', tone: 'warn' }); return false; }
+    if (this.game.money < cost) { this.toast({ msg: 'Not enough money.', tone: 'bad' }); return false; }
+    this.game.spend('construction', cost);
+    s.speedLv = lv + 1;
+    invalidateRoutes(this.game);
+    this.toast({ msg: `${ROOMS[s.type].name} speed upgraded to ${Math.round(speedOf(s) * 100)}%.`, tone: 'good' });
+    this.refreshInspector();
+    return true;
+  }
+
+  // Right-click options menu for an elevator shaft.
+  showShaftMenu(s, cx, cy) {
+    this.closeContextMenu();
+    const d = ROOMS[s.type], lv = s.speedLv || 0, full = s.cars.length >= MAX_CARS;
+    const m = document.createElement('div');
+    m.id = 'ctxmenu';
+    m.className = 'ctxmenu';
+    m.innerHTML = `<div class="ctx-head"><b>${d.name}</b><span>Floors ${s.floor}–${s.top} · ${s.cars.length} car${s.cars.length > 1 ? 's' : ''} · ${Math.round(speedOf(s) * 100)}% speed</span></div>
+      <button data-a="speed" ${lv >= MAX_SPEED_LV ? 'disabled' : ''}><span>⚡ ${lv >= MAX_SPEED_LV ? 'Top speed reached' : `Speed upgrade (level ${lv + 1}/${MAX_SPEED_LV})`}</span><b>${lv >= MAX_SPEED_LV ? '' : money(this.speedUpgradeCost(s))}</b></button>
+      <button data-a="car" ${full ? 'disabled' : ''}><span>＋ ${s.cars.length === 1 ? 'Add a second elevator car' : `Add another car (${s.cars.length + 1}/${MAX_CARS})`}</span><b>${full ? '' : money(d.perCar)}</b></button>
+      <button data-a="inspect"><span>⚙ Zoning &amp; details…</span><b></b></button>
+      <button data-a="demolish" class="danger"><span>Demolish</span><b></b></button>`;
+    document.body.appendChild(m);
+    const r = m.getBoundingClientRect();
+    m.style.left = Math.min(cx, innerWidth - r.width - 8) + 'px';
+    m.style.top = Math.min(cy, innerHeight - r.height - 8) + 'px';
+    m.onclick = (ev) => {
+      const b = ev.target.closest('button');
+      if (!b || b.disabled) return;
+      const a = b.dataset.a;
+      if (a === 'speed') this.upgradeSpeed(s);
+      else if (a === 'car') this.addCar(s);
+      else if (a === 'inspect') this.inspect(s);
+      else if (a === 'demolish') this.tryDemolish(s);
+      this.closeContextMenu();
+    };
+    m.oncontextmenu = (ev) => ev.preventDefault();
+  }
+
+  closeContextMenu() {
+    const m = document.getElementById('ctxmenu');
+    if (m) m.remove();
+    return !!m;
   }
 
   tryDemolish(e) {
@@ -459,12 +572,20 @@ export class UI {
   }
 
   // ---------- tooltip ----------
+  tooltipText(html, sx, sy) {
+    const el = $('#tooltip');
+    el.innerHTML = html;
+    el.style.left = sx + 14 + 'px';
+    el.style.top = sy + 14 + 'px';
+    el.classList.remove('hidden');
+  }
+
   tooltip(ent, sx, sy) {
     const el = $('#tooltip');
     if (!ent) { el.classList.add('hidden'); return; }
     const def = ROOMS[ent.type];
     let t = `<b>${def.name}</b> · floor ${isShaft(ent) ? `${ent.floor}–${ent.top}` : ent.floor}`;
-    if (isShaft(ent)) t += `<br>${ent.cars.length} car(s) · ${waitingCount(ent)} waiting`;
+    if (isShaft(ent)) t += `<br>${ent.cars.length} car(s) · ${waitingCount(ent)} waiting<br><span style="opacity:.7">Right-click for options · drag ▲▼ to extend</span>`;
     else if (['office', 'residential', 'hotel'].includes(def.kind)) t += `<br>${ent.leased ? 'Satisfaction ' + Math.round(ent.sat) + '%' : ent.dirty ? 'Needs cleaning' : 'Vacant'}`;
     else if (def.kind === 'commercial') t += `<br>${ent.customers} customers · ${money(ent.revenueToday)} today`;
     el.innerHTML = t;
@@ -570,9 +691,10 @@ export class UI {
       </div>
       <h5 style="margin-top:18px;color:var(--muted);text-transform:uppercase;font-size:10px;letter-spacing:.1em">Tips</h5>
       <ul style="color:var(--muted);line-height:1.6;margin:0;padding-left:18px">
+        <li>Drag the ▲/▼ arrows on an elevator to extend it (10% of its price per floor). Right-click an elevator to buy speed upgrades or extra cars. Stairs and escalators stand in front of rooms.</li>
         <li>People walk at most 4 flights of stairs (7 escalators) in a row, and change vehicles at most twice per trip.</li>
         <li>Standard elevators span 30 floors. Express elevators (Tier 3) stop only at lobbies: put sky lobbies on floors 15, 30, 45 and run local shafts from them.</li>
-        <li>Hotels need Housekeeping. Rooms still dirty at 18:00 get pests, which spread to neighbours.</li>
+        <li>Every occupied office, shop, café, restaurant, home and restroom needs a nightly clean (22:00–08:00), and hotel rooms need one after checkout. Each housekeeper cleans 10 rooms per shift; a Housekeeping room starts with 2 and can hire up to 6. Missed rooms lose satisfaction or trade, restrooms close, and a day later they get pests.</li>
         <li>Past 800 people, tenants expect a Medical Clinic and Recycling, and later Parking. Check the Services card.</li>
         <li>Fires spread. Security Offices send officers to put them out; without them the city charges a hefty fee.</li>
         <li>Tiers 4 and 5 need a favourable review from a VIP critic who stays in your best Hotel Suite.</li>

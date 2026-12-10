@@ -1,12 +1,12 @@
 // Save/load. People are not stored: they are regenerated from tenancy, which keeps saves small and robust.
 import { Game } from './game.js';
-import { ROOMS, TICKS_PER_DAY, isShaft } from './config.js';
+import { ROOMS, TICKS_PER_DAY, isShaft, PEDESTRIAN } from './config.js';
 import { newCar } from './transit.js';
 import { row, topOf } from './world.js';
 import { spawnTenants, spawnGuests, spawnStaff, placeAgent } from './agents.js';
 import { refreshVenues } from './economy.js';
 
-const RUNTIME = new Set(['queues', 'cars', 'accessible', 'customers', 'guests', 'powered', 'reasons', 'nightly']);
+const RUNTIME = new Set(['queues', 'cars', 'accessible', 'customers', 'guests', 'powered', 'watered', 'reasons', 'nightly']);
 export const SAVE_VERSION = 2;
 
 export function serialize(game) {
@@ -52,6 +52,7 @@ export function deserialize(json) {
       Object.assign(e, { customers: 0, guests: 0, powered: true, reasons: [] });
     }
     game.entities.set(e.id, e);
+    if (PEDESTRIAN.has(e.type)) continue;   // overlays: not in the grid
     for (let f = e.floor; f <= topOf(e); f++) {
       const r = row(game, f);
       for (let x = e.x; x < e.x + e.w; x++) r[x] = e.id;

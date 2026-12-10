@@ -155,3 +155,17 @@ table.fin td:first-child, table.fin th:first-child { text-align: left; color: va
   .stat.wide { min-width: 110px; }
   #topbar .stat:nth-of-type(5) { display: none; }
 }
+
+/* Right-click options menu for elevators */
+.ctxmenu { position: fixed; z-index: 30; min-width: 250px; background: var(--panel-solid); border: 1px solid var(--line); border-radius: 10px; padding: 6px; box-shadow: 0 12px 32px rgba(0,0,0,.45); font-size: 12px; }
+.ctxmenu .ctx-head { padding: 6px 8px 8px; border-bottom: 1px solid var(--line); margin-bottom: 4px; display: flex; flex-direction: column; gap: 2px; }
+.ctxmenu .ctx-head span { color: var(--muted); font-size: 11px; }
+.ctxmenu button { display: flex; width: 100%; justify-content: space-between; gap: 16px; align-items: center; background: none; border: 0; color: inherit; font: inherit; padding: 7px 8px; border-radius: 6px; cursor: pointer; text-align: left; }
+.ctxmenu button:hover:not(:disabled) { background: rgba(255,255,255,.07); }
+.ctxmenu button:disabled { opacity: .45; cursor: default; }
+.ctxmenu button b { color: var(--warn, #ffb347); font-weight: 600; }
+.ctxmenu button.danger { color: var(--bad, #ff6b6b); }
+#view.extend { cursor: ns-resize; }
+#bootfail { position: fixed; z-index: 100; left: 50%; top: 30%; transform: translateX(-50%); width: min(520px, calc(100% - 32px)); background: var(--panel-solid); border: 1px solid var(--bad); border-radius: 10px; padding: 16px; font-size: 13px; line-height: 1.5; }
+#bootfail pre { white-space: pre-wrap; font-size: 11px; color: var(--muted); margin: 10px 0; }
+#bootfail button { background: var(--bad); color: #fff; border: 0; border-radius: 6px; padding: 6px 12px; cursor: pointer; }
