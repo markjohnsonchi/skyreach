@@ -9,10 +9,10 @@ Skyreach is an original game in the classic tower-sim genre. Its mechanics are r
 - **Smart elevators.** Group-control dispatch, per-floor zoning, and parking and morning-rush settings.
 - **Tenants.** Offices (standard and the 33%-larger LG suite), rental apartments, condos (sold once, bought back if owners leave), and hotel rooms, twins and suites (pay at checkout; housekeeping needed or pests spread).
 - **Needs.** Noise, distance to transit, and medical, recycling and parking coverage. Each room shows its top complaints, so unhappiness is never hidden.
-- **Grand lobbies and real parking.** A double-height *Lobby - 2 FLR* calms elevator crowds. Parking is built stall by stall: each square stall holds one visible car and covers demand for 5 cars.
+- **Grand lobbies and real parking.** A double-height *Lobby - 2 FLR* calms elevator crowds. Parking is built stall by stall, one car per space: each Office Suite needs 1 space, Office Suite LG and Co-work Hubs 2, restaurants 2, cafés none.
 - **Hazards.** Spreading fires that security officers must physically reach, plus breakdowns, storms and heatwaves.
 - **Original soundtrack and sound.** Three ~5-minute pieces synthesised live with the Web Audio API (no audio files): the calm "Glass Atrium" and "Evening Skyline", and the upbeat "Morning Rush". Building plays a short construction sound. Music, sounds, volume and skip are on the home screen and in the ☰ menu.
-- **Utilities.** Critical Electric Substations (no substation, no power), Water Pump Rooms (homes, hotels, restaurants, restrooms and housekeeping need water) and Telecom Rooms (Office Suite LG, Co-work Hubs and Data Centers need internet).
+- **Utilities.** Critical Electric Substations (no substation, no power), Water Pump Rooms (homes, hotels, restaurants, restrooms and housekeeping need water) and Telecom Rooms (Office Suite LG, Co-work Hubs and Data Centers need the data it produces).
 - **Parking.** Parking Ramps drop from floor −1 straight down; Parking Spaces only work when linked to a ramp, directly or through other spaces. Click the street-level ramp to charge $5 or $10 per car per day.
 - **Land.** Buy 12 more units of lot on either side for $250,000 by clicking just past the lot edge. Peak pricing, solar that needs open sky, battery arbitrage and brownouts.
 - **Progression.** Five tiers plus a Landmark rating. Tiers 4 and 5 require a VIP critic's overnight review. Crown floor 100 with the Sky Spire.

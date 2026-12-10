@@ -133,6 +133,11 @@ export function checkPlacement(game, type, floor, x, w, top = floor) {
     return fail(`Lobbies go on the ground floor or every ${SKY_LOBBY_EVERY}th floor`);
   if (def.placement === 'basement' && floor >= 0) return fail('Basement only');
   if (def.placement === 'low' && floor > 0) return fail('Ground floor or basement only');
+  if (def.placement === 'b1ramp') {
+    if (floor !== -1) return fail('B1 (floor −1) only');
+    const touches = [...game.entities.values()].some((r) => r.type === 'ramp' && r.floor === -1 && (r.x + r.w === x || x + w === r.x));
+    if (!touches) return fail('Must be placed right next to the Parking Ramp on B1');
+  }
   if (type === 'ramp' && floor !== -1 && !rampAbove(game, floor, x, w) && !rampOnLevel(game, floor))
     return fail('The first ramp goes on floor −1; deeper ramps go directly under a ramp, or on a level a ramp already reaches');
   if (def.placement === 'roof') {

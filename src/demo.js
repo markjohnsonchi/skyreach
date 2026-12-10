@@ -24,12 +24,13 @@ export function buildDemo(game) {
   const b = put('elevator', 0, 49, 14);
   
 
-  // Parking: a two-lane ramp from the street on −1 with a second ramp straight below it; spaces run off each.
-  put('ramp', -1, 0); place(game, 'parking', -1, X + 16, 12, -1, { free: true });
-  row(-1, 28, ['battery', 'battery'], L);
-  put('ramp', -2, 0); place(game, 'parking', -2, X + 16, 15, -2, { free: true });
-  row(-2, 31, ['recycling'], L);
-  put('substation', -3, 16);
+  // Parking: a Shuttle Stop beside the B1 ramp, a second ramp straight below, and spaces off both ramps.
+  put('ramp', -1, 16); put('shuttle', -1, 0); place(game, 'parking', -1, X + 32, 12, -1, { free: true });
+  place(game, 'floorpanel', -1, X + 44, 1, -1, { free: true });
+  put('ramp', -2, 16); place(game, 'floorpanel', -2, X, 1, -2, { free: true }); place(game, 'parking', -2, X + 1, 15, -2, { free: true }); place(game, 'parking', -2, X + 32, 12, -2, { free: true });
+  place(game, 'floorpanel', -2, X + 44, 1, -2, { free: true });
+  row(-3, 0, ['recycling'], 16);
+  row(-3, 16, ['substation', 'battery', 'battery']);
   row(-1, 53, ['sushibar', 'pizzeria', 'steakhouse', 'florist'], R);
   row(-2, 53, ['pump', 'pump', 'substation', 'telecom']);   // utilities: water for 120 rooms up to floor 28, 800 kW, data for 30 units
   row(1, 53, ['taqueria', 'maintenance', 'security', 'eventhall'], R);
@@ -58,8 +59,11 @@ export function buildDemo(game) {
   }
   // Stairs stand in front of the rooms on the east side, one flight per floor.
   for (let f = 0; f <= 13; f++) put('stairs', f, 54);
-  // Two fully staffed housekeeping teams and two security offices (6 each) for the nightly rounds.
-  for (const e of game.entities.values()) if (e.type === 'housekeeping' || e.type === 'security') while (hireStaff(game, e));
+  // Two full housekeeping teams (6 each) and two security offices with 4 officers each (20 patrols per officer).
+  for (const e of game.entities.values()) {
+    if (e.type === 'housekeeping') while (hireStaff(game, e));
+    if (e.type === 'security') { hireStaff(game, e); hireStaff(game, e); }
+  }
   game.power.gridCap = 520;
 
   refreshVenues(game);

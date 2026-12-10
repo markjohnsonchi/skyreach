@@ -34,18 +34,26 @@ body.menu #palette, body.menu #side, body.menu #topbar, body.menu #hint { displa
 .stat.wide { min-width: 132px; }
 #topbar > .seg, #topbar > button, .brand { flex-shrink: 0; }
 .brand-text { display: inline; }
-@media (max-width: 1480px) { .brand-text { display: none; } }
-@media (max-width: 1340px) {
+/* Narrower windows drop secondary stats (also shown on the side cards) so the controls never fall off. */
+@media (max-width: 1560px) { .brand-text { display: none; } }
+@media (max-width: 1480px) {
   #topbar { gap: 9px; }
   #topbar .s-tier { display: none; }   /* tier: also shown in the progress card */
-  .stat.wide { min-width: 118px; }
-  .stat.power { min-width: 88px; }
+  #topbar .stat.wide { min-width: 118px; }
+  #topbar .stat.power { min-width: 86px; }
 }
-@media (max-width: 1260px) {
+@media (max-width: 1400px) {
   #topbar .s-pop { display: none; }   /* population: also in the progress card */
   #topbar .seg button { padding: 5px 6px; font-size: 11px; }
 }
-@media (max-width: 1100px) { #topbar .s-sat { display: none; } }
+@media (max-width: 1240px) { #topbar .s-sat { display: none; } }
+@media (max-width: 1100px) {
+  #topbar { gap: 7px; }
+  #topbar .stat.power { min-width: 70px; }
+  #topbar .stat.wide { min-width: 104px; }
+  #topbar .stat.wide b { font-size: 13px; }
+  #topbar .stat small { font-size: 9px; }
+}
 .stat label { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; }
 .stat b { font-size: 14px; font-variant-numeric: tabular-nums; }
 .stat small { font-size: 10px; color: var(--muted); font-variant-numeric: tabular-nums; }
@@ -167,7 +175,7 @@ table.fin td:first-child, table.fin th:first-child { text-align: left; color: va
   #palette { width: 170px; }
   #side { width: 230px; }
   .stat.wide { min-width: 110px; }
-  #topbar .stat.water { display: none; }
+  #topbar .stat.water, #topbar .stat.data { display: none; }
 }
 
 /* Right-click options menu for elevators */

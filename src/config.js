@@ -45,7 +45,7 @@ export const MAX_VEHICLE_LEGS = 3;
 export const SERVICES = {
   medical: { room: 'clinic', per: 1000, from: 800, penalty: 10, label: 'Medical care' },
   recycling: { room: 'recycling', per: 900, from: 800, penalty: 10, label: 'Recycling' },
-  parking: { room: 'parking', perStall: 5, carRate: 0.3, from: 1500, penalty: 6, label: 'Parking', only: ['office', 'residential'] },
+  parking: { room: 'parking', perStall: 1, penalty: 6, label: 'Parking', only: ['office'], minTier: 2 },   // demand comes from offices and restaurants
 };
 
 export const SHAFT_TYPES = new Set(['elevator', 'express', 'service']);
@@ -105,11 +105,11 @@ export const ROOMS = {
   express:     { name: 'Express Elevator', cat: 'Core', w: 6, drag: 'v', cost: 120000, perFloor: 2500, perCar: 40000, upkeepCar: 250, tier: 3, kind: 'elevator',
                  etype: 'express', capacity: 40, speed: 2, maxSpan: 110, color: '#2a2a38',
                  desc: 'Fast, 40-person cars that stop only at lobbies and basements. Link sky lobbies to the ground.' },
-  office:      { name: 'Office Suite', cat: 'Work', w: 9, cost: 25000, tier: 1, kind: 'office', occupants: 6, rent: 1100, power: 4, color: '#8fb3dd',
+  office:      { name: 'Office Suite', cat: 'Work', w: 9, cost: 25000, tier: 1, kind: 'office', parkSpaces: 1, occupants: 6, rent: 1100, power: 4, color: '#8fb3dd',
                  desc: '6 workers, weekdays around 9–5 with a lunch rush. Pays rent daily while leased.' },
-  officelg:    { name: 'Office Suite LG', cat: 'Work', w: 12, cost: 33000, tier: 1, kind: 'office', data: true, occupants: 8, rent: 1450, power: 5, color: '#7ea6d6',
+  officelg:    { name: 'Office Suite LG', cat: 'Work', w: 12, cost: 33000, tier: 1, kind: 'office', parkSpaces: 2, data: true, occupants: 8, rent: 1450, power: 5, color: '#7ea6d6',
                  desc: '33% bigger floor plate for 8 workers. Slightly cheaper per desk.' },
-  cowork:      { name: 'Co-work Hub', cat: 'Work', w: 18, cost: 60000, tier: 3, kind: 'office', casual: true, data: true, flex: true, occupants: 10, rent: 2200, power: 6, color: '#77c7c0',
+  cowork:      { name: 'Co-work Hub', cat: 'Work', w: 18, cost: 60000, tier: 3, kind: 'office', parkSpaces: 2, casual: true, data: true, flex: true, occupants: 10, rent: 2200, power: 6, color: '#77c7c0',
                  desc: '10 members on flexible hours, some on weekends too. Spreads out the rush.' },
   datacenter:  { name: 'Data Center', cat: 'Work', w: 18, cost: 150000, tier: 3, kind: 'datacenter', data: true, rent: 4200, power: 45, color: '#3a4256',
                  desc: 'No people, huge rent, enormous constant power draw. Outages cost penalties.' },
@@ -167,7 +167,7 @@ export const ROOMS = {
   ramp:        { name: 'Parking Ramp', cat: 'Commerce', w: 16, cost: 30000, tier: 2, kind: 'ramp', placement: 'basement', upkeep: 80, power: 0.4, color: '#a39a86',
                  desc: 'Driveway down from the street. The first ramp goes on floor −1. A ramp directly under another ramp opens its whole level: other ramps there, linked by Parking Spaces, give access too and can lead further down. Parking Spaces only work when linked into this network.' },
   parking:     { name: 'Parking Space', cat: 'Commerce', w: 15, drag: 'h', step: 3, cost: 1000, tier: 2, kind: 'parking', placement: 'basement', upkeep: 60, power: 0.3, color: '#8d939b',
-                 desc: 'Basement only. Drag to size in square stalls (3 units, $3,000 each); each stall covers parking demand for 5 cars. Only works when it touches a Parking Ramp on its floor, directly or through other Parking Spaces.' },
+                 desc: 'Basement only. Drag to size in square stalls (3 units, $3,000 each); each stall is one parking space. Only works when it touches a Parking Ramp on its floor, directly or through other Parking Spaces.' },
   metro:       { name: 'Metro Station', cat: 'Commerce', w: 30, cost: 1000000, tier: 4, kind: 'metro', placement: 'deep', unique: true, upkeep: 2000, power: 8, color: '#6b7fa8',
                  desc: 'Floor −3 or deeper, one per tower. Floods the lower levels with shoppers. Needed for Tier 5.' },
   maintenance: { name: 'Maintenance Hub', cat: 'Services', w: 8, cost: 30000, tier: 1, kind: 'maintenance', staff: 3, upkeep: 450, power: 2, color: '#e0b14a',
@@ -175,13 +175,16 @@ export const ROOMS = {
   housekeeping:{ name: 'Housekeeping', cat: 'Services', w: 10, cost: 25000, tier: 1, kind: 'housekeeping', staff: 2, maxStaff: 6, hireCost: 8000, staffWage: 90, upkeep: 120, power: 1, color: '#9fd3c7',
                  desc: 'Starts with 2 housekeepers (hire up to 6). Each cleans up to 10 rooms a day, working alongside the others: every occupied office, shop, café, restaurant, home and restroom nightly (22:00–08:00), and hotel rooms after checkout (10:00–18:00).' },
   security:    { name: 'Security Office', cat: 'Services', w: 10, cost: 40000, tier: 2, kind: 'security', staff: 2, maxStaff: 6, hireCost: 8000, staffWage: 90, upkeep: 120, power: 1.5, color: '#5d7896',
-                 desc: 'Starts with 2 officers (hire up to 6). Every leased space needs a security patrol each night (22:00–06:00); each officer covers 10. Officers also rush to fires. Needed for Tier 3.' },
+                 desc: 'Starts with 2 officers (hire up to 6). Every leased space needs a security patrol each night (22:00–06:00); each officer covers 20. Officers also rush to fires. Needed for Tier 3.' },
   clinic:      { name: 'Medical Clinic', cat: 'Services', w: 10, cost: 80000, tier: 3, kind: 'clinic', upkeep: 500, power: 3, color: '#e7eef5',
                  desc: 'Covers medical needs for 1,000 people. Demand appears past 800 population.' },
   recycling:   { name: 'Recycling Center', cat: 'Services', w: 10, cost: 60000, tier: 3, kind: 'recycling', placement: 'basement', upkeep: 350, power: 4, color: '#6f9a6a',
                  desc: 'Basement only. Handles waste for 900 people. Demand appears past 800 population.' },
   conference:  { name: 'Conference Room', cat: 'Services', w: 18, cost: 90000, tier: 2, kind: 'conference', data: true, upkeep: 300, power: 3, color: '#8fa8c8',
-                 desc: 'Shared meeting space. Offices within 5 floors get +6 satisfaction. Needs internet (a Telecom Room) and a nightly clean.' },
+                 desc: 'Shared meeting space. Offices within 5 floors get +6 satisfaction. Needs data (from a Telecom Room) and a nightly clean.' },
+  shuttle:     { name: 'Shuttle Stop', cat: 'Services', w: 16, cost: 60000, tier: 2, kind: 'shuttle', placement: 'b1ramp', upkeep: 200, power: 1, color: '#2f9e8f',
+                 parkCut: 0.1, upgradeCut: 0.2,
+                 desc: 'A shuttle bus stop on B1, placed right next to the B1 Parking Ramp. Cuts the tower\'s total parking demand by 10%; upgrade (same price again) for 20%.' },
   restroom:    { name: 'Restrooms', cat: 'Services', w: 4, cost: 10000, tier: 1, kind: 'restroom', upkeep: 60, power: 0.3, color: '#bfe3ef',
                  uses: 50, desc: 'Everyone working in the tower needs a restroom once a day. Each restroom handles 50 uses, then closes until housekeeping cleans it. Also raises satisfaction of offices on its floor and the floors next to it. Needs water.' },
   garden:      { name: 'Sky Garden', cat: 'Services', w: 10, cost: 20000, tier: 2, kind: 'garden', upkeep: 80, power: 1, color: '#7cc47f',
@@ -191,7 +194,7 @@ export const ROOMS = {
   pump:        { name: 'Water Pump Room', cat: 'Utilities', w: 12, cost: 40000, tier: 1, kind: 'pump', critical: true, serves: 60, lift: 30, upkeep: 200, power: 4, color: '#3f8fc4',
                  desc: 'CRITICAL. Supplies water to 60 rooms up to 30 floors above it; add booster pump rooms higher up. Homes, hotel rooms, restaurants, restrooms and housekeeping cannot operate without water. Needs power.' },
   telecom:     { name: 'Telecom Room', cat: 'Utilities', w: 8, cost: 50000, tier: 1, kind: 'telecom', placement: 'low', critical: true, serves: 30, upkeep: 250, power: 3, color: '#6a5acd',
-                 desc: 'CRITICAL for business tenants. Ground floor or basement: where the fibre and carrier lines enter the building. Connects up to 30 Office Suite LG, Co-work Hub and Data Center units. Needs power.' },
+                 desc: 'CRITICAL for business tenants. Ground floor or basement: where the fibre and carrier lines enter the building, producing data for up to 30 Office Suite LG, Co-work Hub, Data Center and Conference Room units. Needs power.' },
   solar:       { name: 'Solar Array', cat: 'Utilities', w: 6, cost: 18000, tier: 1, kind: 'solar', placement: 'roof', color: '#3d5a80',
                  desc: 'Needs open sky above it. Produces up to 30 kW around noon.' },
   battery:     { name: 'Battery Bank', cat: 'Utilities', w: 5, cost: 45000, tier: 3, kind: 'battery', placement: 'basement', storage: 400, color: '#4f7d5c',
@@ -212,13 +215,20 @@ export const needsNightlyClean = (e) => {
 };
 
 // Nightly security patrols: every leased space gets one visit between 22:00 and 06:00.
-export const SECURITY = { perNight: 10, nightStart: 22, nightEnd: 6 };
+export const SECURITY = { perNight: 20, nightStart: 22, nightEnd: 6 };
 export const needsPatrol = (e) => !!e.leased && ['office', 'residential', 'datacenter', 'hotel'].includes(ROOMS[e.type]?.kind);
+
+// Utility upgrade: pay 50% of the room's original price once for 50% more capacity.
+export const UTILITY_UPGRADE = { costRate: 0.5, capRate: 1.5, kinds: new Set(['substation', 'pump', 'telecom']) };
+export const utilMult = (e) => (e.upgraded ? UTILITY_UPGRADE.capRate : 1);
 
 export const WATER_KINDS = new Set(['residential', 'hotel', 'housekeeping', 'restroom']);
 // Rooms that need the building data network (a Telecom Room).
 export const needsData = (type) => !!ROOMS[type]?.data;
 export const needsWater = (type) => WATER_KINDS.has(ROOMS[type]?.kind) || ROOMS[type]?.group === 'restaurant' || type === 'restaurant';
+
+// Parking spaces each room needs: offices 1, Office Suite LG and Co-work Hubs 2, restaurants 2, cafés none.
+export const parkSpacesOf = (type) => ROOMS[type]?.parkSpaces ?? (ROOMS[type]?.group === 'restaurant' ? 2 : 0);
 
 export const STALL_W = 3;            // parking stall width in units (square: 24 px wide × 24 px tall)
 export const stallsOf = (e) => Math.floor(e.w / STALL_W);

@@ -41,11 +41,11 @@ const satColor = (s) => `hsl(${Math.round(Math.max(0, Math.min(100, s)) * 1.2)},
 
 // How a floor is signed in the building: L for the street lobby, B1, B2… below ground.
 // Plant and utility rooms work without anyone walking to them.
-const NO_ACCESS_NEEDED = new Set(['parking', 'ramp', 'battery', 'recycling', 'stairs', 'escalator', 'substation', 'pump', 'telecom', 'floor', 'solar']);
+const NO_ACCESS_NEEDED = new Set(['parking', 'ramp', 'battery', 'recycling', 'stairs', 'escalator', 'substation', 'pump', 'telecom', 'floor', 'solar', 'shuttle']);
 const floorLabel = (f) => (f === 0 ? 'L' : f < 0 ? 'B' + -f : String(f));
 
-// A red rounded badge with a white upright vacuum cleaner: "this room needs cleaning".
-function drawVacuumBadge(ctx, x, y, s) {
+// A red rounded badge with a white trash can: "this room needs housekeeping".
+function drawCleanBadge(ctx, x, y, s) {
   const k = s / 16;
   ctx.save();
   ctx.translate(x, y);
@@ -54,12 +54,12 @@ function drawVacuumBadge(ctx, x, y, s) {
   ctx.beginPath();
   ctx.moveTo(3, 0); ctx.lineTo(13, 0); ctx.quadraticCurveTo(16, 0, 16, 3); ctx.lineTo(16, 13); ctx.quadraticCurveTo(16, 16, 13, 16);
   ctx.lineTo(3, 16); ctx.quadraticCurveTo(0, 16, 0, 13); ctx.lineTo(0, 3); ctx.quadraticCurveTo(0, 0, 3, 0); ctx.fill();
-  ctx.strokeStyle = '#fff'; ctx.fillStyle = '#fff'; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-  ctx.lineWidth = 1.4;
-  ctx.beginPath(); ctx.moveTo(10.5, 2.5); ctx.lineTo(9, 3); ctx.lineTo(7.4, 10.5); ctx.stroke();        // handle and grip
-  ctx.fillRect(5.2, 8.6, 4.6, 3.8);                                                                     // motor body
-  ctx.beginPath(); ctx.moveTo(3, 12.6); ctx.lineTo(11.8, 12.6); ctx.lineTo(12.4, 13.8); ctx.lineTo(2.6, 13.8); ctx.closePath(); ctx.fill();   // floor head
-  ctx.fillStyle = 'rgba(200,30,30,0.95)'; ctx.fillRect(6.2, 9.6, 2.6, 0.9);                            // vent stripe
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(6.5, 2.6, 3, 1.1);                                                       // lid handle
+  ctx.fillRect(3.6, 3.7, 8.8, 1.6);                                                     // lid
+  ctx.beginPath(); ctx.moveTo(4.6, 6); ctx.lineTo(11.4, 6); ctx.lineTo(10.6, 13.6); ctx.lineTo(5.4, 13.6); ctx.closePath(); ctx.fill();   // tapered bin
+  ctx.fillStyle = 'rgba(200,30,30,0.95)';
+  for (const lx of [6.6, 8, 9.4]) ctx.fillRect(lx - 0.35, 7.4, 0.7, 4.8);              // ribs
   ctx.restore();
 }
 
@@ -427,9 +427,9 @@ export class Renderer {
 
     this.drawFacade(e, x, y, w);
 
-    // Rooms waiting for housekeeping get a red vacuum badge instead of a text label.
+    // Rooms waiting for housekeeping get a red trash-can badge instead of a text label.
     const needsClean = !e.fire && !e.pests && ((kind === 'restroom' && e.full) || (e.dirty && (kind === 'hotel' || e.overdue)));
-    if (needsClean && this.cam.zoom * H >= 18) drawVacuumBadge(ctx, x + 2, y + 3, Math.min(8, 16 / this.cam.zoom));
+    if (needsClean && this.cam.zoom * H >= 18) drawCleanBadge(ctx, x + 2, y + 3, Math.min(8, 16 / this.cam.zoom));
     if (labels) {
       let tag = '';
       if (leasable && !e.leased) tag = def.sale ? 'FOR SALE' : 'FOR LEASE';
@@ -438,7 +438,7 @@ export class Renderer {
       else if (needsClean) tag = '';
       else if (e.powered === false) tag = 'NO POWER';
       else if (e.watered === false) tag = 'NO WATER';
-      else if (e.connected === false) tag = 'NO INTERNET';
+      else if (e.connected === false) tag = 'NO DATA';
       else if (e.linked === false && (kind === 'parking' || kind === 'ramp')) tag = kind === 'ramp' ? 'NO STREET ACCESS' : 'NO RAMP ACCESS';
       else if (e.accessible === false && !NO_ACCESS_NEEDED.has(kind)) tag = 'NO ACCESS';
       if (tag) {

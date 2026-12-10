@@ -4,7 +4,7 @@ import { buildDemo } from '../src/demo.js';
 import { place, checkPlacement, demolish, canDemolish, entityAt, expandLot } from '../src/world.js';
 import { findRoute } from '../src/transit.js';
 import { serialize, deserialize } from '../src/save.js';
-import { TICKS_PER_DAY, ROOMS } from '../src/config.js';
+import { TICKS_PER_DAY, ROOMS, UTILITY_UPGRADE } from '../src/config.js';
 import { ignite } from '../src/events.js';
 import { staffCount, hireStaff, dismissStaff, useRestroom, spawnTenants, planDay } from '../src/agents.js';
 import { computeServices, refreshVenues, parkCars, decorNear, hourly } from '../src/economy.js';
@@ -388,14 +388,14 @@ test('restrooms: 50 uses then closed until housekeeping cleans; workers go once 
   void hk;
 });
 
-test('security: 2 officers (up to 6) patrol every leased space nightly, 10 each', () => {
+test('security: 2 officers (up to 6) patrol every leased space nightly, 20 each', () => {
   const g = new Game('sandbox', 55);
   place(g, 'lobby', 0, 0, 60);
   utilities(g, 0);
-  place(g, 'elevator', 0, 50, 4, 4);
+  place(g, 'elevator', 0, 50, 4, 12);
   const offices = [];
-  for (let f = 1; f <= 4; f++) for (let x = 0; x + 9 <= 36; x += 9) offices.push(place(g, 'office', f, x, 9));
-  for (const o of offices) o.leased = true;                     // 16 spaces to patrol
+  for (let f = 1; f <= 12; f++) for (let x = 0; x + 9 <= 36; x += 9) offices.push(place(g, 'office', f, x, 9));
+  for (const o of offices) o.leased = true;                     // 48 spaces to patrol
   const sec = place(g, 'security', 1, 38, 10);
   assert(sec && staffCount(sec) === 2 && !dismissStaff(g, sec), 'starts with 2 officers, never fewer');
   const until = (h) => { do g.step(); while (g.minuteOfDay !== h * 60 + 1); };
@@ -404,12 +404,12 @@ test('security: 2 officers (up to 6) patrol every leased space nightly, 10 each'
   until(6);
   const team = g.agents.filter((a) => !a.dead && a.kind === 'security');
   const done = team.reduce((n, a) => n + (a.patrols || 0), 0);
-  assert(done > 0 && done <= 20 && team.every((a) => (a.patrols || 0) <= 10), `2 officers patrol at most 10 each (${team.map((a) => a.patrols || 0)})`);
-  assert(offices.filter((o) => o.unsecured).length === 16 - done, 'missed spaces are flagged');
+  assert(done > 20 && done <= 40 && team.every((a) => (a.patrols || 0) <= 20), `2 officers patrol up to 20 each (${team.map((a) => a.patrols || 0)})`);
+  assert(offices.filter((o) => o.unsecured).length === 48 - done, 'missed spaces are flagged');
   for (let i = 0; i < 4; i++) assert(hireStaff(g, sec), 'hire');
   assert(!hireStaff(g, sec) && staffCount(sec) === 6, 'max 6 officers');
   until(22); until(6);
-  assert(offices.every((o) => !o.unsecured), 'six officers cover all sixteen');
+  assert(offices.every((o) => !o.unsecured), 'six officers cover all forty-eight');
 });
 
 test('office suites rotate through three designs as they are placed', () => {
@@ -421,6 +421,46 @@ test('office suites rotate through three designs as they are placed', () => {
   assert(placed.length >= 4 && placed.every((l, i) => l === i % 3), `looks rotate 0,1,2,0… (${looks})`);
   const back = deserialize(serialize(g));
   assert([...back.entities.values()].filter((e) => e.look != null).length === placed.length && back.officeLook === g.officeLook, 'designs survive save/load');
+});
+
+test('utility upgrades: +50% capacity for 50% of the price', () => {
+  const g = new Game('sandbox', 57);
+  place(g, 'lobby', 0, 0, 90);
+  const sub = place(g, 'substation', -1, 0, 12), pump = place(g, 'pump', -1, 12, 12), tel = place(g, 'telecom', -1, 24, 8);
+  for (let f = 1; f <= 20; f++) { place(g, 'apartment', f, 40, 12); place(g, 'apartment', f, 52, 12); place(g, 'apartment', f, 64, 12); place(g, 'officelg', f, 76, 12); }
+  run(g, 20);
+  assert(g.power.substationCap === 400 && g.water.cap === 60 && g.data.cap === 30, 'base capacities');
+  for (const e of [sub, pump, tel]) e.upgraded = true;
+  run(g, 20);
+  assert(g.power.substationCap === 600, `substation 600 kW (${g.power.substationCap})`);
+  assert(g.water.cap === 90 && g.water.served === 60, `pump serves 90 rooms (${g.water.served}/${g.water.cap})`);
+  assert(g.data.cap === 45 && g.data.served === 20, `telecom supplies 45 units (${g.data.served}/${g.data.cap})`);
+  assert(UTILITY_UPGRADE.costRate === 0.5 && UTILITY_UPGRADE.capRate === 1.5, 'upgrade costs 50% for +50%');
+  const back = deserialize(serialize(g));
+  assert([...back.entities.values()].filter((e) => e.upgraded).length === 3, 'upgrades survive save/load');
+});
+
+test('shuttle stop: beside the B1 ramp only; cuts parking demand 10%, 20% upgraded', () => {
+  const g = new Game('sandbox', 58);
+  place(g, 'lobby', 0, 0, 100);
+  utilities(g, 76);
+  assert(!checkPlacement(g, 'shuttle', -1, 0, 16).ok, 'needs the B1 ramp');
+  place(g, 'ramp', -1, 16, 16);
+  assert(!checkPlacement(g, 'shuttle', -1, 40, 16).ok, 'must touch the ramp');
+  assert(!checkPlacement(g, 'shuttle', 0, 32, 16).ok, 'B1 only');
+  const stop = place(g, 'shuttle', -1, 0, 16);
+  assert(stop && stop.w === 16, 'placed right beside the ramp, 16 wide');
+  for (let x = 0; x + 12 <= 72; x += 12) { const o = place(g, 'officelg', 1, x, 12); o.leased = true; }   // 6 × 2 = 12 spaces
+  for (let x = 0; x + 12 <= 96; x += 12) place(g, 'restaurant', 2, x, 12);                                // 8 × 2 = 16 spaces
+  run(g, 20);
+  stop.damaged = true; computeServices(g);
+  const base = g.services.parking.need;                    // demand without a working stop
+  stop.damaged = false; computeServices(g);
+  assert(base >= 20 && g.services.parking.need === Math.round(base * 0.9), `10% cut: ${g.services.parking.need} of ${base}`);
+  stop.upgraded = true;
+  computeServices(g);
+  assert(g.services.parking.need === Math.round(base * 0.8), `20% cut upgraded: ${g.services.parking.need} of ${base}`);
+  assert(ROOMS.shuttle.cost === 60000, 'upgrade costs the same as the stop');
 });
 
 test('stairs: at most 3 flights in a row; escalators up to 5', () => {
@@ -611,7 +651,7 @@ test('Lobby - 2 FLR spans two floors, supports rooms above and is carved by elev
   assert(ents(d, 'lobby2').every((p) => p.top === 1), 'survives save/load');
 });
 
-test('parking: square stalls, 5 cars of demand each, filled by people present', () => {
+test('parking: one space per stall; offices 1, LG and co-work 2, restaurants 2, cafés 0', () => {
   const g = new Game('sandbox', 31);
   place(g, 'lobby', 0, 0, 80);
   utilities(g, 56);
@@ -623,13 +663,19 @@ test('parking: square stalls, 5 cars of demand each, filled by people present', 
   assert(place(g, 'ramp', -1, 30, 16), 'ramp next to the spaces');
   refreshVenues(g);
   assert(g.stalls === 10 && deck.linked, 'stall count ' + g.stalls);
-  g._pop = 2000; g._popKey = g.tick * 1e6 + g.agents.length;
+  const units = [place(g, 'office', 1, 0, 9), place(g, 'office', 1, 9, 9), place(g, 'office', 1, 18, 9),
+    place(g, 'officelg', 1, 27, 12), place(g, 'officelg', 1, 39, 12), place(g, 'cowork', 1, 51, 18)];
+  for (const u of units) { assert(u, 'office placed'); u.leased = true; }
+  assert(place(g, 'cafe', 1, 69, 10) && place(g, 'restaurant', 2, 0, 12), 'café and restaurant placed');
   computeServices(g);
   const pk = g.services.parking;
-  assert(pk.need === 600 && pk.cap === 50, `600 cars needed, 50 covered (${pk.need}/${pk.cap})`);
-  for (let i = 0; i < 40; i++) g.agents.push({ dead: false, state: 'inRoom', kind: 'resident' });
+  assert(pk.need === 3 * 1 + 2 * 2 + 2 + 2 && pk.cap === 10, `11 spaces needed (3 offices + 2 LG×2 + co-work 2 + restaurant 2, café 0), 10 available (${pk.need}/${pk.cap})`);
+  while (g.minuteOfDay !== 12 * 60) g.step();              // a weekday noon: offices in, the bistro not open yet
   parkCars(g);
-  assert(deck.parked === 3, '40 people × 0.3 = 12 cars → 3 stalls in use, got ' + deck.parked);
+  assert(deck.parked === 3 + 4 + 2, `one car per space in use now (${deck.parked})`);
+  g.parkingFee = 10;
+  computeServices(g);
+  assert(g.services.parking.need === Math.round(11 * 0.9), '$10 fee trims demand 10%');
 });
 
 log(failures ?`\n${failures} test(s) failed` : '\nall tests passed');

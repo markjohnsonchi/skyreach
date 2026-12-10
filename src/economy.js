@@ -1,5 +1,5 @@
 // Power grid, market demand, leasing, satisfaction, daily accounting and tier progression.
-import { ROOMS, POWER, TICKS_PER_DAY, RENT_LEVELS, TIERS, SERVICES, MAX_TIER, isShaft, PEDESTRIAN, groupOf, stallsOf, needsWater, needsData, HOUSEKEEPING, needsNightlyClean, SECURITY, needsPatrol, DECOR_RANGE, DECOR_BONUS, PARKING_FEES } from './config.js';
+import { ROOMS, POWER, TICKS_PER_DAY, RENT_LEVELS, TIERS, SERVICES, MAX_TIER, isShaft, PEDESTRIAN, groupOf, stallsOf, needsWater, needsData, HOUSEKEEPING, needsNightlyClean, SECURITY, needsPatrol, DECOR_RANGE, DECOR_BONUS, PARKING_FEES, utilMult, parkSpacesOf } from './config.js';
 import { findRoute, speedOf } from './transit.js';
 import { lobbyExtent, cellAt } from './world.js';
 import { spawnTenants, spawnGuests, spawnVisitor, spawnVip, evictRoom, isOpen, planDay, staffCount } from './agents.js';
@@ -37,7 +37,7 @@ export function tickPower(game) {
   for (const e of game.entities.values()) {
     if (isShaft(e)) { for (const c of e.cars) demand += c.moving ? 3.5 * speedOf(e) : 0.3; continue; }
     const def = ROOMS[e.type];
-    if (def.kind === 'substation') { if (!e.damaged && !e.fire) { substations++; substationCap += def.capacity; } continue; }
+    if (def.kind === 'substation') { if (!e.damaged && !e.fire) { substations++; substationCap += def.capacity * utilMult(e); } continue; }
     if (def.kind === 'solar') { if (solarExposed(game, e)) solar += POWER.solarPeak * sun; continue; }
     if (def.kind === 'battery') { batteryCap += def.storage; banks++; continue; }
     demand += roomDraw(e, hour, weekday, game);
@@ -106,7 +106,7 @@ export function computeWater(game) {
   const pumps = [], users = [];
   for (const e of game.entities.values()) {
     if (isShaft(e) || PEDESTRIAN.has(e.type)) continue;
-    if (ROOMS[e.type].kind === 'pump') { if (e.powered !== false && !e.damaged && !e.fire) pumps.push({ reach: e.floor + ROOMS.pump.lift, left: ROOMS.pump.serves }); }
+    if (ROOMS[e.type].kind === 'pump') { if (e.powered !== false && !e.damaged && !e.fire) pumps.push({ reach: e.floor + ROOMS.pump.lift, left: Math.round(ROOMS.pump.serves * utilMult(e)), cap: Math.round(ROOMS.pump.serves * utilMult(e)) }); }
     else if (needsWater(e.type)) users.push(e);
   }
   users.sort((a, b) => a.floor - b.floor);
@@ -120,7 +120,7 @@ export function computeWater(game) {
     if (was !== u.watered) game.dirty = true;
   }
   const prev = game.water;
-  game.water = { pumps: pumps.length, cap: pumps.length * ROOMS.pump.serves, users: users.length, served, dry: users.length - served };
+  game.water = { pumps: pumps.length, cap: pumps.reduce((n, q) => n + q.cap, 0), users: users.length, served, dry: users.length - served };
   if (prev && prev.dry === 0 && game.water.dry > 0)
     game.notify(pumps.length ? `${game.water.dry} room(s) have no running water. Add a Water Pump Room (each serves 60 rooms, up to 30 floors above it).` : 'No Water Pump Room: homes, hotels, restaurants and restrooms cannot operate.', 'bad');
 }
@@ -132,7 +132,7 @@ export function computeData(game) {
   for (const e of game.entities.values()) {
     if (isShaft(e) || PEDESTRIAN.has(e.type)) continue;
     const def = ROOMS[e.type];
-    if (def.kind === 'telecom') { rooms++; if (e.powered !== false && !e.damaged && !e.fire) cap += def.serves; }
+    if (def.kind === 'telecom') { rooms++; if (e.powered !== false && !e.damaged && !e.fire) cap += Math.round(def.serves * utilMult(e)); }
     else if (needsData(e.type)) users.push(e);
   }
   users.sort((a, b) => (b.leased ? 1 : 0) - (a.leased ? 1 : 0) || a.floor - b.floor);   // tenants first
@@ -146,7 +146,7 @@ export function computeData(game) {
   const prev = game.data;
   game.data = { rooms, cap, users: users.length, served, cut: users.length - served };
   if (prev && prev.cut === 0 && game.data.cut > 0)
-    game.notify(rooms ? `${game.data.cut} business unit(s) have no internet. Each Telecom Room connects ${ROOMS.telecom.serves}.` : 'No Telecom Room: Office Suite LG, Co-work Hubs and Data Centers have no internet and cannot operate.', 'bad');
+    game.notify(rooms ? `${game.data.cut} business unit(s) have no data. Each Telecom Room supplies ${ROOMS.telecom.serves}.` : 'No Telecom Room: Office Suite LG, Co-work Hubs and Data Centers have no data and cannot operate.', 'bad');
 }
 
 function shedLoad(game, shortage, hour, weekday, offline = false) {
@@ -186,7 +186,10 @@ export function tickVisitors(game) {
     else curve = (hour >= 17 && hour < 20 ? 1 : 0.55) * (weekend ? 1.4 : 1);
     // The metro mostly feeds the lower levels; the spire is a tourist magnet on its own.
     const local = def.landmark ? 1 : v.floor <= 1 ? metro : 1;
-    const tidy = (v.overdue ? 0.5 : 1) * (decorNear(game, v) ? 1.15 : 1);   // dirty venues lose half their trade; decor nearby adds 15%
+    // Restaurants short of parking lose up to 20% of their customers.
+    const pk = game.services?.parking;
+    const parkOk = grp === 'restaurant' && pk && game.tier >= 2 ? 0.8 + 0.2 * pk.coverage : 1;
+    const tidy = (v.overdue ? 0.5 : 1) * (decorNear(game, v) ? 1.15 : 1) * parkOk;   // dirty venues lose half their trade; decor nearby adds 15%
     if (game.rng.chance(def.visitRate * curve * game.market.retail * ap * boost * local / metro * tidy)) spawnVisitor(game, v);
   }
 }
@@ -239,10 +242,10 @@ export function computeServices(game) {
   const pop = game.population();
   const out = {};
   for (const [k, d] of Object.entries(SERVICES)) {
-    // Parking is counted in stalls and cars; the other services in units and people.
+    // Parking is counted in spaces (stalls) against what offices and restaurants need; the rest in people.
     const units = d.perStall ? game.stalls || 0 : game.counts[d.room] || 0;
     const cap = units * (d.perStall || d.per);
-    const need = pop >= d.from ? (d.carRate ? Math.ceil(pop * d.carRate * parkingFee(game).demand) : pop) : 0;
+    const need = d.perStall ? parkingDemand(game) : pop >= d.from ? pop : 0;
     out[k] = { units, cap, need, coverage: need ? Math.min(1, cap / need) : 1, label: d.label };
   }
   game.services = out;
@@ -395,13 +398,14 @@ export function hourly(game) {
       for (const [k, sv] of Object.entries(game.services)) {
         const spec = SERVICES[k];
         if (spec.only && !spec.only.includes(kind)) continue;
+        if (spec.minTier && game.tier < spec.minTier) continue;   // parking only matters once it can be built
         const p = (1 - sv.coverage) * spec.penalty;
         if (p > 0.5) { mods -= p; reasons.push([`Not enough ${spec.label.toLowerCase()}`, p]); }
       }
       if (e.pests || (kind === 'hotel' && neighbourPests(game, e))) { mods -= 20; reasons.push(['Pests', 20]); }
       if (!e.powered) { mods -= 25; reasons.push(['No power', 25]); }
       if (e.watered === false) { mods -= 35; reasons.push(['No running water', 35]); }
-      if (e.connected === false) { mods -= 35; reasons.push(['No internet', 35]); }
+      if (e.connected === false) { mods -= 35; reasons.push(['No data', 35]); }
       if (e.overdue && kind !== 'hotel') { mods -= 12; reasons.push(['Not cleaned last night', 12]); }
       if (e.unsecured) { mods -= 8; reasons.push(['No security patrol last night', 8]); }
       if (kind === 'office' && restroomNear(game, e)) mods += 5;
@@ -471,18 +475,45 @@ export function hourly(game) {
   }
 }
 
-// Fill parking stalls from the people currently in the building (about 3 in 10 drive), 1 car per stall shown,
-// each stall standing for up to 5 cars of demand. Upper decks fill first.
+// Parking spaces wanted: leased offices (1, or 2 for Office Suite LG and Co-work Hubs) and restaurants (2).
+// With `now`, only those in use at this hour (offices in working hours, restaurants while open).
+export function parkingDemand(game, now = false) {
+  const hour = (game.tick % TICKS_PER_DAY) / 60, weekday = Math.floor(game.tick / TICKS_PER_DAY) % 7 < 5;
+  let n = 0;
+  for (const e of game.entities.values()) {
+    const sp = parkSpacesOf(e.type);
+    if (!sp || e.damaged) continue;
+    const def = ROOMS[e.type];
+    if (def.kind === 'office') {
+      if (!e.leased) continue;
+      if (now && !((weekday || def.flex) && hour >= 7 && hour < 19)) continue;
+    } else if (now && !isOpen(game, e)) continue;
+    n += sp;
+  }
+  return Math.round(n * parkingFee(game).demand * (1 - shuttleCut(game)));
+}
+
+// A working Shuttle Stop cuts total parking demand (10%, or 20% upgraded). Stops don't stack: the best applies.
+export function shuttleCut(game) {
+  let cut = 0;
+  for (const e of game.entities.values()) {
+    if (e.type !== 'shuttle' || e.damaged || e.fire || e.powered === false) continue;
+    cut = Math.max(cut, e.upgraded ? ROOMS.shuttle.upgradeCut : ROOMS.shuttle.parkCut);
+  }
+  return cut;
+}
+
 export const parkingFee = (game) => PARKING_FEES.find((f) => f.fee === (game.parkingFee || 0)) || PARKING_FEES[0];
 
+// Fill linked parking stalls with the cars of offices and restaurants in use right now, one car per space;
+// upper decks fill first.
 export function parkCars(game) {
-  let present = 0;
-  for (const a of game.agents) if (!a.dead && a.state !== 'away' && a.kind !== 'mechanic' && a.kind !== 'housekeeper' && a.kind !== 'security') present++;
-  const cars = Math.round(present * SERVICES.parking.carRate * parkingFee(game).demand);
+  // One car per parking space in use right now (offices in working hours, restaurants while open).
+  const cars = parkingDemand(game, true);
   // Fees are charged once per car per day: track the most cars parked at any hour today.
-  const parked = Math.min(cars, (game.stalls || 0) * SERVICES.parking.perStall);
+  const parked = Math.min(cars, game.stalls || 0);
   game.parkedPeak = Math.max(game.parkedPeak || 0, parked);
-  let stalls = Math.ceil(cars / SERVICES.parking.perStall);
+  let stalls = cars;
   const decks = [...game.entities.values()].filter((e) => e.type === 'parking' && !e.damaged && e.linked).sort((a, b) => b.floor - a.floor || a.x - b.x);
   for (const e of game.entities.values()) if (e.type === 'parking' && !e.linked) e.parked = 0;
   for (const d of decks) { d.parked = Math.min(stallsOf(d), stalls); stalls -= d.parked; }

@@ -760,6 +760,27 @@ const ROOM_ART = {
       r(3, yb - 0.6, mid - 7, 0.6, '#d23b2e'); for (let x = 3; x < mid - 4; x += 3) r(x, yb - 0.6, 1.5, 0.6, '#fff');
     }
   },
+  // Shuttle Stop: a covered bay in the garage with a parked shuttle bus, shelter, bench and timetable.
+  shuttle(p, W, o) {
+    const { r, box, circ } = p;
+    shell(p, W, '#8f9aa3', { floor: '#4f555c', wainscot: false, texture: false });
+    r(0, 23.6, W, 0.9, '#f2c230'); for (let x = 0; x < W; x += 4) r(x, 23.6, 2, 0.9, '#2b2b2b');                     // kerb
+    // Shuttle bus.
+    const bx = 6, bw = Math.min(70, W - 46);
+    box(bx, 9.5, bw, 12.5, '#2f9e8f'); r(bx, 9.5, bw, 0.8, '#5cc2b4'); r(bx, 18.5, bw, 1.2, '#f2f2f2');
+    for (let x = bx + 3; x + 7 < bx + bw - 10; x += 9) { r(x, 11.5, 7, 5, o.lit ? '#d9efff' : '#8fb6c9'); r(x, 11.5, 7, 0.5, 'rgba(255,255,255,0.6)'); }
+    r(bx + bw - 10, 11, 8, 10.5, '#1f6e64'); r(bx + bw - 9.5, 11.5, 3.3, 9.5, o.lit ? '#bfe6f2' : '#6f9aa8'); r(bx + bw - 5.7, 11.5, 3.3, 9.5, o.lit ? '#bfe6f2' : '#6f9aa8');   // doors
+    r(bx + bw - 2, 12, 2, 4, '#1f6e64'); r(bx + bw - 1, 19, 1, 1.2, '#ffe7a3');                                       // front, headlight
+    r(bx + 4, 10, 14, 1.4, '#1d2a33'); r(bx + 5, 10.2, 12, 1, '#f2c230');                                            // destination sign
+    for (const wx of [bx + 10, bx + bw - 16]) { circ(wx, 22.2, 2.2, '#1d1f24'); circ(wx, 22.2, 1, '#8a8f97'); }
+    // Shelter with a bench, a timetable and a stop sign.
+    const sx = W - 36;
+    r(sx, 7, 26, 1.2, '#3a4150'); r(sx + 1, 8.2, 0.8, 15.4, '#3a4150'); r(sx + 24.2, 8.2, 0.8, 15.4, '#3a4150');
+    r(sx + 1.8, 8.2, 22.4, 13, 'rgba(185,220,240,0.25)');
+    box(sx + 4, 19, 14, 1.2, '#7a5236'); r(sx + 5, 20.2, 0.6, 3.4, '#333'); r(sx + 16.4, 20.2, 0.6, 3.4, '#333');
+    box(sx + 19, 11, 4, 6, '#f5f5f5'); for (let y = 12; y < 16.5; y += 1.1) r(sx + 19.6, y, 2.8, 0.4, '#8a8f97');
+    r(W - 6, 6, 0.8, 17.6, '#555'); circ(W - 5.6, 6.5, 2.4, '#2f9e8f'); r(W - 7, 6, 2.8, 1, '#fff');
+  },
   restroom(p, W) {
     const { r, box } = p;
     shell(p, W, '#e6eef1', { floor: '#9aa7ad', wainscot: false, texture: false });

@@ -1,5 +1,5 @@
 // DOM user interface: top bar, build palette, inspector, side cards, toasts and modals.
-import { ROOMS, CATEGORIES, TIERS, RENT_LEVELS, SPEEDS, POWER, MAX_CARS, SKY_LOBBY_EVERY, SERVICES, MAX_TIER, MAX_SPEED_LV, SPEED_UPGRADE_RATE, LAND, PARKING_FEES, EXTEND_RATE, HOUSEKEEPING, needsNightlyClean, SECURITY, needsPatrol, DECOR_RANGE, DECOR_BONUS, isShaft, stallsOf } from './config.js';
+import { ROOMS, CATEGORIES, TIERS, RENT_LEVELS, SPEEDS, POWER, MAX_CARS, SKY_LOBBY_EVERY, SERVICES, MAX_TIER, MAX_SPEED_LV, SPEED_UPGRADE_RATE, LAND, PARKING_FEES, UTILITY_UPGRADE, utilMult, EXTEND_RATE, HOUSEKEEPING, needsNightlyClean, SECURITY, needsPatrol, DECOR_RANGE, DECOR_BONUS, isShaft, stallsOf } from './config.js';
 import { SCENARIOS } from './scenarios.js';
 import { tierProgress, solarExposed, decorNear } from './economy.js';
 import { canDemolish, demolish, canExpandLot, expandLot, landCost } from './world.js';
@@ -147,6 +147,7 @@ export class UI {
       lobby: 'Drag horizontally to lay a lobby',
       lobby2: 'Drag horizontally to lay a double-height lobby (2 floors)',
       parking: 'Basement: drag horizontally to add stalls (3 units each) · must touch a Parking Ramp',
+      shuttle: 'B1 only: place it right beside the Parking Ramp on floor −1',
       ramp: 'First ramp on floor −1; deeper ramps snap under a ramp above, or go anywhere on a level a ramp already reaches',
       elevator: 'Drag vertically to set the shaft span (max 30 floors)',
       express: 'Drag vertically: express cars stop only at lobby floors and basements',
@@ -188,6 +189,15 @@ export class UI {
     wbar.style.width = wfrac * 100 + '%';
     wbar.style.background = w.dry > 0 ? 'var(--bad)' : wfrac > 0.85 ? 'var(--warn)' : '#4fa8e8';
     $('#s-water').textContent = w.pumps ? `${w.users} / ${w.cap} rooms${w.dry ? ` · ${w.dry} dry` : ''}` : w.users ? `No pump · ${w.users} dry` : 'No pump';
+    }
+    // Data: business units needing data against Telecom Room capacity; red when any unit is cut off.
+    const dn = g.data || { users: 0, cap: 0, cut: 0, rooms: 0 };
+    const dbar = $('#s-data-bar');
+    if (dbar) {
+      const dfrac = dn.cap ? Math.min(1, dn.users / dn.cap) : dn.users ? 1 : 0;
+      dbar.style.width = dfrac * 100 + '%';
+      dbar.style.background = dn.cut > 0 ? 'var(--bad)' : dfrac > 0.85 ? 'var(--warn)' : '#8c7ae6';
+      $('#s-data').textContent = dn.rooms ? `${dn.users} / ${dn.cap} units${dn.cut ? ` · ${dn.cut} cut` : ''}` : dn.users ? `No telecom · ${dn.users} cut` : 'No telecom';
     }
     this.updateProgress();
     this.updatePower();
@@ -267,7 +277,7 @@ export class UI {
       : p.overload > 0 ? `Substations overloaded: ${p.overload.toFixed(0)} kW unserved`
       : p.shortage > 0 ? `Brownout: ${p.shortage.toFixed(0)} kW short`
       : w.dry > 0 ? `${w.dry} room(s) without water`
-      : dn.cut > 0 ? `${dn.cut} business unit(s) without internet` : '';
+      : dn.cut > 0 ? `${dn.cut} business unit(s) without data` : '';
     sh.classList.toggle('hidden', !msg);
     sh.textContent = msg;
     el.querySelector('[data-p=upgrade]').disabled = g.money < POWER.gridStepCost;
@@ -319,7 +329,7 @@ export class UI {
       <div class="sub" style="margin-top:6px">${k === 'security'
         ? `All officers work at once, one per space. Every leased office, home, data center and occupied hotel room needs a patrol each night (22:00–06:00); each officer covers up to ${SECURITY.perNight}. Spaces missed overnight lose 8 satisfaction the next day. Fires always come first.`
         : `All housekeepers work at the same time, one per room, and each cleans up to ${HOUSEKEEPING.perDay} rooms a day. Nights (22:00–08:00): every occupied office, shop, café, restaurant, home and restroom. Days (10:00–18:00): hotel rooms after checkout. Rooms missed overnight lose satisfaction or trade, restrooms close, and after a day they get pests.`}</div>`;
-    if (k === 'parking') html += `<div class="kv"><span>Stalls</span><b>${stallsOf(e)} (covers ${stallsOf(e) * SERVICES.parking.perStall} cars)</b></div><div class="kv"><span>Cars parked now</span><b data-i="parked"></b></div>`;
+    if (k === 'parking') html += `<div class="kv"><span>Parking spaces</span><b>${stallsOf(e)}</b></div><div class="kv"><span>Cars parked now</span><b data-i="parked"></b></div>`;
     if (e.type === 'lobby2') html += `<div class="sub" style="margin-top:6px">Grand double-height lobby: people waiting for elevators on floor ${e.floor} build stress 40% slower.</div>`;
     if (k === 'clinic' || k === 'recycling' || k === 'parking') html += `<div class="sub" style="margin-top:6px">See the Services card for building-wide coverage.</div>`;
     if (k === 'floor') html += `<div class="kv"><span>Width</span><b>${e.w} units</b></div>` + (def.decor
@@ -332,8 +342,17 @@ export class UI {
         <div class="sub" style="margin-top:6px">$5: no change in demand. $10: 10% fewer cars, and office and residential tenants lose 5 satisfaction.</div>
         <div class="kv"><span>Yesterday</span><b>${y ? `${y.cars} cars · ${money(y.income)}` : '—'}</b></div>`;
     }
+    if (UTILITY_UPGRADE.kinds.has(k)) {
+      const unit = k === 'substation' ? 'kW' : k === 'pump' ? 'rooms' : 'units';
+      const base = k === 'substation' ? def.capacity : def.serves, cost = Math.round(def.cost * UTILITY_UPGRADE.costRate);
+      html += `<div class="kv"><span>Capacity</span><b>${Math.round(base * utilMult(e))} ${unit}${k === 'pump' ? `, up to floor ${e.floor + def.lift}` : ''}</b></div>
+        <div class="row"><button class="btn" data-i="upgrade" ${e.upgraded ? 'disabled' : ''}>${e.upgraded ? 'Upgraded (+50% capacity)' : `⬆ Upgrade +50% capacity · ${money(cost)}`}</button></div>`;
+    }
+    if (k === 'shuttle') html += `<div class="kv"><span>Parking demand cut</span><b>${Math.round((e.upgraded ? def.upgradeCut : def.parkCut) * 100)}%</b></div>
+      <div class="row"><button class="btn" data-i="shuttleup" ${e.upgraded ? 'disabled' : ''}>${e.upgraded ? 'Upgraded: 20% less parking demand' : `⬆ Upgrade to a 20% cut · ${money(def.cost)}`}</button></div>
+      <div class="sub" style="margin-top:6px">Shuttles bring people in without cars. Several stops don't add up: the best one applies.</div>`;
     if (k === 'restroom') html += `<div class="kv"><span>Uses since last clean</span><b data-i="uses"></b></div><div class="sub" style="margin-top:6px">Workers use a restroom once a day and some visitors stop by. After ${def.uses} uses it closes until housekeeping cleans it.</div>`;
-    if (k === 'conference') html += `<div class="sub" style="margin-top:6px">Offices within 5 floors (${e.floor - 5} to ${e.floor + 5}) get +6 satisfaction while it has power, internet and a clean room.</div>`;
+    if (k === 'conference') html += `<div class="sub" style="margin-top:6px">Offices within 5 floors (${e.floor - 5} to ${e.floor + 5}) get +6 satisfaction while it has power, data and a clean room.</div>`;
     if (k === 'garden') html += `<div class="sub" style="margin-top:6px">+8 satisfaction for tenants within 3 floors.</div>`;
     html += `<div class="row"><button class="btn danger" data-i="demolish">Demolish</button></div>`;
     el.innerHTML = html;
@@ -359,6 +378,27 @@ export class UI {
       e.damaged = false; e.sat = 70; e.unhappy = 0;
       this.game.venueVersion = -1;
       this.refreshInspector();
+    };
+    const su = el.querySelector('[data-i=shuttleup]');
+    if (su) su.onclick = () => {
+      if (e.upgraded) return;
+      if (this.game.money < def.cost) return this.toast({ msg: 'Not enough money.', tone: 'bad' });
+      this.game.spend('construction', def.cost);
+      e.upgraded = true;
+      this.app.music?.playBuild();
+      this.toast({ msg: 'Shuttle Stop upgraded: parking demand cut to 20% less.', tone: 'good' });
+      this.inspect(e);
+    };
+    const up = el.querySelector('[data-i=upgrade]');
+    if (up) up.onclick = () => {
+      const cost = Math.round(def.cost * UTILITY_UPGRADE.costRate);
+      if (e.upgraded) return;
+      if (this.game.money < cost) return this.toast({ msg: 'Not enough money.', tone: 'bad' });
+      this.game.spend('construction', cost);
+      e.upgraded = true;
+      this.app.music?.playBuild();
+      this.toast({ msg: `${def.name} upgraded: +50% capacity.`, tone: 'good' });
+      this.inspect(e);
     };
     const pf = el.querySelector('[data-i=parkfee]');
     if (pf) pf.onclick = (ev) => { const b = ev.target.closest('button'); if (b) { this.game.parkingFee = +b.dataset.fee; this.refreshInspector(); } };
@@ -467,14 +507,15 @@ export class UI {
       if (this.game.vip?.suiteId === e.id) chips.push(['good', 'VIP staying']);
       if (e.powered === false) chips.push(['bad', 'No power']);
       if (e.watered === false) chips.push(['bad', 'No water']);
-      if (e.connected === false) chips.push(['bad', 'No internet']);
+      if (e.connected === false) chips.push(['bad', 'No data']);
       if (k === 'parking') chips.push(e.linked ? ['good', 'Linked to a ramp'] : ['bad', 'Not linked to a Parking Ramp']);
       if (k === 'restroom') { setT('uses', `${e.uses || 0} / ${def.uses}`); if (e.full) chips.push(['bad', 'Closed: needs cleaning']); }
       if (k === 'ramp' && e.floor === -1) q('parkfee')?.querySelectorAll('button').forEach((b) => b.classList.toggle('on', +b.dataset.fee === (this.game.parkingFee || 0)));
       if (k === 'ramp') chips.push(e.linked ? ['good', 'Open to the street'] : ['bad', 'Not connected to the street: link it to a ramp with Parking Spaces']);
       if (k !== 'floor' && decorNear(this.game, e)) chips.push(['good', 'Pleasant surroundings']);
       if (def.critical) chips.push(['warn', 'Critical utility']);
-      if (e.accessible === false && !['battery', 'solar', 'recycling', 'parking', 'ramp', 'substation', 'pump', 'telecom', 'floor'].includes(k)) chips.push(['bad', 'No access: connect with stairs/elevator']);
+      if (e.upgraded) chips.push(['good', 'Upgraded +50%']);
+      if (e.accessible === false && !['battery', 'solar', 'recycling', 'parking', 'ramp', 'substation', 'pump', 'telecom', 'floor', 'shuttle'].includes(k)) chips.push(['bad', 'No access: connect with stairs/elevator']);
       if (e.unhappy) chips.push(['bad', 'Threatening to leave']);
       if (k === 'solar' && !solarExposed(this.game, e)) chips.push(['bad', 'Covered: no sun']);
       const rr = q('repairrow');
@@ -526,7 +567,8 @@ export class UI {
     let html = `<h5 style="margin-top:0">Services</h5>`;
     for (const [k, sv] of Object.entries(g.services || {})) {
       const pct = Math.round(sv.coverage * 100);
-      const state = sv.need === 0 ? `not needed yet (${SERVICES[k].from}+ people)` : SERVICES[k].perStall ? `${pct}% · ${sv.units} stalls for ${sv.need} cars` : `${pct}% · ${sv.units} × ${ROOMS[SERVICES[k].room].name}`;
+      const state = SERVICES[k].perStall ? (sv.need === 0 ? 'no demand yet' : `${pct}% · ${sv.units} spaces for ${sv.need} needed`)
+        : sv.need === 0 ? `not needed yet (${SERVICES[k].from}+ people)` : `${pct}% · ${sv.units} × ${ROOMS[SERVICES[k].room].name}`;
       html += `<div class="kv"><span>${sv.label}</span><b style="color:${sv.need === 0 ? 'var(--muted)' : pct >= 100 ? 'var(--good)' : pct >= 60 ? 'var(--warn)' : 'var(--bad)'}">${state}</b></div>`;
     }
     let hk = 0, nightly = 0, overdue = 0, sec = 0, patrols = 0, unsecured = 0;
@@ -860,11 +902,13 @@ export class UI {
       </div>
       <h5 style="margin-top:18px;color:var(--muted);text-transform:uppercase;font-size:10px;letter-spacing:.1em">Tips</h5>
       <ul style="color:var(--muted);line-height:1.6;margin:0;padding-left:18px">
-        <li>Security: every leased space needs a patrol each night. A Security Office starts with 2 officers (hire up to 6); each patrols 10 spaces a night and rushes to fires.</li>
+        <li>Security: every leased space needs a patrol each night. A Security Office starts with 2 officers (hire up to 6); each patrols 20 spaces a night and rushes to fires.</li>
         <li>Restrooms: everyone working in the tower needs one once a day (homes and hotel rooms have their own). Each handles 50 uses, then closes until housekeeping cleans it.</li>
+        <li>Parking demand: each Office Suite needs 1 space, Office Suite LG and Co-work Hubs 2, restaurants 2 (cafés none).</li>
+        <li>A Shuttle Stop beside the B1 Parking Ramp cuts parking demand by 10% (20% once upgraded).</li>
         <li>Parking: build a Parking Ramp on floor −1, then Parking Spaces touching it or each other. A ramp directly below another opens that level: any ramp there linked by Parking Spaces works too and can lead further down.</li>
         <li>Need more room? Hover just past either edge of the lot and click to buy 12 more units of land: $250,000 the first time, $50,000 more for each purchase after that.</li>
-        <li>Office Suite LG, Co-work Hubs and Data Centers need a Telecom Room (ground floor or basement) for internet; each connects 30 units.</li>
+        <li>Office Suite LG, Co-work Hubs and Data Centers need data, produced by a Telecom Room (ground floor or basement); each supplies 30 units.</li>
         <li>Drag the ▲/▼ arrows on an elevator to extend it (10% of its price per floor). Right-click an elevator to buy speed upgrades or extra cars. Stairs and escalators stand in front of rooms.</li>
         <li>People take at most 3 flights of stairs (5 escalators) in a row, and change vehicles at most twice per trip.</li>
         <li>Standard elevators span 30 floors. Express elevators (Tier 3) stop only at lobbies: put sky lobbies on floors 15, 30, 45 and run local shafts from them.</li>
