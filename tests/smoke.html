@@ -87,6 +87,8 @@
     const before = r.cam.zoom;
     canvas.dispatchEvent(new WheelEvent('wheel', { clientX: 500, clientY: 400, deltaY: -100, ctrlKey: true, bubbles: true, cancelable: true }));
     out.push('zoomed:' + (r.cam.zoom > before));
+    app.ui.inspect(null); app.ui.setTool('pointer'); click(toScreen(20, 1));
+    out.push('pointer inspects:' + !!app.ui.inspected);
     for (let i = 0; i < 1440 * 2; i++) g.step();
     out.push('pop after 2 days:' + g.population());
     app.ui.update(); app.ui.showFinance();

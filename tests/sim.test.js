@@ -423,7 +423,7 @@ test('office suites rotate through three designs as they are placed', () => {
   assert([...back.entities.values()].filter((e) => e.look != null).length === placed.length && back.officeLook === g.officeLook, 'designs survive save/load');
 });
 
-test('utility upgrades: +50% capacity for 50% of the price', () => {
+test('utility upgrades: up to two, each +50% capacity for 50% of the price', () => {
   const g = new Game('sandbox', 57);
   place(g, 'lobby', 0, 0, 90);
   const sub = place(g, 'substation', -1, 0, 12), pump = place(g, 'pump', -1, 12, 12), tel = place(g, 'telecom', -1, 24, 8);
@@ -435,9 +435,13 @@ test('utility upgrades: +50% capacity for 50% of the price', () => {
   assert(g.power.substationCap === 600, `substation 600 kW (${g.power.substationCap})`);
   assert(g.water.cap === 90 && g.water.served === 60, `pump serves 90 rooms (${g.water.served}/${g.water.cap})`);
   assert(g.data.cap === 45 && g.data.served === 20, `telecom supplies 45 units (${g.data.served}/${g.data.cap})`);
-  assert(UTILITY_UPGRADE.costRate === 0.5 && UTILITY_UPGRADE.capRate === 1.5, 'upgrade costs 50% for +50%');
+  for (const e of [sub, pump, tel]) { delete e.upgraded; e.upgrades = 2; }
+  run(g, 20);
+  assert(g.power.substationCap === 800 && g.water.cap === 120 && g.data.cap === 60, `second upgrade: 800 kW, 120 rooms, 60 units (${g.power.substationCap}/${g.water.cap}/${g.data.cap})`);
+  assert(UTILITY_UPGRADE.costRate === 0.5 && UTILITY_UPGRADE.capStep === 0.5 && UTILITY_UPGRADE.max === 2, 'two upgrades, each 50% of the price for +50%');
+  assert(ROOMS.telecom.serves === 30, 'telecom base capacity 30');
   const back = deserialize(serialize(g));
-  assert([...back.entities.values()].filter((e) => e.upgraded).length === 3, 'upgrades survive save/load');
+  assert([...back.entities.values()].filter((e) => e.upgrades === 2).length === 3, 'upgrades survive save/load');
 });
 
 test('shuttle stop: beside the B1 ramp only; cuts parking demand 10%, 20% upgraded', () => {

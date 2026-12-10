@@ -1,5 +1,5 @@
 // DOM user interface: top bar, build palette, inspector, side cards, toasts and modals.
-import { ROOMS, CATEGORIES, TIERS, RENT_LEVELS, SPEEDS, POWER, MAX_CARS, SKY_LOBBY_EVERY, SERVICES, MAX_TIER, MAX_SPEED_LV, SPEED_UPGRADE_RATE, LAND, PARKING_FEES, UTILITY_UPGRADE, utilMult, EXTEND_RATE, HOUSEKEEPING, needsNightlyClean, SECURITY, needsPatrol, DECOR_RANGE, DECOR_BONUS, isShaft, stallsOf } from './config.js';
+import { ROOMS, CATEGORIES, TIERS, RENT_LEVELS, SPEEDS, POWER, MAX_CARS, SKY_LOBBY_EVERY, SERVICES, MAX_TIER, MAX_SPEED_LV, SPEED_UPGRADE_RATE, LAND, PARKING_FEES, UTILITY_UPGRADE, utilMult, utilLevel, EXTEND_RATE, HOUSEKEEPING, needsNightlyClean, SECURITY, needsPatrol, DECOR_RANGE, DECOR_BONUS, isShaft, stallsOf } from './config.js';
 import { SCENARIOS } from './scenarios.js';
 import { tierProgress, solarExposed, decorNear } from './economy.js';
 import { canDemolish, demolish, canExpandLot, expandLot, landCost } from './world.js';
@@ -17,7 +17,7 @@ const OVERLAYS = [['none', 'View'], ['satisfaction', 'Mood'], ['power', 'Power']
 export class UI {
   constructor(app) {
     this.app = app;
-    this.tool = 'inspect';
+    this.tool = 'pointer';   // the default: just move the map and drag handles
     this.inspected = null;
     this.buildSpeed();
     this.buildOverlay();
@@ -63,7 +63,8 @@ export class UI {
     const g = this.game;
     this.styleOf = this.styleOf || {};
     let html = `<div class="tools-top">
-      <button class="tool icon-tool" data-t="inspect" title="Inspect (Esc)" aria-label="Inspect"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="10" cy="10" r="6" fill="none" stroke="currentColor" stroke-width="2.2"/><circle cx="10" cy="10" r="3.2" fill="currentColor" opacity="0.15"/><path d="M14.6 14.6 20.5 20.5" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg></button>
+      <button class="tool icon-tool" data-t="pointer" title="Pointer: move the map and drag handles (V or Esc)" aria-label="Pointer"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M5 2.5v16.2l4.3-4.1 2.8 6.4 3-1.3-2.8-6.3h6z" fill="currentColor" stroke="currentColor" stroke-width="0.6" stroke-linejoin="round"/></svg></button>
+      <button class="tool icon-tool" data-t="inspect" title="Inspect (I)" aria-label="Inspect"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="10" cy="10" r="6" fill="none" stroke="currentColor" stroke-width="2.2"/><circle cx="10" cy="10" r="3.2" fill="currentColor" opacity="0.15"/><path d="M14.6 14.6 20.5 20.5" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg></button>
       <button class="tool icon-tool" data-t="demolish" title="Demolish (X)" aria-label="Demolish"><svg viewBox="0 0 30 22" width="26" height="20" aria-hidden="true"><path d="M2 7h3.2l1.6 2v8.5H2.6A1.6 1.6 0 0 1 1 15.9V8a1 1 0 0 1 1-1Z" fill="currentColor"/><path d="M6.8 12.5H9" stroke="currentColor" stroke-width="1.6"/><rect x="9" y="9" width="13" height="6" rx="1" fill="currentColor"/><path d="M15 9V3.8a.8.8 0 0 1 .8-.8h5.4a.8.8 0 0 1 .8.8V9" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="16.4" y="4.4" width="4.2" height="3.2" fill="currentColor" opacity="0.35"/><path d="M11 9V5.5" stroke="currentColor" stroke-width="1.4"/><rect x="8" y="15.5" width="17.5" height="5.5" rx="2.75" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="10.8" cy="18.25" r="1.2" fill="currentColor"/><circle cx="16.75" cy="18.25" r="1.2" fill="currentColor"/><circle cx="22.7" cy="18.25" r="1.2" fill="currentColor"/></svg></button></div>`;
     for (const cat of CATEGORIES) {
       html += `<h4>${cat}</h4>`;
@@ -137,7 +138,7 @@ export class UI {
     const d = ROOMS[t];
     const desc = $('#tool-desc');
     if (desc) desc.textContent = d ? `${d.group ? d.name + ': ' : ''}${d.desc} Width ${d.w}${d.drag === 'h' ? ' per unit' : ''}.${d.group ? ` Spend ~$${d.spend}, ${d.open[0]}:00–${d.open[1]}:00.` : ''}` :
-      t === 'demolish' ? 'Click something to tear it down. No refunds.' : 'Click anything to inspect it. Drag to pan.';
+      t === 'demolish' ? 'Click something to tear it down. No refunds.' : t === 'pointer' ? 'Drag to move the map. Drag the ▲/▼ arrows on an elevator to extend it.' : 'Click anything to inspect it. Drag to pan.';
     this.app.renderer.showGrid = !!d;
     const view = this.app.renderer.canvas;
     view.classList.toggle('tool-inspect', t === 'inspect');
@@ -152,7 +153,8 @@ export class UI {
       elevator: 'Drag vertically to set the shaft span (max 30 floors)',
       express: 'Drag vertically: express cars stop only at lobby floors and basements',
       service: 'Drag vertically: staff-only shaft, max 30 floors',
-      inspect: 'Drag to pan · scroll to pan · pinch/ctrl+scroll to zoom',
+      pointer: 'Drag to pan · drag elevator ▲▼ to extend · scroll to pan · pinch/ctrl+scroll to zoom',
+      inspect: 'Click something to inspect it · drag to pan',
       demolish: 'Click to demolish · Esc to cancel',
     };
     if (d?.cat === 'Floor') hints[t] = d.decor ? `Drag horizontally to lay ${d.name} · lifts rooms within ${DECOR_RANGE} units either side` : 'Drag horizontally to fill floor space';
@@ -346,7 +348,8 @@ export class UI {
       const unit = k === 'substation' ? 'kW' : k === 'pump' ? 'rooms' : 'units';
       const base = k === 'substation' ? def.capacity : def.serves, cost = Math.round(def.cost * UTILITY_UPGRADE.costRate);
       html += `<div class="kv"><span>Capacity</span><b>${Math.round(base * utilMult(e))} ${unit}${k === 'pump' ? `, up to floor ${e.floor + def.lift}` : ''}</b></div>
-        <div class="row"><button class="btn" data-i="upgrade" ${e.upgraded ? 'disabled' : ''}>${e.upgraded ? 'Upgraded (+50% capacity)' : `⬆ Upgrade +50% capacity · ${money(cost)}`}</button></div>`;
+        <div class="kv"><span>Upgrades</span><b>${utilLevel(e)} / ${UTILITY_UPGRADE.max}</b></div>
+        <div class="row"><button class="btn" data-i="upgrade" ${utilLevel(e) >= UTILITY_UPGRADE.max ? 'disabled' : ''}>${utilLevel(e) >= UTILITY_UPGRADE.max ? 'Fully upgraded (+100% capacity)' : `⬆ Upgrade ${utilLevel(e) + 1}/${UTILITY_UPGRADE.max}: +50% capacity · ${money(cost)}`}</button></div>`;
     }
     if (k === 'shuttle') html += `<div class="kv"><span>Parking demand cut</span><b>${Math.round((e.upgraded ? def.upgradeCut : def.parkCut) * 100)}%</b></div>
       <div class="row"><button class="btn" data-i="shuttleup" ${e.upgraded ? 'disabled' : ''}>${e.upgraded ? 'Upgraded: 20% less parking demand' : `⬆ Upgrade to a 20% cut · ${money(def.cost)}`}</button></div>
@@ -391,13 +394,14 @@ export class UI {
     };
     const up = el.querySelector('[data-i=upgrade]');
     if (up) up.onclick = () => {
-      const cost = Math.round(def.cost * UTILITY_UPGRADE.costRate);
-      if (e.upgraded) return;
+      const cost = Math.round(def.cost * UTILITY_UPGRADE.costRate), lv = utilLevel(e);
+      if (lv >= UTILITY_UPGRADE.max) return;
       if (this.game.money < cost) return this.toast({ msg: 'Not enough money.', tone: 'bad' });
       this.game.spend('construction', cost);
-      e.upgraded = true;
+      e.upgrades = lv + 1;
+      delete e.upgraded;
       this.app.music?.playBuild();
-      this.toast({ msg: `${def.name} upgraded: +50% capacity.`, tone: 'good' });
+      this.toast({ msg: `${def.name} upgraded (${e.upgrades}/${UTILITY_UPGRADE.max}): ${Math.round(utilMult(e) * 100)}% of its base capacity.`, tone: 'good' });
       this.inspect(e);
     };
     const pf = el.querySelector('[data-i=parkfee]');
@@ -514,7 +518,7 @@ export class UI {
       if (k === 'ramp') chips.push(e.linked ? ['good', 'Open to the street'] : ['bad', 'Not connected to the street: link it to a ramp with Parking Spaces']);
       if (k !== 'floor' && decorNear(this.game, e)) chips.push(['good', 'Pleasant surroundings']);
       if (def.critical) chips.push(['warn', 'Critical utility']);
-      if (e.upgraded) chips.push(['good', 'Upgraded +50%']);
+      if (UTILITY_UPGRADE.kinds.has(k) && utilLevel(e)) chips.push(['good', `Upgraded +${utilLevel(e) * 50}%`]);
       if (e.accessible === false && !['battery', 'solar', 'recycling', 'parking', 'ramp', 'substation', 'pump', 'telecom', 'floor', 'shuttle'].includes(k)) chips.push(['bad', 'No access: connect with stairs/elevator']);
       if (e.unhappy) chips.push(['bad', 'Threatening to leave']);
       if (k === 'solar' && !solarExposed(this.game, e)) chips.push(['bad', 'Covered: no sun']);
@@ -901,7 +905,9 @@ export class UI {
         <kbd>W A S D</kbd><span>Pan the camera</span>
         <kbd>Space</kbd><span>Pause / resume</span>
         <kbd>1–4</kbd><span>Game speed</span>
-        <kbd>Esc</kbd><span>Back to Inspect tool</span>
+        <kbd>Esc</kbd><span>Back to the Pointer</span>
+        <kbd>V</kbd><span>Pointer (move the map, drag elevator arrows)</span>
+        <kbd>I</kbd><span>Inspect tool</span>
         <kbd>X</kbd><span>Demolish tool</span>
         <kbd>O</kbd><span>Cycle overlays: mood, power, traffic</span>
         <kbd>F</kbd><span>Finances</span>

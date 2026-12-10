@@ -109,6 +109,7 @@ export function attachInput(app) {
     if (land) { drag = { ...base, mode: 'land', side: land }; return; }
     const h = tool !== 'demolish' && r.handleAt(e.offsetX, e.offsetY);
     if (h) { drag = { ...base, mode: 'extend', shaft: h.shaft, end: h.end }; extendGhost(h.shaft, h.end, cell); return; }
+    if (tool === 'pointer') { drag = { ...base, mode: 'pan' }; return; }   // the plain pointer only moves the map
     if (tool === 'inspect') { drag = { ...base, mode: 'pan-or-select', cell }; return; }
     if (tool === 'demolish') {
       const ent = entityAt(app.game, cell.floor, cell.ux);
@@ -170,7 +171,7 @@ export function attachInput(app) {
       // Right-click on an elevator opens its options menu; elsewhere it cancels the build tool.
       const ent = entityAt(app.game, cell.floor, cell.ux);
       if (ent && ent.cars) app.ui.showShaftMenu(ent, e.clientX, e.clientY);
-      else app.ui.setTool('inspect');
+      else app.ui.setTool('pointer');
     }
     if (drag.mode === 'build') commit(app.ui.tool, drag.start, cell);
     if (drag.mode === 'land' && !drag.moved) app.ui.confirmLand(drag.side);
@@ -208,7 +209,7 @@ export function attachInput(app) {
     if (k === 'escape') {
       if (app.ui.closeContextMenu()) return;
       if (app.modalOpen) app.ui.closeModal();
-      else if (app.ui.tool !== 'inspect') app.ui.setTool('inspect');
+      else if (app.ui.tool !== 'pointer') app.ui.setTool('pointer');
       else if (app.ui.inspected) app.ui.inspect(null);
       else app.ui.showPauseMenu();
       return;
@@ -217,6 +218,8 @@ export function attachInput(app) {
     if (k === ' ') { e.preventDefault(); spaceDown = true; if (!e.repeat) app.togglePause(); return; }
     if ('1234'.includes(k) && k.length === 1) app.setSpeed(+k);
     if (k === 'x') app.ui.setTool('demolish');
+    if (k === 'v') app.ui.setTool('pointer');
+    if (k === 'i') app.ui.setTool('inspect');
     if (k === 'o') app.ui.cycleOverlay();
     if (k === 'f') app.ui.showFinance();
     if (k === 'm') app.ui.showLog();

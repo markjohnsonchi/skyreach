@@ -218,9 +218,10 @@ export const needsNightlyClean = (e) => {
 export const SECURITY = { perNight: 20, nightStart: 22, nightEnd: 6 };
 export const needsPatrol = (e) => !!e.leased && ['office', 'residential', 'datacenter', 'hotel'].includes(ROOMS[e.type]?.kind);
 
-// Utility upgrade: pay 50% of the room's original price once for 50% more capacity.
-export const UTILITY_UPGRADE = { costRate: 0.5, capRate: 1.5, kinds: new Set(['substation', 'pump', 'telecom']) };
-export const utilMult = (e) => (e.upgraded ? UTILITY_UPGRADE.capRate : 1);
+// Utility upgrades: up to twice, each costing 50% of the room's original price for +50% of its original capacity.
+export const UTILITY_UPGRADE = { costRate: 0.5, capStep: 0.5, max: 2, kinds: new Set(['substation', 'pump', 'telecom']) };
+export const utilLevel = (e) => e.upgrades ?? (e.upgraded ? 1 : 0);
+export const utilMult = (e) => 1 + UTILITY_UPGRADE.capStep * utilLevel(e);
 
 export const WATER_KINDS = new Set(['residential', 'hotel', 'housekeeping', 'restroom']);
 // Rooms that need the building data network (a Telecom Room).
