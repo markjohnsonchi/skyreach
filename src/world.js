@@ -94,6 +94,12 @@ export function rampAbove(game, floor, x, w) {
   return null;
 }
 
+// A level that a ramp from above already reaches: any ramp on it sitting directly under another ramp.
+export function rampOnLevel(game, floor) {
+  for (const e of game.entities.values()) if (e.type === 'ramp' && e.floor === floor && rampAbove(game, floor, e.x, e.w)) return e;
+  return null;
+}
+
 export function buildCost(type, w, lo, hi, extending = false) {
   const def = ROOMS[type];
   if (extending) return Math.round(def.cost * EXTEND_RATE) * (hi - lo + 1);
@@ -126,7 +132,8 @@ export function checkPlacement(game, type, floor, x, w, top = floor) {
     return fail(`Lobbies go on the ground floor or every ${SKY_LOBBY_EVERY}th floor`);
   if (def.placement === 'basement' && floor >= 0) return fail('Basement only');
   if (def.placement === 'low' && floor > 0) return fail('Ground floor or basement only');
-  if (type === 'ramp' && floor !== -1 && !rampAbove(game, floor, x, w)) return fail('The first ramp goes on floor −1; deeper ramps must sit directly under another ramp');
+  if (type === 'ramp' && floor !== -1 && !rampAbove(game, floor, x, w) && !rampOnLevel(game, floor))
+    return fail('The first ramp goes on floor −1; deeper ramps go directly under a ramp, or on a level a ramp already reaches');
   if (def.placement === 'roof') {
     if (floor < 0) return fail('Needs open sky');
     if (!spanEmpty(game, floor + 1, x, w)) return fail('Needs open sky above');

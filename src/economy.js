@@ -191,22 +191,20 @@ export function tickVisitors(game) {
   }
 }
 
-// Parking: ramps chain straight down from floor −1; a Parking Space works only if it touches a working
-// ramp on its floor, directly or through a run of other Parking Spaces.
+// Parking is one connected driveway network: cars enter at the ramps on floor −1, drive down any ramp to the
+// ramp directly beneath it, and along a level through Parking Spaces and other ramps. So a ramp below another
+// ramp opens its whole level, including the other ramps there (and the ramps below those). Anything the
+// network reaches is linked; everything else has no access.
 export function linkParking(game) {
-  const ramps = [...game.entities.values()].filter((e) => e.type === 'ramp' && !e.damaged).sort((a, b) => b.floor - a.floor);
-  const live = new Set();
-  for (const r of ramps) if (r.floor === -1 || ramps.some((q) => live.has(q) && q.floor === r.floor + 1 && q.x === r.x)) live.add(r);
-  for (const r of ramps) r.linked = live.has(r);
-  const queue = [...live];
-  const seen = new Set(queue);
-  for (const e of game.entities.values()) if (e.type === 'parking') e.linked = false;
+  const parts = [...game.entities.values()].filter((e) => (e.type === 'ramp' || e.type === 'parking') && !e.damaged);
+  for (const e of game.entities.values()) if (e.type === 'ramp' || e.type === 'parking') e.linked = false;
+  const queue = parts.filter((e) => e.type === 'ramp' && e.floor === -1);
+  for (const e of queue) e.linked = true;
+  const visit = (n) => { if (n && !n.linked && !n.damaged && (n.type === 'ramp' || n.type === 'parking')) { n.linked = true; queue.push(n); } };
   while (queue.length) {
     const e = queue.shift();
-    for (const x of [e.x - 1, e.x + e.w]) {
-      const n = game.entities.get(cellAt(game, e.floor, x));
-      if (n && n.type === 'parking' && !n.damaged && !seen.has(n)) { seen.add(n); n.linked = true; queue.push(n); }
-    }
+    for (const x of [e.x - 1, e.x + e.w]) visit(game.entities.get(cellAt(game, e.floor, x)));   // along the level
+    if (e.type === 'ramp') for (const q of parts) if (q.type === 'ramp' && Math.abs(q.floor - e.floor) === 1 && q.x === e.x) visit(q);   // down (or up) a ramp
   }
 }
 

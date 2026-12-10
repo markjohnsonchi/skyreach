@@ -38,6 +38,8 @@ class App {
     if (this.game && params.has('paused')) this.ui.showPauseMenu();
     if (params.has('camy')) this.renderer.cam.y = -(+params.get('camy') + 0.5) * 28;
     if (params.has('camx')) this.renderer.cam.x = +params.get('camx') * 8;
+    if (params.get('screen') === 'load') this.ui.showLoad();
+    if (this.game && params.get('screen') === 'save') this.ui.showSave();
     if (this.game && params.has('landhover')) this.renderer.landHover = params.get('landhover');
     if (this.game && params.has('buyland')) this.ui.confirmLand(params.get('buyland'));
     if (this.game && params.has('ctxmenu')) {
@@ -106,6 +108,10 @@ class App {
   loadGame() {
     const g = loadLocal();
     if (!g) { this.ui.toast({ msg: 'No saved game found.', tone: 'warn' }); return false; }
+    return this.loadFrom(g);
+  }
+
+  loadFrom(g) {
     this.attach(g);
     this.ui.toast({ msg: 'Game loaded.', tone: 'good' });
     return true;

@@ -314,6 +314,7 @@ export function spawnTenants(game, room) {
   const kind = def.kind === 'office' ? 'worker' : 'resident';
   for (let i = 0; i < def.occupants; i++) {
     const a = spawnAgent(game, kind, room.id);
+    if (def.casual) a.look = 'resident';   // co-workers dress like residents, not in office suits
     planDay(game, a);
     if (kind === 'resident') schedule(a, { at: game.tick + game.rng.int(5, 150), act: 'goto' });
   }

@@ -558,7 +558,7 @@ export class Renderer {
       ctx.fillStyle = 'rgba(255,255,255,0.55)'; ctx.fillRect(ix, iy, iw, 0.5);
       ctx.fillStyle = '#c9b48a'; ctx.fillRect(ix, iy + ih * 0.55, iw, 0.4);
       const shown = Math.max(0, Math.min(Math.floor((iw - 1) / 3.6), c.passengers.length));
-      for (let k = 0; k < shown; k++) { const a = c.passengers[k]; drawPerson(ctx, ix + 2.2 + k * 3.6, iy + ih, a.kind, a.id, a.stress, 0); }
+      for (let k = 0; k < shown; k++) { const a = c.passengers[k]; drawPerson(ctx, ix + 2.2 + k * 3.6, iy + ih, a.look || a.kind, a.id, a.stress, 0); }
       // Doors slide apart while open; a vision strip shows who is inside.
       const open = c.door > 0 ? 0.85 : 0;
       const dw = (iw / 2) * (1 - open);
@@ -572,7 +572,7 @@ export class Renderer {
         // Re-reveal heads through a glazed strip near the top of each door.
         ctx.save(); ctx.beginPath(); ctx.rect(ix, iy + ih - 16.5, iw, 5); ctx.clip();
         ctx.fillStyle = '#fff3d0'; ctx.fillRect(ix, iy + ih - 16.5, iw, 5);
-        for (let k = 0; k < shown; k++) { const a = c.passengers[k]; drawPerson(ctx, ix + 2.2 + k * 3.6, iy + ih, a.kind, a.id, a.stress, 0); }
+        for (let k = 0; k < shown; k++) { const a = c.passengers[k]; drawPerson(ctx, ix + 2.2 + k * 3.6, iy + ih, a.look || a.kind, a.id, a.stress, 0); }
         ctx.fillStyle = 'rgba(150,200,235,0.35)'; ctx.fillRect(ix, iy + ih - 16.5, iw, 5);
         ctx.restore();
         ctx.fillStyle = shade(body, -0.35); ctx.fillRect(ix, iy + ih - 16.75, iw, 0.25); ctx.fillRect(ix, iy + ih - 11.5, iw, 0.25);
@@ -597,7 +597,7 @@ export class Renderer {
       const shown = Math.min(count, 10);
       for (let k = 0; k < shown; k++) {
         const a = (k < q.up.length ? q.up : q.down)[k < q.up.length ? k : k - q.up.length];
-        if (a) drawPerson(ctx, x - 3 - k * 3.6, fy, a.kind, a.id, a.stress, 0);
+        if (a) drawPerson(ctx, x - 3 - k * 3.6, fy, a.look || a.kind, a.id, a.stress, 0);
       }
       if (count > 10 && labels) {
         ctx.font = '700 6px Inter, system-ui, sans-serif';
@@ -617,7 +617,7 @@ export class Renderer {
       if (a.state === 'walking') {
         const x = a.pf === a.floor && a.px != null ? a.px + (a.x - a.px) * alpha : a.x;
         if (x < x0 || x > x1) continue;
-        drawPerson(ctx, x * U, -a.floor * H - 2, a.kind, a.id, a.stress, Math.floor(x * 1.5) % 2);
+        drawPerson(ctx, x * U, -a.floor * H - 2, a.look || a.kind, a.id, a.stress, Math.floor(x * 1.5) % 2);
       } else if (showInside && a.state === 'inRoom' && a.roomId) {
         if (a.x < x0 || a.x > x1) continue;
         const room = game.entities.get(a.roomId);
@@ -627,7 +627,7 @@ export class Renderer {
         // Residents and guests sleep at night: don't draw them in their rooms.
         const m = game.minuteOfDay;
         if ((kind === 'residential' || kind === 'hotel') && (m < 360 || m > 1380)) continue;
-        drawPerson(ctx, a.x * U, -a.floor * H - 2, a.kind, a.id, a.stress, 0);
+        drawPerson(ctx, a.x * U, -a.floor * H - 2, a.look || a.kind, a.id, a.stress, 0);
       }
     }
   }

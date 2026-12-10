@@ -284,6 +284,21 @@ test('parking ramps: first on −1, then straight down; spaces link through each
   parkCars(g);
   assert(lone.parked === 0, 'unlinked spaces stay empty');
   assert(ROOMS.parking.name === 'Parking Space', 'renamed');
+  // A ramp below a ramp opens its level: another ramp there, linked by spaces, gives access and leads further down.
+  const r3 = place(g, 'ramp', -2, 30, 6);
+  assert(r3, 'a second ramp anywhere on a level a ramp already reaches');
+  assert(place(g, 'parking', -2, 36, 3), 'space beside the second ramp');
+  refreshVenues(g);
+  assert(!r3.linked, 'not yet connected: a gap of open floor between it and the spaces');
+  assert(place(g, 'floorpanel', -1, 24, 6) && place(g, 'parking', -2, 18, 12), 'connecting spaces placed');
+  refreshVenues(g);
+  assert(!lone.linked, 'plain floor panels do not carry parking access');
+  assert(r3.linked, 'linked through the spaces to the ramp from above');
+  const r4 = place(g, 'ramp', -3, 30, 6);
+  const deeper = place(g, 'parking', -3, 36, 3);
+  refreshVenues(g);
+  assert(r4 && r4.linked && deeper.linked, 'the ramp below the second ramp carries the network down');
+  assert(!checkPlacement(g, 'ramp', -4, 0, 6).ok, 'a level no ramp reaches still needs a ramp above');
 });
 
 test('stairs: at most 4 flights in a row; escalators up to 7', () => {

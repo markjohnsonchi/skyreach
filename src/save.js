@@ -85,7 +85,7 @@ export function deserialize(json) {
 const KEY = 'skyreach.save.v2';
 
 export function saveLocal(game) {
-  try { localStorage.setItem(KEY, serialize(game)); return true; } catch { return false; }
+  try { const d = JSON.parse(serialize(game)); d.meta = metaOf(game); localStorage.setItem(KEY, JSON.stringify(d)); return true; } catch { return false; }
 }
 
 export function loadLocal() {
@@ -94,4 +94,62 @@ export function loadLocal() {
 
 export function hasLocalSave() {
   try { return !!localStorage.getItem(KEY); } catch { return false; }
+}
+
+// ---------- named save slots and save files ----------
+export const SLOT_COUNT = 5;
+const slotKey = (i) => `skyreach.slot.${i}`;
+
+function metaOf(game) {
+  return { scenario: game.scenario.name, clock: game.clock(), population: game.population(), money: Math.round(game.money), savedAt: new Date().toISOString() };
+}
+
+// The autosave ("last game") plus each manual slot, with a short description of what is in it.
+export function listSaves() {
+  const out = [];
+  try {
+    const last = localStorage.getItem(KEY);
+    if (last) { const d = JSON.parse(last); out.push({ slot: 'last', meta: d.meta || { scenario: d.scenarioId, clock: '', savedAt: null } }); }
+  } catch { /* unreadable autosave */ }
+  for (let i = 1; i <= SLOT_COUNT; i++) {
+    let meta = null;
+    try { const raw = localStorage.getItem(slotKey(i)); if (raw) meta = JSON.parse(raw).meta || {}; } catch { meta = null; }
+    out.push({ slot: i, meta });
+  }
+  return out;
+}
+
+export function saveSlot(game, i) {
+  try {
+    const d = JSON.parse(serialize(game));
+    d.meta = metaOf(game);
+    localStorage.setItem(slotKey(i), JSON.stringify(d));
+    return true;
+  } catch { return false; }
+}
+
+export function loadSlot(i) {
+  try {
+    const raw = localStorage.getItem(i === 'last' ? KEY : slotKey(i));
+    return raw ? deserialize(raw) : null;
+  } catch (e) { console.warn(e); return null; }
+}
+
+export function deleteSlot(i) { try { localStorage.removeItem(slotKey(i)); } catch { /* ignore */ } }
+
+// Save files: download the game as JSON, or load one back from disk.
+export function exportSave(game) {
+  const d = JSON.parse(serialize(game));
+  d.meta = metaOf(game);
+  const blob = new Blob([JSON.stringify(d)], { type: 'application/json' });
+  const a = document.createElement('a');
+  const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
+  a.href = URL.createObjectURL(blob);
+  a.download = `skyreach-${game.scenarioId}-${stamp}.json`;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+
+export async function importSave(file) {
+  return deserialize(await file.text());
 }

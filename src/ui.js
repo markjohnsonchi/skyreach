@@ -7,7 +7,7 @@ import { newCar, invalidateRoutes, ejectShaft, waitingCount, canStop, speedOf } 
 import { occupantsOf, staffCount, hireStaff, dismissStaff } from './agents.js';
 import { EVENTS, repairCost } from './events.js';
 import { previewSprite } from './sprites.js';
-import { hasLocalSave } from './save.js';
+import { listSaves, saveSlot, loadSlot, importSave, exportSave } from './save.js';
 
 const $ = (s) => document.querySelector(s);
 const money = (n) => (n < 0 ? '−$' : '$') + Math.abs(Math.round(n)).toLocaleString('en-US');
@@ -144,7 +144,7 @@ export class UI {
       lobby: 'Drag horizontally to lay a lobby',
       lobby2: 'Drag horizontally to lay a double-height lobby (2 floors)',
       parking: 'Basement: drag horizontally to add stalls (3 units each) · must touch a Parking Ramp',
-      ramp: 'First ramp on floor −1; deeper ramps snap directly under the ramp above',
+      ramp: 'First ramp on floor −1; deeper ramps snap under a ramp above, or go anywhere on a level a ramp already reaches',
       elevator: 'Drag vertically to set the shaft span (max 30 floors)',
       express: 'Drag vertically: express cars stop only at lobby floors and basements',
       service: 'Drag vertically: staff-only shaft, max 30 floors',
@@ -452,7 +452,7 @@ export class UI {
       if (e.watered === false) chips.push(['bad', 'No water']);
       if (e.connected === false) chips.push(['bad', 'No internet']);
       if (k === 'parking') chips.push(e.linked ? ['good', 'Linked to a ramp'] : ['bad', 'Not linked to a Parking Ramp']);
-      if (k === 'ramp') chips.push(e.linked ? ['good', 'Open to the street'] : ['bad', 'No ramp above it']);
+      if (k === 'ramp') chips.push(e.linked ? ['good', 'Open to the street'] : ['bad', 'Not connected to the street: link it to a ramp with Parking Spaces']);
       if (k !== 'floor' && decorNear(this.game, e)) chips.push(['good', 'Pleasant surroundings']);
       if (def.critical) chips.push(['warn', 'Critical utility']);
       if (e.accessible === false && !['battery', 'solar', 'recycling', 'parking'].includes(k)) chips.push(['bad', 'No access: connect with stairs/elevator']);
@@ -671,17 +671,24 @@ export class UI {
 
   // The home screen: only shown with no game running (on launch, or after "Exit to main menu").
   showStart() {
-    const cont = hasLocalSave();
+    const last = listSaves().find((x) => x.slot === 'last');
     const cards = SCENARIOS.map((s) => `<button class="scn" data-s="${s.id}"><span class="tag">${s.tag}</span><b>${s.name}</b><p>${s.desc}</p></button>`).join('');
+    const lastInfo = last ? `${esc(last.meta.scenario || '')}${last.meta.clock ? ' · ' + esc(last.meta.clock) : ''}` : 'No saved game yet';
     this.openModal(`<div class="hero"><img class="logo-full" src="assets/logo.svg" alt="Skyreach: Vertical City Builder"></div><p class="tagline">Build a vertical city. Keep the elevators moving, the lights on and the tenants happy.</p>
-      <div class="row" style="margin:0 0 16px">
-        ${cont ? '<button class="btn primary" data-a="continue">Continue saved game</button>' : ''}
-        <button class="btn" data-a="demo">Explore demo tower</button>
-        <button class="btn" data-a="help">How to play</button>
-      </div>
-      <h5 style="color:var(--muted);text-transform:uppercase;letter-spacing:.1em;font-size:10px">New game</h5>
-      <div class="scenarios">${cards}</div>
-      <div class="home-music">${this.musicControls()}</div>`, 'home');
+      <div class="home-cols">
+        <section class="home-new">
+          <h5 class="home-h">New Game</h5>
+          <div class="scenarios">${cards}</div>
+        </section>
+        <section class="home-side">
+          <h5 class="home-h">Play</h5>
+          <button class="home-btn primary" data-a="continue" ${last ? '' : 'disabled'}><b>Continue Last Game</b><span>${lastInfo}</span></button>
+          <button class="home-btn" data-a="load"><b>Load Game</b><span>Saved slots or a save file</span></button>
+          <button class="home-btn" data-a="help"><b>How to Play</b><span>Controls and the rules of the tower</span></button>
+          <button class="home-link" data-a="demo">or explore the demo tower →</button>
+          <div class="home-music">${this.musicControls()}</div>
+        </section>
+      </div>`, 'home');
     const body = $('#modal .modal-body');
     this.bindMusicControls(body, () => this.showStart());
     body.onclick = (e) => {
@@ -689,8 +696,63 @@ export class UI {
       if (s) { this.app.newGame(s.dataset.s); this.closeModal(); return; }
       const a = e.target.closest('[data-a]')?.dataset.a;
       if (a === 'continue') { if (this.app.loadGame()) this.closeModal(); }
+      if (a === 'load') this.showLoad();
       if (a === 'demo') { this.app.newGame('sandbox', true); this.closeModal(); }
       if (a === 'help') this.showHelp();
+    };
+  }
+
+  // ---------- save slots ----------
+  saveRow(x, action) {
+    const m = x.meta;
+    const label = x.slot === 'last' ? 'Last game (autosave)' : `Slot ${x.slot}`;
+    const info = m ? `${esc(m.scenario || '')}${m.clock ? ' · ' + esc(m.clock) : ''}${m.population != null ? ` · ${m.population.toLocaleString('en-US')} people · ${money(m.money)}` : ''}` : 'Empty';
+    const when = m?.savedAt ? new Date(m.savedAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : '';
+    const btn = action === 'load' ? (m ? `<button class="btn primary" data-load="${x.slot}">Load</button>` : '')
+      : `<button class="btn ${m ? '' : 'primary'}" data-save="${x.slot}">${m ? 'Overwrite' : 'Save here'}</button>`;
+    return `<div class="save-row ${m ? '' : 'empty'}"><div><b>${label}</b><span>${info}</span>${when ? `<small>${when}</small>` : ''}</div>${btn}</div>`;
+  }
+
+  showLoad() {
+    const saves = listSaves();
+    this.openModal(`<h2>Load Game</h2>
+      <div class="save-list">${saves.map((x) => this.saveRow(x, 'load')).join('')}</div>
+      <div class="row" style="margin-top:14px">
+        <label class="btn" style="cursor:pointer">Load from file…<input type="file" accept=".json,application/json" data-file hidden></label>
+        <button class="btn" data-a="back">Back</button>
+      </div>`, 'saves');
+    const body = $('#modal .modal-body');
+    body.onclick = (e) => {
+      const l = e.target.closest('[data-load]');
+      if (l) { const g = loadSlot(l.dataset.load === 'last' ? 'last' : +l.dataset.load); if (g) { this.app.loadFrom(g); this.closeModal(); } else this.toast({ msg: 'That save could not be loaded.', tone: 'bad' }); }
+      if (e.target.closest('[data-a=back]')) this.app.game ? this.showPauseMenu() : this.showStart();
+    };
+    body.querySelector('[data-file]').onchange = async (e) => {
+      const f = e.target.files?.[0];
+      if (!f) return;
+      try { this.app.loadFrom(await importSave(f)); this.closeModal(); }
+      catch (err) { this.toast({ msg: `Could not load that file: ${err.message}`, tone: 'bad' }); }
+    };
+  }
+
+  showSave() {
+    const saves = listSaves().filter((x) => x.slot !== 'last');
+    this.openModal(`<h2>Save Game</h2>
+      <p class="tagline" style="margin-top:-6px">Pick a slot. The last game is also autosaved every midnight and when you exit.</p>
+      <div class="save-list">${saves.map((x) => this.saveRow(x, 'save')).join('')}</div>
+      <div class="row" style="margin-top:14px">
+        <button class="btn" data-a="file">Download save file</button>
+        <button class="btn" data-a="back">Back</button>
+      </div>`, 'saves');
+    $('#modal .modal-body').onclick = (e) => {
+      const sv = e.target.closest('[data-save]');
+      if (sv) {
+        const ok = saveSlot(this.game, +sv.dataset.save);
+        this.toast(ok ? { msg: `Saved to slot ${sv.dataset.save}.`, tone: 'good' } : { msg: 'Saving failed (storage full or unavailable).', tone: 'bad' });
+        this.showSave();
+      }
+      if (e.target.closest('[data-a=file]')) exportSave(this.game);
+      if (e.target.closest('[data-a=back]')) this.showPauseMenu();
     };
   }
 
@@ -717,7 +779,6 @@ export class UI {
   showPauseMenu() {
     const g = this.game;
     if (!g) { this.showStart(); return; }
-    const cont = hasLocalSave();
     this.openModal(`<div class="pause">
       <img class="pause-emblem" src="assets/emblem.svg" alt="">
       <h2>Paused</h2>
@@ -725,19 +786,19 @@ export class UI {
       <div class="menu-list">
         <button class="btn primary" data-a="resume">Resume</button>
         <button class="btn" data-a="save">Save game</button>
-        <button class="btn" data-a="load" ${cont ? '' : 'disabled'}>Load last save</button>
+        <button class="btn" data-a="load">Load game</button>
         <button class="btn" data-a="finance">Finances</button>
         <button class="btn" data-a="help">How to play</button>
         <button class="btn danger" data-a="exit">Exit to main menu</button>
       </div>
       ${this.musicControls()}
-      <p class="sub" style="margin-top:12px">Exiting saves your progress automatically. Pick "Continue saved game" on the main menu to return.</p>
+      <p class="sub" style="margin-top:12px">Exiting saves your progress automatically. Pick "Continue Last Game" on the main menu to return.</p>
     </div>`, 'pause');
     $('#modal .modal-body').onclick = (e) => {
       const a = e.target.closest('[data-a]')?.dataset.a;
       if (a === 'resume') this.closeModal();
-      if (a === 'save') { this.app.saveGame(); this.showPauseMenu(); }
-      if (a === 'load') { if (this.app.loadGame()) this.closeModal(); }
+      if (a === 'save') this.showSave();
+      if (a === 'load') this.showLoad();
       if (a === 'finance') this.showFinance();
       if (a === 'help') this.showHelp();
       if (a === 'exit') this.app.exitToMenu();
@@ -763,7 +824,7 @@ export class UI {
       </div>
       <h5 style="margin-top:18px;color:var(--muted);text-transform:uppercase;font-size:10px;letter-spacing:.1em">Tips</h5>
       <ul style="color:var(--muted);line-height:1.6;margin:0;padding-left:18px">
-        <li>Parking: build a Parking Ramp on floor −1 (deeper ramps go straight below it), then Parking Spaces touching the ramp or each other.</li>
+        <li>Parking: build a Parking Ramp on floor −1, then Parking Spaces touching it or each other. A ramp directly below another opens that level: any ramp there linked by Parking Spaces works too and can lead further down.</li>
         <li>Need more room? Hover just past either edge of the lot and click to buy 12 more units of land for $250,000.</li>
         <li>Office Suite LG, Co-work Hubs and Data Centers need a Telecom Room (ground floor or basement) for internet; each connects 30 units.</li>
         <li>Drag the ▲/▼ arrows on an elevator to extend it (10% of its price per floor). Right-click an elevator to buy speed upgrades or extra cars. Stairs and escalators stand in front of rooms.</li>

@@ -191,3 +191,32 @@ table.fin td:first-child, table.fin th:first-child { text-align: left; color: va
 .home-music .music-row { justify-content: flex-start; }
 .home-music .music-now { text-align: left; }
 #view.extend-land { cursor: pointer; }
+
+/* Main menu: New Game on the left, Continue / Load / How to Play on the right */
+.modal-body.home { width: min(980px, calc(100% - 32px)); }
+.home-cols { display: grid; grid-template-columns: minmax(0, 1.75fr) minmax(220px, 1fr); gap: 22px; margin-top: 6px; }
+.home-h { color: var(--muted); text-transform: uppercase; letter-spacing: .1em; font-size: 10px; margin: 0 0 10px; }
+.home-new .scenarios { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.home-side { display: flex; flex-direction: column; gap: 10px; border-left: 1px solid var(--line); padding-left: 22px; }
+.home-btn { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; text-align: left; width: 100%; border: 1px solid var(--line); background: rgba(255,255,255,0.04); border-radius: 10px; padding: 13px 14px; color: inherit; font: inherit; cursor: pointer; }
+.home-btn b { font-size: 15px; }
+.home-btn span { font-size: 12px; color: var(--muted); }
+.home-btn:hover:not(:disabled) { border-color: rgba(127,179,255,0.6); background: rgba(127,179,255,0.08); }
+.home-btn.primary { border-color: rgba(127,179,255,0.55); background: rgba(127,179,255,0.14); }
+.home-btn:disabled { opacity: .45; cursor: default; }
+.home-link { background: none; border: 0; color: var(--accent); font: inherit; font-size: 12px; text-align: left; padding: 2px 0; cursor: pointer; }
+.home-link:hover { text-decoration: underline; }
+.home-side .home-music { margin-top: auto; }
+@media (max-width: 760px) {
+  .home-cols { grid-template-columns: 1fr; }
+  .home-side { border-left: 0; padding-left: 0; border-top: 1px solid var(--line); padding-top: 16px; }
+  .home-new .scenarios { grid-template-columns: 1fr; }
+}
+/* Save / load slots */
+.modal-body.saves { width: min(560px, calc(100% - 32px)); }
+.save-list { display: flex; flex-direction: column; gap: 8px; }
+.save-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: rgba(255,255,255,0.03); }
+.save-row > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.save-row span { font-size: 12px; color: var(--muted); }
+.save-row small { font-size: 11px; color: var(--muted); opacity: .8; }
+.save-row.empty b { color: var(--muted); }
