@@ -576,8 +576,8 @@ export class Renderer {
             ctx.globalAlpha = 1;
           }
         };
-        lane(1.5, true, '#5dff8a'); lane(mid - 5.4, true, '#5dff8a');
-        lane(mid + 5.4, false, '#ffb02e'); lane(w - 1.5, false, '#ffb02e');
+        lane(1.5, true, '#5dff8a'); lane(mid - 5.6, true, '#5dff8a');
+        lane(mid + 5.6, false, '#ffb02e'); lane(w - 1.5, false, '#ffb02e');
         break;
       }
       case 'shuttle': {
