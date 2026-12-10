@@ -112,6 +112,7 @@ export function buildCost(type, w, lo, hi, extending = false) {
 export function checkPlacement(game, type, floor, x, w, top = floor) {
   const def = ROOMS[type];
   if (def && !SHAFT_TYPES.has(type)) top = floor + (def.floors || 1) - 1;
+  if (def && def.drag !== 'h') w = def.w;   // fixed-size rooms are always checked at the size they're built at
   const lo = Math.min(floor, top), hi = Math.max(floor, top);
   const ext = def && findShaftExtension(game, type, lo, hi, x, def.w);
   if (ext) x = ext.x;

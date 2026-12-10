@@ -38,6 +38,11 @@ function isOpenNow(game, def) {
 }
 const satColor = (s) => `hsl(${Math.round(Math.max(0, Math.min(100, s)) * 1.2)},70%,48%)`;
 
+// How a floor is signed in the building: L for the street lobby, B1, B2… below ground.
+// Plant and utility rooms work without anyone walking to them.
+const NO_ACCESS_NEEDED = new Set(['parking', 'ramp', 'battery', 'recycling', 'stairs', 'escalator', 'substation', 'pump', 'telecom', 'floor', 'solar']);
+const floorLabel = (f) => (f === 0 ? 'L' : f < 0 ? 'B' + -f : String(f));
+
 export class Renderer {
   constructor(canvas) {
     this.canvas = canvas;
@@ -408,7 +413,7 @@ export class Renderer {
       else if (e.watered === false) tag = 'NO WATER';
       else if (e.connected === false) tag = 'NO INTERNET';
       else if (e.linked === false && (kind === 'parking' || kind === 'ramp')) tag = kind === 'ramp' ? 'NO STREET ACCESS' : 'NO RAMP ACCESS';
-      else if (e.accessible === false && !['parking', 'battery', 'recycling', 'stairs', 'escalator'].includes(kind)) tag = 'NO ACCESS';
+      else if (e.accessible === false && !NO_ACCESS_NEEDED.has(kind)) tag = 'NO ACCESS';
       if (tag) {
         let fs = Math.min(5, 11 / this.cam.zoom);
         ctx.font = `700 ${fs}px Inter, system-ui, sans-serif`;
@@ -529,7 +534,19 @@ export class Renderer {
       ctx.fillStyle = '#727986'; ctx.fillRect(x + 2.5, fy + 7, (w - 5) / 2 - 0.25, H - 10); ctx.fillRect(x + w / 2 + 0.25, fy + 7, (w - 5) / 2 - 0.25, H - 10);
       ctx.fillStyle = '#9aa1ac'; ctx.fillRect(x + 3, fy + 7, 0.5, H - 10); ctx.fillRect(x + w / 2 + 0.75, fy + 7, 0.5, H - 10);
       ctx.fillStyle = '#1a1d24'; ctx.fillRect(x + w / 2 - 3, fy + 3, 6, 2.5);
-      if (big) { ctx.font = '700 2.2px Inter, system-ui, sans-serif'; ctx.fillStyle = '#ffb347'; ctx.textAlign = 'center'; ctx.fillText(String(f), x + w / 2, fy + 5); ctx.textAlign = 'left'; }
+      if (big) { ctx.font = '700 2.2px Inter, system-ui, sans-serif'; ctx.fillStyle = '#ffb347'; ctx.textAlign = 'center'; ctx.fillText(floorLabel(f), x + w / 2, fy + 5); ctx.textAlign = 'left'; }
+      // The floor number painted large across the landing doors, readable at normal zoom.
+      if (this.cam.zoom * H >= 18) {
+        const label = floorLabel(f), fs = Math.min(w * (label.length > 2 ? 0.3 : 0.4), 9);
+        ctx.font = `800 ${fs}px Inter, system-ui, sans-serif`;
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        const cy = fy + 7 + (H - 10) * 0.42;
+        ctx.lineWidth = Math.max(0.35, fs * 0.12); ctx.strokeStyle = 'rgba(20,22,28,0.55)';
+        ctx.strokeText(label, x + w / 2, cy);
+        ctx.fillStyle = 'rgba(238,242,248,0.92)';
+        ctx.fillText(label, x + w / 2, cy);
+        ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+      }
     }
     // Machine room sheave, turning while any car moves.
     const moving = s.cars.some((c) => c.moving);

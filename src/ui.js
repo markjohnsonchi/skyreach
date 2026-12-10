@@ -1,5 +1,5 @@
 // DOM user interface: top bar, build palette, inspector, side cards, toasts and modals.
-import { ROOMS, CATEGORIES, TIERS, RENT_LEVELS, SPEEDS, POWER, MAX_CARS, SKY_LOBBY_EVERY, SERVICES, MAX_TIER, MAX_SPEED_LV, SPEED_UPGRADE_RATE, LAND, EXTEND_RATE, HOUSEKEEPING, needsNightlyClean, DECOR_RANGE, DECOR_BONUS, isShaft, stallsOf } from './config.js';
+import { ROOMS, CATEGORIES, TIERS, RENT_LEVELS, SPEEDS, POWER, MAX_CARS, SKY_LOBBY_EVERY, SERVICES, MAX_TIER, MAX_SPEED_LV, SPEED_UPGRADE_RATE, LAND, PARKING_FEES, EXTEND_RATE, HOUSEKEEPING, needsNightlyClean, DECOR_RANGE, DECOR_BONUS, isShaft, stallsOf } from './config.js';
 import { SCENARIOS } from './scenarios.js';
 import { tierProgress, solarExposed, decorNear } from './economy.js';
 import { canDemolish, demolish, canExpandLot, expandLot } from './world.js';
@@ -320,6 +320,14 @@ export class UI {
     if (k === 'floor') html += `<div class="kv"><span>Width</span><b>${e.w} units</b></div>` + (def.decor
       ? `<div class="sub" style="margin-top:6px">Decorative: rooms on floor ${e.floor} within ${DECOR_RANGE} units either side get +${DECOR_BONUS} satisfaction, and shops, cafés and restaurants there get 15% more customers.</div>`
       : `<div class="sub" style="margin-top:6px">Blank floor space: no upkeep, supports rooms above, and elevators can be built straight through it. Swap in a decorative panel to lift nearby rooms.</div>`);
+    if (e.type === 'ramp' && e.floor === -1) {
+      const y = this.game.parkingYesterday;
+      html += `<h5>Parking fee (per car, per day)</h5>
+        <div class="seg" data-i="parkfee">${PARKING_FEES.map((f) => `<button data-fee="${f.fee}">${f.label}</button>`).join('')}</div>
+        <div class="sub" style="margin-top:6px">$5: no change in demand. $10: 10% fewer cars, and office and residential tenants lose 5 satisfaction.</div>
+        <div class="kv"><span>Yesterday</span><b>${y ? `${y.cars} cars · ${money(y.income)}` : '—'}</b></div>`;
+    }
+    if (k === 'conference') html += `<div class="sub" style="margin-top:6px">Offices within 5 floors (${e.floor - 5} to ${e.floor + 5}) get +6 satisfaction while it has power, internet and a clean room.</div>`;
     if (k === 'garden') html += `<div class="sub" style="margin-top:6px">+8 satisfaction for tenants within 3 floors.</div>`;
     html += `<div class="row"><button class="btn danger" data-i="demolish">Demolish</button></div>`;
     el.innerHTML = html;
@@ -346,6 +354,8 @@ export class UI {
       this.game.venueVersion = -1;
       this.refreshInspector();
     };
+    const pf = el.querySelector('[data-i=parkfee]');
+    if (pf) pf.onclick = (ev) => { const b = ev.target.closest('button'); if (b) { this.game.parkingFee = +b.dataset.fee; this.refreshInspector(); } };
     const seg = el.querySelector('[data-i=rentseg]');
     if (seg) seg.onclick = (ev) => { const b = ev.target.closest('button'); if (b) { e.rentLevel = +b.dataset.r; this.refreshInspector(); } };
   }
@@ -452,10 +462,11 @@ export class UI {
       if (e.watered === false) chips.push(['bad', 'No water']);
       if (e.connected === false) chips.push(['bad', 'No internet']);
       if (k === 'parking') chips.push(e.linked ? ['good', 'Linked to a ramp'] : ['bad', 'Not linked to a Parking Ramp']);
+      if (k === 'ramp' && e.floor === -1) q('parkfee')?.querySelectorAll('button').forEach((b) => b.classList.toggle('on', +b.dataset.fee === (this.game.parkingFee || 0)));
       if (k === 'ramp') chips.push(e.linked ? ['good', 'Open to the street'] : ['bad', 'Not connected to the street: link it to a ramp with Parking Spaces']);
       if (k !== 'floor' && decorNear(this.game, e)) chips.push(['good', 'Pleasant surroundings']);
       if (def.critical) chips.push(['warn', 'Critical utility']);
-      if (e.accessible === false && !['battery', 'solar', 'recycling', 'parking'].includes(k)) chips.push(['bad', 'No access: connect with stairs/elevator']);
+      if (e.accessible === false && !['battery', 'solar', 'recycling', 'parking', 'ramp', 'substation', 'pump', 'telecom', 'floor'].includes(k)) chips.push(['bad', 'No access: connect with stairs/elevator']);
       if (e.unhappy) chips.push(['bad', 'Threatening to leave']);
       if (k === 'solar' && !solarExposed(this.game, e)) chips.push(['bad', 'Covered: no sun']);
       const rr = q('repairrow');
@@ -544,7 +555,10 @@ export class UI {
       if (a === 'cancel') this.closeModal();
       if (a === 'buy') {
         this.closeModal();
-        if (expandLot(this.game, side) && side === 'left') this.app.renderer.cam.x += LAND.step * 8;   // keep the view still
+        if (expandLot(this.game, side)) {
+          this.app.music?.playBuild();
+          if (side === 'left') this.app.renderer.cam.x += LAND.step * 8;   // keep the view still
+        }
         this.app.renderer.landHover = null;
       }
     };
@@ -764,6 +778,7 @@ export class UI {
       <button class="btn" data-m="toggle" title="Background music on/off">${m.enabled ? '♪ Music on' : '♪ Music off'}</button>
       <input type="range" min="0" max="100" value="${Math.round(m.volume * 100)}" data-m="vol" aria-label="Music volume" ${m.enabled ? '' : 'disabled'}>
       <button class="btn" data-m="skip" title="Next track" ${m.enabled ? '' : 'disabled'}>⏭</button>
+      <button class="btn" data-m="sfx" title="Construction and other sound effects on/off">${m.sfxOn ? '🔨 Sounds on' : '🔨 Sounds off'}</button>
     </div><div class="music-now">${m.enabled ? `Now playing: ${esc(m.track.name)}` : 'Music is off'}</div>`;
   }
 
@@ -772,6 +787,7 @@ export class UI {
     if (!m) return;
     root.querySelector('[data-m=toggle]')?.addEventListener('click', (ev) => { ev.stopPropagation(); m.setEnabled(!m.enabled); redraw(); });
     root.querySelector('[data-m=skip]')?.addEventListener('click', (ev) => { ev.stopPropagation(); m.skip(); redraw(); });
+    root.querySelector('[data-m=sfx]')?.addEventListener('click', (ev) => { ev.stopPropagation(); m.setSfx(!m.sfxOn); if (m.sfxOn) m.playBuild(); redraw(); });
     root.querySelector('[data-m=vol]')?.addEventListener('input', (ev) => m.setVolume(ev.target.value / 100));
   }
 
@@ -846,7 +862,7 @@ export class UI {
   showFinance() {
     const g = this.game;
     const cats = new Set([...Object.keys(g.stats.today.byCat), ...Object.keys(g.stats.yesterday.byCat)]);
-    const label = { condo: 'Condo sales', buyback: 'Condo buybacks', rent: 'Rent', hotel: 'Hotel nights', sales: 'Shop & café sales', export: 'Solar export', grants: 'Grants', construction: 'Construction', power: 'Electricity', upkeep: 'Upkeep & staff', contractors: 'Contractors', penalties: 'SLA penalties' };
+    const label = { condo: 'Condo sales', buyback: 'Condo buybacks', rent: 'Rent', hotel: 'Hotel nights', sales: 'Shop & café sales', parking: 'Parking fees', export: 'Solar export', grants: 'Grants', construction: 'Construction', power: 'Electricity', upkeep: 'Upkeep & staff', contractors: 'Contractors', penalties: 'SLA penalties' };
     const cell = (v) => (v ? `<span class="${v >= 0 ? 'pos' : 'neg'}">${money(v)}</span>` : '—');
     let rows = '';
     for (const c of cats) rows += `<tr><td>${label[c] || c}</td><td>${cell(g.stats.today.byCat[c])}</td><td>${cell(g.stats.yesterday.byCat[c])}</td></tr>`;

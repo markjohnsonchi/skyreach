@@ -185,7 +185,7 @@ table.fin td:first-child, table.fin th:first-child { text-align: left; color: va
 #bootfail button { background: var(--bad); color: #fff; border: 0; border-radius: 6px; padding: 6px 12px; cursor: pointer; }
 
 /* Music controls (home screen and in-game menu) */
-.music-row { display: flex; align-items: center; gap: 8px; justify-content: center; margin-top: 14px; }
+.music-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; justify-content: center; margin-top: 14px; }
 .music-row input[type=range] { flex: 1; max-width: 160px; accent-color: #7fb3ff; }
 .music-now { font-size: 11px; color: var(--muted); text-align: center; margin-top: 4px; }
 .home-music .music-row { justify-content: flex-start; }

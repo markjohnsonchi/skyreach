@@ -1,5 +1,5 @@
 // Power grid, market demand, leasing, satisfaction, daily accounting and tier progression.
-import { ROOMS, POWER, TICKS_PER_DAY, RENT_LEVELS, TIERS, SERVICES, MAX_TIER, isShaft, PEDESTRIAN, groupOf, stallsOf, needsWater, needsData, HOUSEKEEPING, needsNightlyClean, DECOR_RANGE, DECOR_BONUS } from './config.js';
+import { ROOMS, POWER, TICKS_PER_DAY, RENT_LEVELS, TIERS, SERVICES, MAX_TIER, isShaft, PEDESTRIAN, groupOf, stallsOf, needsWater, needsData, HOUSEKEEPING, needsNightlyClean, DECOR_RANGE, DECOR_BONUS, PARKING_FEES } from './config.js';
 import { findRoute, speedOf } from './transit.js';
 import { lobbyExtent, cellAt } from './world.js';
 import { spawnTenants, spawnGuests, spawnVisitor, spawnVip, evictRoom, isOpen, planDay, staffCount } from './agents.js';
@@ -220,7 +220,7 @@ export function refreshVenues(game) {
     }
     if (isShaft(e) || PEDESTRIAN.has(e.type)) continue;
     e.accessible = hasLobby && (e.floor === 0 || !!findRoute(game, 0, e.floor));
-    if (kind === 'commercial' || kind === 'garden' || kind === 'restroom') venues.push(e);
+    if (kind === 'commercial' || kind === 'garden' || kind === 'restroom' || kind === 'conference') venues.push(e);
   }
   game.venues = venues;
   game.counts = new Proxy(counts, { get: (o, k) => o[k] || 0 });
@@ -242,7 +242,7 @@ export function computeServices(game) {
     // Parking is counted in stalls and cars; the other services in units and people.
     const units = d.perStall ? game.stalls || 0 : game.counts[d.room] || 0;
     const cap = units * (d.perStall || d.per);
-    const need = pop >= d.from ? (d.carRate ? Math.ceil(pop * d.carRate) : pop) : 0;
+    const need = pop >= d.from ? (d.carRate ? Math.ceil(pop * d.carRate * parkingFee(game).demand) : pop) : 0;
     out[k] = { units, cap, need, coverage: need ? Math.min(1, cap / need) : 1, label: d.label };
   }
   game.services = out;
@@ -281,6 +281,11 @@ export function decorNear(game, room) {
   const spans = decorIndex(game).get(room.floor);
   if (!spans) return false;
   return spans.some(([a, b]) => room.x < b + DECOR_RANGE && room.x + room.w > a - DECOR_RANGE);
+}
+
+function conferenceNear(game, room) {
+  for (const v of game.venues) if (v.type === 'conference' && v.connected !== false && v.powered !== false && !v.overdue && !v.damaged && Math.abs(v.floor - room.floor) <= 5) return true;
+  return false;
 }
 
 function restroomNear(game, room) {
@@ -383,6 +388,9 @@ export function hourly(game) {
       if (e.overdue && kind !== 'hotel') { mods -= 12; reasons.push(['Not cleaned last night', 12]); }
       if (kind === 'office' && restroomNear(game, e)) mods += 5;
       if (decorNear(game, e)) mods += DECOR_BONUS;
+      if (kind === 'office' && conferenceNear(game, e)) mods += 6;
+      const pf = parkingFee(game);
+      if (pf.sat && (kind === 'office' || kind === 'residential') && game.stalls > 0) { mods -= pf.sat; reasons.push(['Parking fees', pf.sat]); }
       if (!e.accessible) { mods -= 40; reasons.push(['No access', 40]); }
       const target = Math.max(0, Math.min(100, 92 - stress * 1.3 + mods));
       e.sat += (target - e.sat) * 0.2;
@@ -446,10 +454,16 @@ export function hourly(game) {
 
 // Fill parking stalls from the people currently in the building (about 3 in 10 drive), 1 car per stall shown,
 // each stall standing for up to 5 cars of demand. Upper decks fill first.
+export const parkingFee = (game) => PARKING_FEES.find((f) => f.fee === (game.parkingFee || 0)) || PARKING_FEES[0];
+
 export function parkCars(game) {
   let present = 0;
   for (const a of game.agents) if (!a.dead && a.state !== 'away' && a.kind !== 'mechanic' && a.kind !== 'housekeeper' && a.kind !== 'security') present++;
-  let stalls = Math.ceil((present * SERVICES.parking.carRate) / SERVICES.parking.perStall);
+  const cars = Math.round(present * SERVICES.parking.carRate * parkingFee(game).demand);
+  // Fees are charged once per car per day: track the most cars parked at any hour today.
+  const parked = Math.min(cars, (game.stalls || 0) * SERVICES.parking.perStall);
+  game.parkedPeak = Math.max(game.parkedPeak || 0, parked);
+  let stalls = Math.ceil(cars / SERVICES.parking.perStall);
   const decks = [...game.entities.values()].filter((e) => e.type === 'parking' && !e.damaged && e.linked).sort((a, b) => b.floor - a.floor || a.x - b.x);
   for (const e of game.entities.values()) if (e.type === 'parking' && !e.linked) e.parked = 0;
   for (const d of decks) { d.parked = Math.min(stallsOf(d), stalls); stalls -= d.parked; }
@@ -503,6 +517,11 @@ function vipHourly(game, hour, day) {
 
 export function daily(game) {
   const day = Math.floor(game.tick / TICKS_PER_DAY);
+  // Parking fees: every car that parked today pays once.
+  const fee = parkingFee(game).fee;
+  game.parkingYesterday = { cars: game.parkedPeak || 0, fee, income: fee * (game.parkedPeak || 0) };
+  if (game.parkingYesterday.income > 0) game.earn('parking', game.parkingYesterday.income);
+  game.parkedPeak = 0;
   for (const e of game.entities.values()) {
     const def = ROOMS[e.type];
     if (isShaft(e)) { game.spend('upkeep', def.upkeepCar * e.cars.length); continue; }

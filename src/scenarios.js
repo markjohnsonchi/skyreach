@@ -12,16 +12,6 @@ export const SCENARIOS = [
     ],
   },
   {
-    id: 'netzero', name: 'Net Zero Heights', tag: 'Challenge',
-    desc: 'Grid power is capped and pricey. House 600 people and run a whole day on under 10% grid energy.',
-    money: 1_500_000, lotWidth: 90, tier: 1, gridCap: 70, priceMult: 2,
-    goals: [
-      { label: 'Population 600', progress: (g) => `${g.population()} / 600`, done: (g) => g.population() >= 600 },
-      { label: 'A full day under 10% grid energy', progress: (g) => `yesterday ${pct(g.gridShareYesterday())}`,
-        done: (g) => g.population() >= 600 && g.gridShareYesterday() < 0.1 },
-    ],
-  },
-  {
     id: 'crunch', name: 'Downtown Crunch', tag: 'Challenge',
     desc: 'A 56-unit sliver lot and $900k. Reach 500 people with average elevator waits under 4 minutes.',
     money: 900_000, lotWidth: 56, tier: 1, fixedLot: true,
@@ -46,7 +36,5 @@ export const SCENARIOS = [
     goals: [],
   },
 ];
-
-function pct(v) { return isFinite(v) ? Math.round(v * 100) + '%' : '—'; }
 
 export const scenarioById = (id) => SCENARIOS.find((s) => s.id === id) || SCENARIOS[0];

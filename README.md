@@ -11,14 +11,14 @@ Skyreach is an original game in the classic tower-sim genre. Its mechanics are r
 - **Needs.** Noise, distance to transit, and medical, recycling and parking coverage. Each room shows its top complaints, so unhappiness is never hidden.
 - **Grand lobbies and real parking.** A double-height *Lobby - 2 FLR* calms elevator crowds. Parking is built stall by stall: each square stall holds one visible car and covers demand for 5 cars.
 - **Hazards.** Spreading fires that security officers must physically reach, plus breakdowns, storms and heatwaves.
-- **Original soundtrack.** Two calm ~5-minute pieces ("Glass Atrium" and "Evening Skyline") synthesised live with the Web Audio API: no audio files. Music on/off, volume and skip are on the home screen and in the ☰ menu.
+- **Original soundtrack and sound.** Three ~5-minute pieces synthesised live with the Web Audio API (no audio files): the calm "Glass Atrium" and "Evening Skyline", and the upbeat "Morning Rush". Building plays a short construction sound. Music, sounds, volume and skip are on the home screen and in the ☰ menu.
 - **Utilities.** Critical Electric Substations (no substation, no power), Water Pump Rooms (homes, hotels, restaurants, restrooms and housekeeping need water) and Telecom Rooms (Office Suite LG, Co-work Hubs and Data Centers need internet).
-- **Parking.** Parking Ramps drop from floor −1 straight down; Parking Spaces only work when linked to a ramp, directly or through other spaces.
+- **Parking.** Parking Ramps drop from floor −1 straight down; Parking Spaces only work when linked to a ramp, directly or through other spaces. Click the street-level ramp to charge $5 or $10 per car per day.
 - **Land.** Buy 12 more units of lot on either side for $250,000 by clicking just past the lot edge. Peak pricing, solar that needs open sky, battery arbitrage and brownouts.
 - **Progression.** Five tiers plus a Landmark rating. Tiers 4 and 5 require a VIP critic's overnight review. Crown floor 100 with the Sky Spire.
 - **Commerce with character.** Six styles each of café, shop and restaurant (bakery, noodle bar, bookshop, electronics, sushi bar, fine dining…). Each has its own hours, spend, size and look.
 - **Retro pixel-art look.** Procedurally painted cut-away interiors at double pixel density for every room, detailed elevators (landing doors, floor numbers, cables, sliding cab doors with riders), animated people, sliding elevator doors, a day/night cycle with drifting clouds, street lamps and a lit skyline. No image assets are needed beyond the logo.
-- **Scenarios.** *The Climb* campaign, plus *Net Zero Heights*, *Downtown Crunch*, *Vertical Resort*, and a Sandbox.
+- **Scenarios.** *The Climb* campaign, plus *Downtown Crunch*, *Vertical Resort*, and a Sandbox.
 
 ## Run it
 
@@ -36,7 +36,7 @@ Useful URL parameters for development:
 | Param | Effect |
 |---|---|
 | `?demo` | Load the pre-built demo tower (Sandbox rules) |
-| `?scenario=crunch` | Start a scenario directly (`climb`, `netzero`, `crunch`, `resort`, `sandbox`) |
+| `?scenario=crunch` | Start a scenario directly (`climb`, `crunch`, `resort`, `sandbox`) |
 | `&ff=600` | Fast-forward N in-game minutes on load |
 | `&speed=0..4` | Starting speed (0 = paused) |
 | `&overlay=power` | Start with an overlay (`satisfaction`, `power`, `traffic`) |

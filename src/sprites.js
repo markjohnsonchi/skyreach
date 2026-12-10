@@ -677,25 +677,48 @@ const ROOM_ART = {
     box(ux, 10, 8, 14.5, '#3a3f4c'); r(ux + 1, 11.5, 6, 2.5, o.lit ? '#1f6b45' : '#24332b'); if (o.lit) r(ux + 1.5, 12.3, 3, 0.4, '#9be37d');
     for (let y = 16; y < 23; y += 1.4) r(ux + 1, y, 6, 0.5, '#2a2e38');
   },
+  // Parking ramp seen head-on: the left lane climbs away (up), the right lane drops away (down).
+  // The street-level ramp (B1) also has a barrier gate and pay station on its up lane.
   ramp(p, W, o) {
-    const { r, c, S } = p;
-    shell(p, W, '#9a9488', { floor: '#5a564e', wainscot: false });
+    const { r, box, c, S } = p;
+    shell(p, W, '#9a9488', { floor: '#5a564e', wainscot: false, texture: false });
     const poly = (pts, col) => { c.fillStyle = col; c.beginPath(); pts.forEach(([x, y], i) => (i ? c.lineTo(x * S, y * S) : c.moveTo(x * S, y * S))); c.closePath(); c.fill(); };
-    // Concrete ramp sloping down from the ceiling on the left to the floor on the right.
-    poly([[0, 2.5], [W, 24.5], [W, 26], [0, 26]], '#6e6a62');
-    poly([[0, 2.5], [W, 24.5], [W, 25.3], [0, 3.6]], '#8d887e');
-    poly([[0, 3.6], [W, 25.3], [W, 26], [0, 26]], 'rgba(0,0,0,0.18)');
-    // Lane chevrons and a kerb line along the slope.
-    for (let k = 0; k < 4; k++) {
-      const x = 5 + k * (W - 10) / 4, y = 2.5 + (x / W) * 22;
-      r(x, y - 0.3, 2.2, 0.6, '#f2c230'); r(x + 1.6, y + 0.2, 0.6, 1.1, '#f2c230');
+    const grad = (x0, y0, x1, y1, stops) => { const g = c.createLinearGradient(x0 * S, y0 * S, x1 * S, y1 * S); for (const [k, col] of stops) g.addColorStop(k, col); return g; };
+    const mid = W / 2, yb = 24.5, top = 3.5;
+    // Two dark portals with a concrete pier between them.
+    poly([[3, top], [mid - 4, top], [mid - 4, yb], [3, yb]], '#2a2b2f');
+    poly([[mid + 4, top], [W - 3, top], [W - 3, yb], [mid + 4, yb]], '#1c1d21');
+    // UP lane: the floor rises toward a bright opening at the far end.
+    const lc = (3 + mid - 4) / 2, rc = (mid + 4 + W - 3) / 2;
+    poly([[lc - 9, 8], [lc + 9, 8], [lc + 9, 12.5], [lc - 9, 12.5]], o.night ? '#33415e' : '#dfe8ef');         // daylight at the top
+    poly([[4, yb], [mid - 5, yb], [lc + 9, 12.5], [lc - 9, 12.5]], grad(0, yb, 0, 12.5, [[0, '#77736b'], [1, '#a29d92']]));
+    poly([[4, top + 0.5], [mid - 5, top + 0.5], [lc + 9, 8], [lc - 9, 8]], '#3a3b40');                          // ceiling
+    for (const t of [0.25, 0.55, 0.85]) { const y = yb + (12.5 - yb) * t, hw = (mid - 9) / 2 * (1 - t) + 9 * t; r(lc - 0.4 * (1 - t) - 0.2, y - 1.2, 0.8 * (1 - t) + 0.4, 1.2, '#f2c230'); r(lc - hw, y, 0.4, 0.4, '#e8e2d4'); r(lc + hw - 0.4, y, 0.4, 0.4, '#e8e2d4'); }
+    poly([[lc, yb - 6.5], [lc - 2.4, yb - 3.4], [lc + 2.4, yb - 3.4]], '#f2c230');                                // painted up arrow
+    r(lc - 0.8, yb - 3.4, 1.6, 2.2, '#f2c230');
+    // DOWN lane: the floor drops away under a lowering ceiling into the dark.
+    poly([[mid + 5, yb], [W - 4, yb], [rc + 7, 17], [rc - 7, 17]], grad(0, yb, 0, 17, [[0, '#6e6a62'], [1, '#1a1b1e']]));
+    poly([[mid + 5, top + 0.5], [W - 4, top + 0.5], [rc + 7, 13], [rc - 7, 13]], '#3a3b40');
+    poly([[rc - 7, 13], [rc + 7, 13], [rc + 7, 17], [rc - 7, 17]], '#0e0f12');
+    if (o.lit) for (const x of [rc - 4, rc + 4]) r(x - 0.6, 13.6, 1.2, 0.5, '#ffe7a3');                          // lights further down
+    poly([[rc, yb - 1.2], [rc - 2.4, yb - 4.3], [rc + 2.4, yb - 4.3]], '#f2c230');                                // painted down arrow
+    r(rc - 0.8, yb - 6.5, 1.6, 2.2, '#f2c230');
+    // Central pier with hazard stripes and the P sign; UP / DOWN signs over each lane.
+    box(mid - 4, top, 8, yb - top, '#b5afa3');
+    for (let y = 15; y < yb; y += 2) r(mid - 4, y, 8, 1, y % 4 < 2 ? '#222' : '#f2c230');
+    r(mid - 3, 5, 6, 5.5, '#2f6fe4'); r(mid - 1.4, 5.8, 0.9, 3.9, '#fff'); r(mid - 0.5, 5.8, 1.5, 0.8, '#fff'); r(mid - 0.5, 7.4, 1.5, 0.8, '#fff'); r(mid + 0.8, 6.2, 0.6, 1.4, '#fff');
+    const sign = (x, label) => { box(x - 6, top + 0.6, 12, 3.4, '#1f2228'); c.fillStyle = '#f2f2f2'; c.font = `700 ${2.4 * S}px Inter, system-ui, sans-serif`; c.textAlign = 'center'; c.fillText(label, x * S, (top + 3.3) * S); c.textAlign = 'left'; };
+    sign(lc, o.gate ? 'EXIT ↑' : 'UP ↑');
+    sign(rc, 'DOWN ↓');
+    if (o.gate) {
+      // Barrier gate across the up lane, with a pay station beside it.
+      box(5, 14, 2.4, yb - 14, '#e8c22a'); for (let y = 15; y < yb; y += 2) r(5, y, 2.4, 0.9, '#222');
+      box(4.2, 13, 4, 2.2, '#3a3f4c'); r(5, 13.6, 1, 0.8, o.lit ? '#e3593d' : '#5a2a22');
+      for (let k = 0; k < 10; k++) r(8 + k * ((mid - 14) / 10), 13.8, (mid - 14) / 10 + 0.1, 1.1, k % 2 ? '#ffffff' : '#d23b2e');
+      r(mid - 7, 13.6, 1, 1.5, '#d23b2e');
+      box(mid - 11, 16.5, 4.5, 8, '#c9ced6'); r(mid - 10.4, 17.4, 3.3, 2.2, o.lit ? '#2f5d8a' : '#24324a'); r(mid - 10, 20.5, 2.5, 0.6, '#333'); r(mid - 9.4, 22, 1.4, 0.8, '#f2c230');
+      r(3, yb - 0.6, mid - 7, 0.6, '#d23b2e'); for (let x = 3; x < mid - 4; x += 3) r(x, yb - 0.6, 1.5, 0.6, '#fff');
     }
-    for (let i = 0; i < 40; i++) { const t = i / 40; r(t * W, 2.2 + t * 22 - 0.25, W / 40 + 0.2, 0.25, '#d8d2c4'); }
-    // Height bar, a P sign and IN/OUT arrows on the back wall.
-    r(1, 3, W - 2, 0.8, '#f2c230'); for (let x = 1; x < W - 1; x += 3) r(x, 3, 1.5, 0.8, '#222');
-    r(W - 9, 6, 6, 6, '#2f6fe4'); r(W - 7.6, 7.2, 1, 3.6, '#fff'); r(W - 6.6, 7.2, 1.6, 0.8, '#fff'); r(W - 6.6, 8.8, 1.6, 0.8, '#fff'); r(W - 5.2, 7.6, 0.6, 1.4, '#fff');
-    r(3, 7, 6, 2.6, '#1f2228'); r(3.6, 7.6, 2, 1.4, '#59e37d'); r(6.4, 7.6, 2, 1.4, '#e3593d');
-    if (o.lit) r(0, 4, W, 3, 'rgba(255,240,200,0.08)');
   },
   restroom(p, W) {
     const { r, box } = p;
@@ -875,7 +898,8 @@ function hotelRoom(p, W, o, size) {
 export function roomSprite(e, night, lit) {
   const variant = e.id % 3;
   const leased = !!e.leased || !['office', 'officelg', 'cowork', 'apartment', 'condo', 'datacenter'].includes(e.type);
-  const key = `${e.type}|${e.w}|${night ? 1 : 0}|${lit ? 1 : 0}|${leased ? 1 : 0}|${variant}`;
+  const gate = e.type === 'ramp' && e.floor === -1;   // the street-level ramp has the barrier gate
+  const key = `${e.type}|${e.w}|${night ? 1 : 0}|${lit ? 1 : 0}|${leased ? 1 : 0}|${variant}${gate ? '|gate' : ''}`;
   let c = cache.get(key);
   if (c) return c;
   const W = e.w * U;
@@ -884,7 +908,7 @@ export function roomSprite(e, night, lit) {
   const ctx = c.getContext('2d');
   const paint = ROOM_ART[e.type];
   const p = painter(ctx, SCALE);
-  if (paint) paint(p, W, { night, lit, leased, rnd: new Rng(variant * 7919 + e.type.length * 31 + 1) });
+  if (paint) paint(p, W, { night, lit, leased, gate, rnd: new Rng(variant * 7919 + e.type.length * 31 + 1) });
   else shell(p, W, '#cccccc');
   if (!OPEN_AIR.has(e.type)) finish(ctx, W, HH, { night, lit, seed: variant + e.type.length });
   if (cache.size > 360) cache.delete(cache.keys().next().value);

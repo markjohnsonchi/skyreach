@@ -22,26 +22,27 @@ export function buildDemo(game) {
   const b = put('elevator', 0, 49, 14);
   
 
-  // Parking: a ramp from the street on −1 with a second ramp straight below it; spaces run off each ramp.
-  put('ramp', -1, 0); place(game, 'parking', -1, X + 6, 12, -1, { free: true }); place(game, 'parking', -1, X + 18, 12, -1, { free: true });
-  row(-1, 30, ['battery', 'battery'], L);
-  put('ramp', -2, 0); place(game, 'parking', -2, X + 6, 15, -2, { free: true });
-  row(-2, 21, ['recycling', 'substation'], L);
+  // Parking: a two-lane ramp from the street on −1 with a second ramp straight below it; spaces run off each.
+  put('ramp', -1, 0); place(game, 'parking', -1, X + 16, 12, -1, { free: true });
+  row(-1, 28, ['battery', 'battery'], L);
+  put('ramp', -2, 0); place(game, 'parking', -2, X + 16, 15, -2, { free: true });
+  row(-2, 31, ['recycling'], L);
+  put('substation', -3, 16);
   row(-1, 53, ['sushibar', 'pizzeria', 'steakhouse', 'florist'], R);
   row(-2, 53, ['pump', 'pump', 'substation', 'telecom']);   // utilities: water for 120 rooms up to floor 28, 800 kW, data for 30 units
-  row(1, 53, ['restaurant', 'maintenance', 'security', 'eventhall'], R);
+  row(1, 53, ['taqueria', 'maintenance', 'security', 'eventhall'], R);
   for (let f = 2; f <= 6; f++) {
     row(f, 0, f % 2 ? ['officelg', 'officelg', 'officelg', 'office'] : ['office', 'office', 'office', 'office', 'office'], L);
-    row(f, 53, f % 2 ? ['officelg', 'office', 'office', 'officelg'] : f === 4 ? ['office', 'datacenter', 'office'] : ['office', 'cowork', 'office', 'office'], R);
+    row(f, 53, f === 5 ? ['officelg', 'conference', 'office'] : f % 2 ? ['officelg', 'office', 'office', 'officelg'] : f === 4 ? ['office', 'datacenter', 'office'] : ['office', 'cowork', 'office', 'office'], R);
   }
   row(7, 0, ['garden', 'cafe', 'bakery', 'shop', 'office'], L);
-  row(7, 53, ['garden', 'clinic', 'restroom', 'housekeeping', 'condo'], R);
+  row(7, 53, ['garden', 'clinic', 'restroom', 'housekeeping'], R);
   for (let f = 8; f <= 12; f++) {
     row(f, 0, ['apartment', 'apartment', 'apartment', 'office'], L);
     row(f, 53, ['apartment', f % 2 ? 'condo' : 'apartment', 'apartment', 'twin'], R);
   }
   row(13, 0, ['twin', 'twin', 'twin', 'twin', 'twin', 'twin', 'office'], L);
-  row(13, 53, ['housekeeping', 'twin', 'twin', 'twin', 'twin', 'twin', 'twin'], R);
+  row(13, 53, ['housekeeping', 'twin', 'twin', 'twin', 'twin', 'twin'], R);
   row(14, 0, ['suite', 'suite', 'suite', 'twin', 'office'], L);
   row(14, 53, ['hotel', 'hotel', 'hotel', 'twin', 'twin', 'twin', 'twin', 'twin'], R);
   row(15, 0, Array(7).fill('solar'));

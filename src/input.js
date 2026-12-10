@@ -81,6 +81,7 @@ export function attachInput(app) {
       if (c.ok) { place(app.game, tool, p.floor, p.x, p.w, p.top); built++; } else reason = reason || c.reason;
     }
     if (!built && reason) app.ui.toast({ msg: reason, tone: 'warn' });
+    if (built) app.music?.playBuild();
   };
 
   // The 12-unit strips just outside the lot can be bought: hovering highlights them.
@@ -179,6 +180,7 @@ export function attachInput(app) {
       const c = checkPlacement(app.game, s.type, lo, s.x, s.w, hi);
       if (c.ok && app.game.entities.has(s.id)) {
         place(app.game, s.type, lo, s.x, s.w, hi);
+        app.music?.playBuild();
         app.ui.toast({ msg: `${ROOMS[s.type].name} extended to floors ${s.floor}–${s.top}.`, tone: 'good' });
         if (app.ui.inspected === s) app.ui.inspect(s);
       } else app.ui.toast({ msg: c.reason, tone: 'warn' });

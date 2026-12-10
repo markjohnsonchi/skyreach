@@ -223,7 +223,7 @@ test('lobbies laid next to a lobby extend it instead of starting a new one', () 
   assert(ents(g, 'lobby').length === 1 && ents(g, 'lobby2').length === 1, 'different lobby types stay separate');
   place(g, 'elevator', 0, 14, 4, 3);
   assert(ents(g, 'lobby').length === 2, 'an elevator still splits a lobby');
-  assert(ROOMS.substation.w === 12 && ROOMS.pump.w === 12 && ROOMS.security.w === 8 && ROOMS.housekeeping.w === 8 && ROOMS.cowork.w === 18 && ROOMS.datacenter.w === 18, 'room widths');
+  assert(ROOMS.substation.w === 12 && ROOMS.pump.w === 12 && ROOMS.security.w === 10 && ROOMS.housekeeping.w === 10 && ROOMS.ramp.w === 16 && ROOMS.cowork.w === 18 && ROOMS.datacenter.w === 18, 'room widths');
 });
 
 test('land: buy 12 units on either side for $250,000; buying left shifts the tower intact', () => {
@@ -265,16 +265,18 @@ test('telecom: Office Suite LG, Co-work and Data Centers need the data network',
 
 test('parking ramps: first on −1, then straight down; spaces link through each other', () => {
   const g = new Game('sandbox', 91);
-  place(g, 'lobby', 0, 0, 80);
-  utilities(g, 50);
-  assert(!checkPlacement(g, 'ramp', -2, 0, 6).ok, 'no ramp on −2 without one above');
-  const r1 = place(g, 'ramp', -1, 0, 6);
+  place(g, 'lobby', 0, 0, 120);
+  utilities(g, 96);
+  const W = ROOMS.ramp.w;   // 16
+  assert(!checkPlacement(g, 'ramp', -2, 0, W).ok, 'no ramp on −2 without one above');
+  const r1 = place(g, 'ramp', -1, 0, W);
   assert(r1, 'first ramp on −1');
-  assert(!checkPlacement(g, 'ramp', -2, 8, 6).ok, 'deeper ramps must be directly below');
-  const a = place(g, 'parking', -1, 6, 9), b = place(g, 'parking', -1, 15, 9), lone = place(g, 'parking', -1, 30, 9);
-  const r2 = place(g, 'ramp', -2, 0, 6);
+  assert(!checkPlacement(g, 'ramp', -2, 8, W).ok, 'deeper ramps must be directly below');
+  const a = place(g, 'parking', -1, 16, 9), b = place(g, 'parking', -1, 25, 9), lone = place(g, 'parking', -1, 40, 9);
+  place(g, 'floorpanel', -1, 49, 16);
+  const r2 = place(g, 'ramp', -2, 0, W);
   assert(r2, 'second ramp directly under the first');
-  const deep = place(g, 'parking', -2, 6, 12);
+  const deep = place(g, 'parking', -2, 16, 12);
   refreshVenues(g);
   assert(a.linked && b.linked, 'spaces link to the ramp directly or through other spaces');
   assert(!lone.linked, 'a space with a gap to the ramp is not linked');
@@ -285,20 +287,44 @@ test('parking ramps: first on −1, then straight down; spaces link through each
   assert(lone.parked === 0, 'unlinked spaces stay empty');
   assert(ROOMS.parking.name === 'Parking Space', 'renamed');
   // A ramp below a ramp opens its level: another ramp there, linked by spaces, gives access and leads further down.
-  const r3 = place(g, 'ramp', -2, 30, 6);
+  const r3 = place(g, 'ramp', -2, 40, W);
   assert(r3, 'a second ramp anywhere on a level a ramp already reaches');
-  assert(place(g, 'parking', -2, 36, 3), 'space beside the second ramp');
+  assert(place(g, 'parking', -2, 56, 3), 'space beside the second ramp');
   refreshVenues(g);
   assert(!r3.linked, 'not yet connected: a gap of open floor between it and the spaces');
-  assert(place(g, 'floorpanel', -1, 24, 6) && place(g, 'parking', -2, 18, 12), 'connecting spaces placed');
+  assert(place(g, 'floorpanel', -1, 34, 6) && place(g, 'parking', -2, 28, 12), 'connecting spaces placed');
   refreshVenues(g);
   assert(!lone.linked, 'plain floor panels do not carry parking access');
   assert(r3.linked, 'linked through the spaces to the ramp from above');
-  const r4 = place(g, 'ramp', -3, 30, 6);
-  const deeper = place(g, 'parking', -3, 36, 3);
+  const r4 = place(g, 'ramp', -3, 40, W);
+  const deeper = place(g, 'parking', -3, 56, 3);
   refreshVenues(g);
   assert(r4 && r4.linked && deeper.linked, 'the ramp below the second ramp carries the network down');
-  assert(!checkPlacement(g, 'ramp', -4, 0, 6).ok, 'a level no ramp reaches still needs a ramp above');
+  assert(!checkPlacement(g, 'ramp', -4, 0, W).ok, 'a level no ramp reaches still needs a ramp above');
+});
+
+test('parking fees: $5 per car per day keeps demand; $10 cuts demand 10% and costs 5 satisfaction', () => {
+  const day = (fee) => {
+    const g = buildDemo(new Game('sandbox', 92));
+    g.parkingFee = fee;
+    while (g.minuteOfDay !== 12 * 60) g.step();
+    const stalls = g.stalls;
+    g.stalls = 9999; g.parkedPeak = 0; parkCars(g);           // uncapped: how many cars want to park
+    const peak = g.parkedPeak;
+    g.stalls = stalls; g.parkedPeak = 0; parkCars(g);
+    while (g.minuteOfDay !== 1) g.step();     // midnight: fees are charged
+    const off = [...g.entities.values()].find((e) => e.leased && ROOMS[e.type].kind === 'office');
+    return { g, peak, y: g.parkingYesterday, reasons: off.reasons.map(([r]) => r) };
+  };
+  const free = day(0), five = day(5), ten = day(10);
+  assert(free.y.income === 0 && free.y.cars > 0, 'free parking earns nothing');
+  assert(five.y.income === 5 * five.y.cars && five.y.cars > 0, `$5 × cars (${five.y.cars} cars, $${five.y.income})`);
+  assert(ten.y.income === 10 * ten.y.cars, '$10 × cars');
+  assert(ten.peak < five.peak && ten.peak >= Math.floor(five.peak * 0.85), `$10 means ~10% fewer cars (${ten.peak} vs ${five.peak})`);
+  computeServices(five.g); computeServices(ten.g);
+  if (five.g.services.parking.need) assert(ten.g.services.parking.need < five.g.services.parking.need, 'and less parking demand');
+  assert(ten.reasons.includes('Parking fees') && !five.reasons.includes('Parking fees'), 'only the $10 fee upsets tenants');
+  assert(five.g.stats.yesterday.byCat.parking === five.y.income || five.g.stats.today.byCat.parking === five.y.income, 'booked as parking income');
 });
 
 test('stairs: at most 4 flights in a row; escalators up to 7', () => {
@@ -491,14 +517,14 @@ test('Lobby - 2 FLR spans two floors, supports rooms above and is carved by elev
 
 test('parking: square stalls, 5 cars of demand each, filled by people present', () => {
   const g = new Game('sandbox', 31);
-  place(g, 'lobby', 0, 0, 60);
-  utilities(g, 36);
+  place(g, 'lobby', 0, 0, 80);
+  utilities(g, 56);
   assert(!checkPlacement(g, 'parking', -1, 0, 10).ok, 'width must be whole stalls');
   const deck = place(g, 'parking', -1, 0, 30);
   assert(deck, 'ten-stall deck');
   refreshVenues(g);
   assert(g.stalls === 0 && deck.linked === false, 'no ramp: parking spaces do not work');
-  assert(place(g, 'ramp', -1, 30, 6), 'ramp next to the spaces');
+  assert(place(g, 'ramp', -1, 30, 16), 'ramp next to the spaces');
   refreshVenues(g);
   assert(g.stalls === 10 && deck.linked, 'stall count ' + g.stalls);
   g._pop = 2000; g._popKey = g.tick * 1e6 + g.agents.length;

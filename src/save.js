@@ -24,6 +24,7 @@ export function serialize(game) {
     avgSat: game.avgSat, cleanDays: game.cleanDays, bestDayProfit: game.bestDayProfit, history: game.history,
     jobs: game.jobs.map((j) => ({ ...j, assigned: false })), activeEvent: game.activeEvent, goalsDone: game.goalsDone,
     vipApproved: game.vipApproved, vipRetry: game.vipRetry, fireAt: game.fireAt,
+    parkingFee: game.parkingFee || 0, lotExpansions: game.lotExpansions || 0,
     entities,
   });
 }
@@ -37,6 +38,7 @@ export function deserialize(json) {
     market: d.market, stats: d.stats, avgSat: d.avgSat, cleanDays: d.cleanDays, bestDayProfit: d.bestDayProfit,
     history: d.history || [], jobs: d.jobs || [], activeEvent: d.activeEvent, goalsDone: d.goalsDone,
     vipApproved: d.vipApproved || {}, vipRetry: d.vipRetry || 0, fireAt: d.fireAt ?? null,
+    parkingFee: d.parkingFee || 0, lotExpansions: d.lotExpansions || 0,
   });
   game.rng.state = d.rng;
   game.power.gridCap = d.gridCap;

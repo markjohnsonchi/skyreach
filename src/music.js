@@ -21,16 +21,24 @@ export const TRACKS = [
     scale: [65, 67, 69, 72, 74, 77, 79, 81, 84],                // F major pentatonic
     sections: [['intro', 8], ['A', 16], ['B', 16], ['break', 8], ['A2', 16], ['B2', 8], ['outro', 10]],
   },
+  {
+    name: 'Morning Rush', bpm: 110, seed: 47, drive: true,       // G major, upbeat "get to work" groove
+    progA: [[43, [59, 62, 66, 67]], [40, [59, 62, 64, 67]], [48, [55, 60, 64, 67]], [50, [57, 60, 62, 66]]],   // Gmaj7 Em7 Cadd9 D7
+    progB: [[48, [55, 60, 64, 67]], [50, [57, 62, 66, 69]], [47, [57, 62, 66, 69]], [40, [55, 59, 62, 67]]],   // C D Bm7 Em7
+    scale: [67, 69, 71, 74, 76, 79, 81, 83, 86],                // G major pentatonic
+    sections: [['intro', 8], ['A', 16], ['B', 16], ['A2', 16], ['break', 8], ['B2', 16], ['A', 16], ['A2', 16], ['B2', 16], ['outro', 10]],
+  },
 ];
 
+// `drums` only applies to tracks with `drive` (the upbeat piece): 'hats', 'full', 'light' or 'fade'.
 const SECTION = {
-  intro: { prog: 'progA', pad: true, bells: true },
-  A:     { prog: 'progA', pad: true, bass: true, melody: 0.5 },
-  B:     { prog: 'progB', pad: true, bass: true, arp: true, melody: 0.35 },
-  A2:    { prog: 'progA', pad: true, bass: true, arp: true, melody: 0.65 },
-  break: { prog: 'progA', pad: true, bells: true },
-  B2:    { prog: 'progB', pad: true, bass: true, arp: true, melody: 0.5 },
-  outro: { prog: 'progA', pad: true, bass: true, bells: true },
+  intro: { prog: 'progA', pad: true, bells: true, drums: 'hats' },
+  A:     { prog: 'progA', pad: true, bass: true, melody: 0.5, drums: 'full' },
+  B:     { prog: 'progB', pad: true, bass: true, arp: true, melody: 0.35, drums: 'full' },
+  A2:    { prog: 'progA', pad: true, bass: true, arp: true, melody: 0.65, drums: 'full' },
+  break: { prog: 'progA', pad: true, bells: true, drums: 'light' },
+  B2:    { prog: 'progB', pad: true, bass: true, arp: true, melody: 0.5, drums: 'full' },
+  outro: { prog: 'progA', pad: true, bass: true, bells: true, drums: 'fade' },
 };
 
 // Calm rhythm cells, as [start, length] in eighth notes within a 4/4 bar.
@@ -75,9 +83,22 @@ export function compose(track) {
         const c = finalBar ? track.progA[0] : chord;
         ev.push({ beat: 0, inst: 'pad', notes: c[1], beats: finalBar ? 10 : 8, vel: introRise * Math.max(0.35, outroFade) });
       }
-      if (sec.bass && chordStart && !(name === 'outro' && i >= count - 4)) {
+      if (track.drive && sec.bass && !(name === 'outro' && i >= count - 4)) {
+        // Driving eighth-note bass: root with an octave pop, accenting the downbeats.
+        for (let e = 0; e < 8; e++) ev.push({ beat: e / 2, inst: 'bass', note: chord[0] + (e % 4 === 3 ? 12 : 0), beats: 0.42, vel: (e % 2 ? 0.5 : 0.75) * outroFade });
+      } else if (sec.bass && chordStart && !(name === 'outro' && i >= count - 4)) {
         ev.push({ beat: 0, inst: 'bass', note: chord[0], beats: 6, vel: 0.9 * outroFade });
         if (rng.chance(0.6)) ev.push({ beat: 6, inst: 'bass', note: chord[0] + 7, beats: 2, vel: 0.55 * outroFade });
+      }
+      if (track.drive && sec.drums) {
+        const d = sec.drums, last2 = i >= count - 2;
+        const hats = d === 'full' || (d === 'hats' && i >= count / 2) || (d === 'fade' && i < count - 4) || d === 'light';
+        const kick = d === 'full' || (d === 'fade' && i < count - 4) || (d === 'light' && i % 2 === 0) || (d === 'hats' && i === count - 1);
+        if (kick) for (const b of d === 'light' ? [0] : [0, 1, 2, 3]) ev.push({ beat: b, inst: 'kick', vel: b % 2 ? 0.7 : 0.95 });
+        if (kick && d === 'full' && i % 2 === 1 && rng.chance(0.5)) ev.push({ beat: 3.5, inst: 'kick', vel: 0.55 });
+        if (d === 'full' || (d === 'fade' && i < count - 4)) for (const b of [1, 3]) ev.push({ beat: b, inst: 'snare', vel: 0.8 });
+        if (hats) for (let e = 0; e < 8; e++) if (e % 2 === 1 || (d === 'full' && rng.chance(0.35))) ev.push({ beat: e / 2, inst: 'hat', vel: e % 2 ? 0.85 : 0.45 });
+        if (d === 'full' && i % 8 === 7 && !last2) for (const b of [3, 3.25, 3.5, 3.75]) ev.push({ beat: b, inst: 'snare', vel: 0.45 + b / 10 });   // fill into the next phrase
       }
       if (finalBar) ev.push({ beat: 0, inst: 'bass', note: track.progA[0][0], beats: 8, vel: 0.6 });
       if (sec.arp && !(i % 8 === 7 && rng.chance(0.5))) {
@@ -168,6 +189,36 @@ const INSTRUMENTS = {
     g.gain.exponentialRampToValueAtTime(0.0001, t + 0.9);
     o.connect(g); g.connect(bus); o.start(t); o.stop(t + 0.95);
   },
+  kick(ctx, bus, t, ev) {
+    const o = osc(ctx, 'sine', 120), g = ctx.createGain();
+    o.frequency.setValueAtTime(120, t);
+    o.frequency.exponentialRampToValueAtTime(42, t + 0.14);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.32 * ev.vel, t + 0.005);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.32);
+    o.connect(g); g.connect(bus); o.start(t); o.stop(t + 0.35);
+  },
+  hat(ctx, bus, t, ev, beat, mixer) {
+    const n = ctx.createBufferSource(); n.buffer = mixer.noise;
+    const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 7500;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.045 * ev.vel, t + 0.002);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.06);
+    n.connect(hp); hp.connect(g); g.connect(bus); n.start(t, Math.random() * 0.5); n.stop(t + 0.08);
+  },
+  snare(ctx, bus, t, ev, beat, mixer) {
+    const n = ctx.createBufferSource(); n.buffer = mixer.noise;
+    const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 1900; bp.Q.value = 0.8;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.09 * ev.vel, t + 0.003);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
+    n.connect(bp); bp.connect(g); g.connect(bus); n.start(t, Math.random() * 0.5); n.stop(t + 0.18);
+    const body = osc(ctx, 'triangle', 190), bg = ctx.createGain();
+    bg.gain.setValueAtTime(0.0001, t); bg.gain.exponentialRampToValueAtTime(0.06 * ev.vel, t + 0.003); bg.gain.exponentialRampToValueAtTime(0.0001, t + 0.1);
+    body.connect(bg); bg.connect(bus); body.start(t); body.stop(t + 0.12);
+  },
   bell(ctx, bus, t, ev) {
     const f = hz(ev.note), g = ctx.createGain();
     for (const [mult, lvl] of [[1, 1], [2.76, 0.18], [5.4, 0.06]]) {
@@ -202,6 +253,10 @@ export function buildMixer(ctx, destination) {
   const wet = ctx.createGain(); wet.gain.value = 0.32;
   merger.connect(wet); wet.connect(master);
 
+  // One second of white noise, shared by the hats and snare (and the construction sound).
+  const noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+  { const d = noise.getChannelData(0); let seed = 99; for (let i = 0; i < d.length; i++) { seed = (seed * 1664525 + 1013904223) >>> 0; d[i] = (seed / 4294967296) * 2 - 1; } }
+
   const bus = (cutoff, send) => {
     const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = cutoff; f.Q.value = 0.4;
     const s = ctx.createGain(); s.gain.value = send;
@@ -210,13 +265,42 @@ export function buildMixer(ctx, destination) {
   };
   return {
     master,
-    buses: { pad: bus(1500, 0.6), bass: bus(500, 0.1), keys: bus(3200, 0.55), arp: bus(2600, 0.6), bell: bus(5000, 0.8) },
+    buses: { pad: bus(1500, 0.6), bass: bus(500, 0.1), keys: bus(3200, 0.55), arp: bus(2600, 0.6), bell: bus(5000, 0.8),
+      kick: bus(9000, 0.03), hat: bus(16000, 0.12), snare: bus(9000, 0.18) },
+    noise,
   };
 }
 
 export function scheduleBar(ctx, mixer, track, barIndex, t0) {
   const beat = 60 / track.bpm;
-  for (const ev of compose(track)[barIndex] || []) INSTRUMENTS[ev.inst](ctx, mixer.buses[ev.inst], t0 + ev.beat * beat, ev, beat);
+  for (const ev of compose(track)[barIndex] || []) INSTRUMENTS[ev.inst](ctx, mixer.buses[ev.inst], t0 + ev.beat * beat, ev, beat, mixer);
+}
+
+// Construction sound: a short jackhammer rattle (noise bursts with a thump each) and a heavy thunk.
+export function buildSound(ctx, out, noise, t0) {
+  const hits = 14, rate = 0.038;
+  const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 900; bp.Q.value = 0.9;
+  const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 3200;
+  bp.connect(lp); lp.connect(out);
+  for (let k = 0; k < hits; k++) {
+    const t = t0 + k * rate + (Math.random() - 0.5) * 0.006;
+    const n = ctx.createBufferSource(); n.buffer = noise;
+    const g = ctx.createGain(), lvl = 0.22 * (0.75 + 0.25 * Math.sin(k * 1.7)) * (k > hits - 4 ? 0.6 : 1);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(lvl, t + 0.002);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.03);
+    n.connect(g); g.connect(bp); n.start(t, Math.random() * 0.8); n.stop(t + 0.035);
+    const thump = osc(ctx, 'sine', 95), tg = ctx.createGain();
+    thump.frequency.setValueAtTime(95, t); thump.frequency.exponentialRampToValueAtTime(55, t + 0.03);
+    tg.gain.setValueAtTime(0.0001, t); tg.gain.exponentialRampToValueAtTime(0.16, t + 0.002); tg.gain.exponentialRampToValueAtTime(0.0001, t + 0.035);
+    thump.connect(tg); tg.connect(out); thump.start(t); thump.stop(t + 0.04);
+  }
+  // A final drop of something heavy into place.
+  const tEnd = t0 + hits * rate + 0.05;
+  const clunk = osc(ctx, 'triangle', 140), cg = ctx.createGain();
+  clunk.frequency.setValueAtTime(140, tEnd); clunk.frequency.exponentialRampToValueAtTime(48, tEnd + 0.18);
+  cg.gain.setValueAtTime(0.0001, tEnd); cg.gain.exponentialRampToValueAtTime(0.35, tEnd + 0.004); cg.gain.exponentialRampToValueAtTime(0.0001, tEnd + 0.3);
+  clunk.connect(cg); cg.connect(out); clunk.start(tEnd); clunk.stop(tEnd + 0.32);
 }
 
 // ---------- player ----------
@@ -228,6 +312,7 @@ const store = {
 export class MusicPlayer {
   constructor() {
     this.enabled = store.get('on', true);
+    this.sfxOn = store.get('sfx', true);
     this.volume = store.get('vol', 0.6);
     this.trackIndex = store.get('track', 0) % TRACKS.length;
     this.ctx = null;
@@ -240,23 +325,32 @@ export class MusicPlayer {
     document.addEventListener('visibilitychange', () => {
       if (!this.ctx) return;
       if (document.hidden) this.ctx.suspend();
-      else if (this.enabled) this.ctx.resume();
+      else if (this.enabled || this.sfxOn) this.ctx.resume();
     });
   }
 
   get track() { return TRACKS[this.trackIndex]; }
 
-  start() {
+  // The audio context is shared by the music and the sound effects; it is created on first use.
+  ensureCtx() {
+    if (this.ctx) return true;
     const AC = window.AudioContext || window.webkitAudioContext;
-    if (!AC) return;
-    if (!this.ctx) {
-      this.ctx = new AC();
-      this.mixer = buildMixer(this.ctx, this.ctx.destination);
-      this.mixer.master.gain.value = 0.0001;
-      this.bar = 0;
-      this.nextTime = this.ctx.currentTime + 0.2;
-      this.announce();
-    }
+    if (!AC) return false;
+    this.ctx = new AC();
+    this.mixer = buildMixer(this.ctx, this.ctx.destination);
+    this.mixer.master.gain.value = 0.0001;
+    this.sfxBus = this.ctx.createGain();
+    this.sfxBus.gain.value = this.volume;
+    this.sfxBus.connect(this.ctx.destination);
+    this.bar = 0;
+    this.nextTime = this.ctx.currentTime + 0.2;
+    return true;
+  }
+
+  start() {
+    const fresh = !this.ctx;
+    if (!this.ensureCtx()) return;
+    if (fresh) this.announce();
     this.ctx.resume();
     this.mixer.master.gain.setTargetAtTime(this.volume * 0.9, this.ctx.currentTime, 0.6);
     if (!this.timer) this.timer = setInterval(() => this.pump(), 250);
@@ -266,7 +360,7 @@ export class MusicPlayer {
   // Keep ~1.5 s of music scheduled ahead of the audio clock.
   pump() {
     const ctx = this.ctx;
-    if (!ctx || ctx.state !== 'running') return;
+    if (!ctx || !this.enabled || ctx.state !== 'running') return;
     if (this.nextTime < ctx.currentTime - 1) this.nextTime = ctx.currentTime + 0.1;   // after a stall, don't burst
     while (this.nextTime < ctx.currentTime + 1.5) {
       const track = this.track;
@@ -299,7 +393,20 @@ export class MusicPlayer {
   setVolume(v) {
     this.volume = Math.max(0, Math.min(1, v));
     store.set('vol', this.volume);
+    if (this.sfxBus) this.sfxBus.gain.setTargetAtTime(this.volume, this.ctx.currentTime, 0.05);
     if (this.ctx && this.enabled) this.mixer.master.gain.setTargetAtTime(this.volume * 0.9, this.ctx.currentTime, 0.1);
+  }
+
+  setSfx(on) { this.sfxOn = on; store.set('sfx', on); }
+
+  // Construction sound for a newly built space: a short jackhammer rattle and a heavy thunk.
+  playBuild() {
+    if (!this.sfxOn || !this.ensureCtx()) return;
+    const ctx = this.ctx, now = ctx.currentTime;
+    if (this.lastBuild && now - this.lastBuild < 0.3) return;
+    this.lastBuild = now;
+    if (ctx.state !== 'running') ctx.resume();
+    buildSound(ctx, this.sfxBus, this.mixer.noise, now + 0.02);
   }
 
   skip() {
