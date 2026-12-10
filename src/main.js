@@ -39,6 +39,7 @@ class App {
     if (params.has('camy')) this.renderer.cam.y = -(+params.get('camy') + 0.5) * 28;
     if (params.has('camx')) this.renderer.cam.x = +params.get('camx') * 8;
     if (params.get('screen') === 'load') this.ui.showLoad();
+    if (!this.game && params.get('screen') === 'campaign') this.ui.showStart(true);
     if (this.game && params.get('screen') === 'save') this.ui.showSave();
     if (this.game && params.has('landhover')) this.renderer.landHover = params.get('landhover');
     if (this.game && params.has('buyland')) this.ui.confirmLand(params.get('buyland'));

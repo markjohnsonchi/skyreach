@@ -739,9 +739,15 @@ export class UI {
   }
 
   // The home screen: only shown with no game running (on launch, or after "Exit to main menu").
-  showStart() {
+  showStart(campaignOpen = false) {
     const last = listSaves().find((x) => x.slot === 'last');
-    const cards = SCENARIOS.map((s) => `<button class="scn" data-s="${s.id}"><span class="tag">${s.tag}</span><b>${s.name}</b><p>${s.desc}</p></button>`).join('');
+    const card = (sc) => `<button class="scn" data-s="${sc.id}"><span class="tag">${sc.tag}</span><b>${sc.name}</b><p>${sc.desc}</p></button>`;
+    const sandbox = SCENARIOS.find((sc) => sc.id === 'sandbox');
+    const campaigns = SCENARIOS.filter((sc) => sc.id !== 'sandbox');
+    // Two choices up front; Campaign opens its scenarios underneath.
+    const cards = `<button class="scn mode" data-s="sandbox"><span class="tag">Free build</span><b>Free Build Sandbox</b><p>${sandbox.desc}</p></button>
+      <button class="scn mode ${campaignOpen ? 'open' : ''}" data-a="campaign" aria-expanded="${campaignOpen}"><span class="tag">Campaign</span><b>Campaign <span class="chev">${campaignOpen ? '▾' : '▸'}</span></b><p>Goal-driven towers with a starting budget and objectives. Pick a scenario.</p></button>
+      ${campaignOpen ? `<div class="campaign-list">${campaigns.map(card).join('')}</div>` : ''}`;
     const lastInfo = last ? `${esc(last.meta.scenario || '')}${last.meta.clock ? ' · ' + esc(last.meta.clock) : ''}` : 'No saved game yet';
     this.openModal(`<div class="hero"><img class="logo-full" src="assets/logo.svg" alt="Skyreach: Vertical City Builder"></div><p class="tagline">Build a vertical city. Keep the elevators moving, the lights on and the tenants happy.</p>
       <div class="home-cols">
@@ -759,11 +765,12 @@ export class UI {
         </section>
       </div>`, 'home');
     const body = $('#modal .modal-body');
-    this.bindMusicControls(body, () => this.showStart());
+    this.bindMusicControls(body, () => this.showStart(campaignOpen));
     body.onclick = (e) => {
       const s = e.target.closest('[data-s]');
       if (s) { this.app.newGame(s.dataset.s); this.closeModal(); return; }
       const a = e.target.closest('[data-a]')?.dataset.a;
+      if (a === 'campaign') { this.showStart(!campaignOpen); return; }
       if (a === 'continue') { if (this.app.loadGame()) this.closeModal(); }
       if (a === 'load') this.showLoad();
       if (a === 'demo') { this.app.newGame('sandbox', true); this.closeModal(); }
