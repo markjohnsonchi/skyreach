@@ -178,11 +178,42 @@ const ROOM_ART = {
     for (let x = 4; x < W - 6; x += 30) plant(p, x, f, true);
     if (W >= 60) { box(W - 24, f - 5, 16, 5, '#7a3434'); box(W - 24, f - 7.5, 2.5, 7.5, '#652b2b'); box(W - 10.5, f - 7.5, 2.5, 7.5, '#652b2b'); }
   },
-  // Offices come in three designs, rotated as they are placed (o.look): classic, open studio, executive.
-  // All office types use tall single-pane windows.
+  // Offices come in four designs, rotated as they are placed (o.look): classic, open studio, executive,
+  // creative studio. All office types use tall single-pane windows.
   office(p, W, o) {
-    const { r, box } = p;
-    const look = (o.look ?? 0) % 3, big = W >= 96;
+    const { r, box, c, S } = p;
+    const look = (o.look ?? 0) % 4, big = W >= 96;
+    if (look === 3) {
+      // Creative studio: a bright mural wall, white desks with colourful chairs, and a sofa corner.
+      shell(p, W, '#fbf1e4', { floor: '#c2a07a', wainscot: false, texture: false });
+      const band = (x0, col) => { c.fillStyle = col; c.beginPath(); c.moveTo(x0 * S, 2 * S); c.lineTo((x0 + 10) * S, 2 * S); c.lineTo((x0 + 2) * S, 17 * S); c.lineTo((x0 - 8) * S, 17 * S); c.closePath(); c.fill(); };
+      const mural = ['#f6b4a0', '#9fd8cf', '#f7d77a', '#c4b5f0'];
+      for (let x = -6, i = 0; x < W + 10; x += 22, i++) band(x, mural[i % 4]);
+      windows(p, W, o.night, 22, 4, 11, 6, true, '#2bb3a3');
+      for (let x = 8, i = 0; x < W - 6; x += 16, i++) pendant(p, x, o.lit, ['#e85d75', '#2bb3a3', '#f5a623'][i % 3], 3);
+      if (!o.leased) { r(4, 23, W - 8, 0.5, '#a88a68'); return; }
+      const sofaW = big ? 24 : 20, end = W - sofaW - (big ? 14 : 6);
+      const chairs = ['#e85d75', '#2bb3a3', '#f5a623', '#7a6fd0'];
+      for (let x = 4, i = 0; x + 15 <= end; x += 17, i++) {
+        box(x, 18, 11, 1.2, '#fafafa'); r(x + 1, 19.2, 0.5, 5.3, '#9aa3ad'); r(x + 9.5, 19.2, 0.5, 5.3, '#9aa3ad');
+        box(x + 2, 13, 6, 4.5, '#2b2f3a'); r(x + 2.4, 13.3, 5.2, 3.6, o.lit ? ['#ffd1dc', '#c9f2ec', '#ffe8b0', '#e0dafc'][i % 4] : '#3a4558');
+        r(x + 4.5, 17.5, 1, 0.5, '#2b2f3a');
+        chair(p, x + 12, chairs[i % 4], -1);
+      }
+      // Sofa corner on a rug, with cushions (and a coffee table and beanbag in the larger suite).
+      const sx = W - sofaW - (big ? 12 : 4);
+      r(sx - 2, 24, sofaW + 4, 0.6, '#7a6fd0');
+      box(sx, 15.5, sofaW, 3.5, '#d14d66'); box(sx, 19, sofaW, 5.2, '#e85d75');
+      box(sx - 1.5, 17.5, 2, 6.7, '#c2405a'); box(sx + sofaW - 0.5, 17.5, 2, 6.7, '#c2405a');
+      for (let k = 0; k < 3; k++) box(sx + 2 + k * (sofaW - 6) / 2, 16.2, 3.6, 3, ['#f7d77a', '#9fd8cf', '#c4b5f0'][k]);
+      if (big) {
+        box(W - 10, 21, 6, 3.4, '#f5a623'); r(W - 9.5, 20.4, 5, 1.2, '#f7bb52');   // beanbag
+        box(sx + 4, 21.8, 9, 0.8, '#fafafa'); r(sx + 5, 22.6, 0.5, 1.8, '#9aa3ad'); r(sx + 11.5, 22.6, 0.5, 1.8, '#9aa3ad');   // coffee table
+      }
+      plant(p, sx - 7, 24.5, true);
+      if (o.lit) { box(W / 2 - 6, 6, 12, 3, '#2b2f3a'); r(W / 2 - 5, 6.8, 10, 1.4, '#ff6fb1'); }   // neon sign
+      return;
+    }
     if (look === 1) {
       // Open studio: warm white walls, oak floor, long shared benches with laptops, pendant lights.
       shell(p, W, '#f1ebe0', { floor: '#a5774f', wainscot: false });

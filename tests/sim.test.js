@@ -412,13 +412,14 @@ test('security: 2 officers (up to 6) patrol every leased space nightly, 20 each'
   assert(offices.every((o) => !o.unsecured), 'six officers cover all forty-eight');
 });
 
-test('office suites rotate through three designs as they are placed', () => {
+test('office suites rotate through four designs as they are placed', () => {
   const g = new Game('sandbox', 56);
   place(g, 'lobby', 0, 0, 60);
   const looks = [];
-  for (let x = 0; x + 9 <= 54; x += 9) looks.push(place(g, x % 18 ? 'officelg' : 'office', 1, x, 9)?.look);
+  for (let x = 0; x + 9 <= 54; x += 9) looks.push(place(g, 'office', 1, x, 9)?.look);          // six suites
+  looks.push(place(g, 'officelg', 2, 0, 12)?.look);                                            // LG shares the rotation
   const placed = looks.filter((l) => l != null);
-  assert(placed.length >= 4 && placed.every((l, i) => l === i % 3), `looks rotate 0,1,2,0… (${looks})`);
+  assert(placed.length === 7 && placed.every((l, i) => l === i % 4), `looks rotate 0,1,2,3,0… (${looks})`);
   const back = deserialize(serialize(g));
   assert([...back.entities.values()].filter((e) => e.look != null).length === placed.length && back.officeLook === g.officeLook, 'designs survive save/load');
 });

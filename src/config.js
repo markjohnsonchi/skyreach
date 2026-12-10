@@ -22,6 +22,8 @@ export const EXTEND_RATE = 0.1;    // extending a shaft costs 10% of its base pr
 export const SPEED_UPGRADE_RATE = 0.1; // each speed upgrade costs 10% of the base price
 export const MAX_SPEED_LV = 4;     // +25% car speed per level
 export const WAIT_STRESS_AFTER = 6;  // minutes of waiting before stress builds
+// Waiting-line markers: an orange dot after 12 s, red after 24 s (real seconds at 1x speed).
+export const WAIT_WARN = 12 * 8, WAIT_BAD = 24 * 8;
 
 // Rating ladder. Population thresholds follow the genre's classic 300 / 1,000 / ~5,000 / ~10,000 curve,
 // scaled for a fully agent-simulated tower. See docs/RESEARCH.md.
@@ -101,7 +103,7 @@ export const ROOMS = {
                  desc: 'Local elevator, up to 30 floors. Drag vertically. Zone which floors it serves.' },
   service:     { name: 'Service Elevator', cat: 'Core', w: 4, drag: 'v', cost: 30000, perFloor: 1500, perCar: 15000, upkeepCar: 80, tier: 2, kind: 'elevator',
                  etype: 'service', capacity: 10, speed: 1, maxSpan: 30, staffOnly: true, color: '#3b3630',
-                 desc: 'Staff only. Keeps housekeepers, mechanics and security out of tenant elevators.' },
+                 desc: 'Staff only. Keeps housekeepers and security out of tenant elevators.' },
   express:     { name: 'Express Elevator', cat: 'Core', w: 6, drag: 'v', cost: 120000, perFloor: 2500, perCar: 40000, upkeepCar: 250, tier: 3, kind: 'elevator',
                  etype: 'express', capacity: 40, speed: 2, maxSpan: 110, color: '#2a2a38',
                  desc: 'Fast, 40-person cars that stop only at lobbies and basements. Link sky lobbies to the ground.' },
@@ -170,8 +172,8 @@ export const ROOMS = {
                  desc: 'Basement only. Drag to size in square stalls (3 units, $3,000 each); each stall is one parking space. Only works when it touches a Parking Ramp on its floor, directly or through other Parking Spaces.' },
   metro:       { name: 'Metro Station', cat: 'Commerce', w: 30, cost: 1000000, tier: 4, kind: 'metro', placement: 'deep', unique: true, upkeep: 2000, power: 8, color: '#6b7fa8',
                  desc: 'Floor −3 or deeper, one per tower. Floods the lower levels with shoppers. Needed for Tier 5.' },
-  maintenance: { name: 'Maintenance Hub', cat: 'Services', w: 8, cost: 30000, tier: 1, kind: 'maintenance', staff: 3, upkeep: 450, power: 2, color: '#e0b14a',
-                 desc: '3 mechanics who travel to broken elevator cars and fix them.' },
+  maintenance: { name: 'Maintenance Hub', cat: 'Services', hidden: true, w: 8, cost: 30000, tier: 1, kind: 'maintenance', staff: 3, upkeep: 450, power: 2, color: '#e0b14a',
+                 desc: 'Retired: elevators no longer break down. Kept only so older saves still load; it can no longer be built.' },
   housekeeping:{ name: 'Housekeeping', cat: 'Services', w: 10, cost: 25000, tier: 1, kind: 'housekeeping', staff: 2, maxStaff: 6, hireCost: 8000, staffWage: 90, upkeep: 120, power: 1, color: '#9fd3c7',
                  desc: 'Starts with 2 housekeepers (hire up to 6). Each cleans up to 10 rooms a day, working alongside the others: every occupied office, shop, café, restaurant, home and restroom nightly (22:00–08:00), and hotel rooms after checkout (10:00–18:00).' },
   security:    { name: 'Security Office', cat: 'Services', w: 10, cost: 40000, tier: 2, kind: 'security', staff: 2, maxStaff: 6, hireCost: 8000, staffWage: 90, upkeep: 120, power: 1.5, color: '#5d7896',

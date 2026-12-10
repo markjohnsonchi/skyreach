@@ -247,3 +247,6 @@ table.fin td:first-child, table.fin th:first-child { text-align: left; color: va
 .campaign-list { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; padding: 10px; border: 1px dashed rgba(127,179,255,0.35); border-radius: 10px; animation: rise .2s ease-out; }
 .campaign-list .scn { padding: 12px; }
 @media (max-width: 760px) { .campaign-list { grid-template-columns: 1fr; } }
+
+/* Pointer tool: hide the right-hand panels to free up the view */
+body.pointer-mode #side { display: none; }

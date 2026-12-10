@@ -119,6 +119,7 @@ export function checkPlacement(game, type, floor, x, w, top = floor) {
   const cost = def ? buildCost(type, w, lo, hi, !!ext) : 0;
   const fail = (reason) => ({ ok: false, reason, cost });
   if (!def) return fail('Unknown room');
+  if (def.hidden) return fail(`${def.name} is no longer available`);
   if (def.step && w % def.step) return fail(`Size must be whole stalls (${def.step} units each)`);
   if (def.tier > game.tier) return fail(`Unlocks at Tier ${def.tier}`);
   const t = TIERS[game.tier];
@@ -202,8 +203,8 @@ export function place(game, type, floor, x, w, top = floor, { free = false } = {
   if (check.extends) return extendShaft(game, game.entities.get(check.extends), lo, hi, check.cost, free);
   const ent = { id: game.nextId++, type, floor: lo, x, w: def.drag === 'h' ? w : def.w, builtAt: game.tick };
   if (hi > lo && !SHAFT_TYPES.has(type)) ent.top = hi;
-  // Office suites rotate through three interior designs in the order they are placed.
-  if (type === 'office' || type === 'officelg') ent.look = game.officeLook = ((game.officeLook ?? -1) + 1) % 3;
+  // Office suites rotate through four interior designs in the order they are placed.
+  if (type === 'office' || type === 'officelg') ent.look = game.officeLook = ((game.officeLook ?? -1) + 1) % 4;
   if (SHAFT_TYPES.has(type)) {
     ent.top = hi;
     ent.served = defaultServed(type, lo, hi);

@@ -46,7 +46,7 @@ See [RESEARCH.md](RESEARCH.md) for the genre research behind these mechanics.
 | Guest | Checks in 17:00–23:00, often dines, checks out 6:30–11:00 and pays |
 | VIP critic | Stays in a suite overnight, dines, reviews at checkout |
 | Visitor | Spawned by venues (more with parking, metro and festivals) |
-| Mechanic / Housekeeper / Security | Live at their hub and travel to jobs. Use service elevators. Housekeepers work 10:00–18:00 |
+| Housekeeper / Security | Live at their hub and travel to jobs. Use service elevators. Housekeepers clean nights and hotel turnovers by day; security patrols at night |
 
 Stress is tracked **per cause**: waiting more than 6 min, stairs, trips longer than 25 min, power cuts, being turned away, pests, fire and getting stranded. Rooms show their top complaints.
 
@@ -65,7 +65,7 @@ Stress is tracked **per cause**: waiting more than 6 min, stairs, trips longer t
 ### Events (`events.js`)
 - Daily: storm, heatwave or festival. Fires once the tower is past Tier 2 with 500+ people: about 4% per day, 12% during heatwaves.
 - Fires spread to neighbours and the floor above every 30 min (30% chance) and gut a room after 5 h. Security officers extinguish on arrival. Without security, the brigade comes after 2.5 h and bills $60k.
-- Elevator breakdowns are more likely with heavy use. Mechanics repair them; contractors cost $12k.
+- Elevators do not break down: they run whenever the tower has power.
 
 ### Utilities
 

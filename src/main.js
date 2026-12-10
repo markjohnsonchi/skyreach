@@ -41,6 +41,13 @@ class App {
     if (params.get('screen') === 'load') this.ui.showLoad();
     if (!this.game && params.get('screen') === 'campaign') this.ui.showStart(true);
     if (this.game && params.get('screen') === 'save') this.ui.showSave();
+    if (this.game && params.has('bigqueue')) {
+      // Debug: pile 40 waiting people onto one shaft's ground floor with a range of wait times.
+      const s = [...this.game.entities.values()].find((e) => e.cars);
+      const q = (s.queues[0] ||= { up: [], down: [] });
+      this.game.agents.filter((a) => !a.dead && a.kind === 'worker').slice(0, 40).forEach((a, i) => { a.state = 'waiting'; a.floor = 0; a.waitStart = this.game.tick - i * 6; q.up.push(a); });
+      this.speedIndex = 0;
+    }
     if (this.game && params.has('landhover')) this.renderer.landHover = params.get('landhover');
     if (this.game && params.has('buyland')) this.ui.confirmLand(params.get('buyland'));
     if (this.game && params.has('ctxmenu')) {

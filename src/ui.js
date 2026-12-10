@@ -69,7 +69,7 @@ export class UI {
     for (const cat of CATEGORIES) {
       html += `<h4>${cat}</h4>`;
       for (const [k, d] of Object.entries(ROOMS)) {
-        if (d.cat !== cat || d.variantOf) continue;
+        if (d.cat !== cat || d.variantOf || d.hidden) continue;
         const locked = d.tier > g.tier;
         const styles = d.group ? Object.values(ROOMS).filter((r) => r.group === d.group).length : 0;
         const cost = styles ? `${styles} styles` : d.drag === 'h' ? `${money(d.cost)}/u` : money(d.cost);
@@ -143,6 +143,7 @@ export class UI {
     const view = this.app.renderer.canvas;
     view.classList.toggle('tool-inspect', t === 'inspect');
     view.classList.toggle('tool-demolish', t === 'demolish');
+    document.body.classList.toggle('pointer-mode', t === 'pointer');   // the pointer hides the side panels for more room
     this.app.renderer.ghost = null;
     const hints = {
       lobby: 'Drag horizontally to lay a lobby',
@@ -289,6 +290,8 @@ export class UI {
   inspect(ent) {
     this.inspected = ent;
     this.app.renderer.selected = ent;
+    // With the pointer tool the side panels are hidden, except while something is being inspected.
+    document.body.classList.toggle('pointer-mode', this.tool === 'pointer' && !ent);
     const el = $('#inspector');
     if (!ent) { el.classList.add('hidden'); el.innerHTML = ''; return; }
     el.classList.remove('hidden');
@@ -595,9 +598,9 @@ export class UI {
     const hkCap = hk * HOUSEKEEPING.perDay, secCap = sec * SECURITY.perNight;
     html += `<div class="kv"><span>Housekeeping (nightly)</span><b style="color:${overdue || hkCap < nightly ? 'var(--bad)' : 'var(--good)'}">${hk} staff · ${hkCap} cleans for ${nightly} rooms${overdue ? ` · ${overdue} missed` : ''}</b></div>`;
     html += `<div class="kv"><span>Security (nightly)</span><b style="color:${unsecured || secCap < patrols ? 'var(--bad)' : 'var(--good)'}">${sec} officers · ${secCap} patrols for ${patrols} spaces${unsecured ? ` · ${unsecured} missed` : ''}</b></div>`;
-    const jobs = { repair: 0, clean: 0, fire: 0 };
-    for (const j of g.jobs) jobs[j.type]++;
-    html += `<div class="kv"><span>Open jobs: repairs / cleaning / fires</span><b>${jobs.repair} / ${jobs.clean} / ${jobs.fire}</b></div>`;
+    const jobs = { clean: 0, patrol: 0, fire: 0 };
+    for (const j of g.jobs) if (j.type in jobs) jobs[j.type]++;
+    html += `<div class="kv"><span>Open jobs: cleaning / patrols / fires</span><b>${jobs.clean} / ${jobs.patrol} / ${jobs.fire}</b></div>`;
     if (html !== this._svcHtml) { el.innerHTML = html; this._svcHtml = html; }
   }
 
@@ -939,7 +942,7 @@ export class UI {
         <li>Set some shafts to <b>Express</b>, serving only the lobbies. Put sky lobbies every 15 floors and run local shafts from them.</li>
         <li>Solar arrays need open sky. Batteries charge cheaply overnight and discharge at peak price (16:00–21:00).</li>
         <li>Cafés and shops next to apartments are noisy. Sky Gardens calm everyone within 3 floors.</li>
-        <li>A Maintenance Hub fixes elevators far more cheaply than contractors. Service elevators keep staff out of tenant traffic.</li>
+        <li>Elevators never break down; they run whenever the tower has power. Service elevators keep staff out of tenant traffic.</li>
       </ul>
       <div class="row" style="margin-top:16px"><button class="btn primary" data-a="back">Back</button></div>`);
     $('#modal .modal-body').onclick = (e) => { if (e.target.closest('[data-a=back]')) this.app.game ? this.showPauseMenu() : this.showStart(); };

@@ -4,7 +4,7 @@ An open-source vertical city builder. Lay a lobby, stack offices, apartments, ho
 
 Skyreach is an original game in the classic tower-sim genre. Its mechanics are researched from the genre's classics (see [docs/RESEARCH.md](docs/RESEARCH.md)) and rebuilt with modern systems:
 
-- **Agent simulation.** Every worker, resident, hotel guest, visitor, VIP critic, mechanic, housekeeper and security officer has a schedule and a stress level with tracked causes.
+- **Agent simulation.** Every worker, resident, hotel guest, visitor, VIP critic, housekeeper and security officer has a schedule and a stress level with tracked causes.
 - **Classic transport rules.** Standard elevators span 30 floors. Express elevators stop only at lobbies, so sky lobbies every 15 floors are essential. Service elevators are staff-only. People take at most 3 flights of stairs (5 escalators) in a row, and change vehicles at most twice per trip.
 - **Smart elevators.** Group-control dispatch, per-floor zoning, and parking and morning-rush settings.
 - **Tenants.** Offices (standard and the 33%-larger LG suite), rental apartments, condos (sold once, bought back if owners leave), and hotel rooms, twins and suites (pay at checkout; housekeeping needed or pests spread).

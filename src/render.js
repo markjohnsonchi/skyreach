@@ -1,5 +1,5 @@
 // Canvas renderer: sky, skyline, the cut-away tower, people, overlays and build previews.
-import { UNIT_W as U, FLOOR_H as H, ROOMS, TICKS_PER_DAY, TIERS, isShaft, STALL_W, stallsOf, PEDESTRIAN, LAND, groupOf } from './config.js';
+import { UNIT_W as U, FLOOR_H as H, ROOMS, TICKS_PER_DAY, TIERS, isShaft, STALL_W, stallsOf, PEDESTRIAN, LAND, groupOf, WAIT_WARN, WAIT_BAD } from './config.js';
 import { solarExposed } from './economy.js';
 import { waitingCount, capacityOf } from './transit.js';
 import { Rng } from './rng.js';
@@ -43,10 +43,11 @@ const satColor = (s) => `hsl(${Math.round(Math.max(0, Math.min(100, s)) * 1.2)},
 // where a worker sits, which way they face, and where their screen is.
 const seatCache = new Map();
 function officeSeats(room) {
-  const look = room.type === 'cowork' ? 'cw' : (room.look ?? room.id % 3) % 3, W = room.w * U, key = `${room.type}|${look}|${W}`;
+  const look = room.type === 'cowork' ? 'cw' : (room.look ?? room.id % 3) % 4, W = room.w * U, key = `${room.type}|${look}|${W}`;
   if (seatCache.has(key)) return seatCache.get(key);
   const seats = [], big = W >= 96;
   if (look === 'cw') for (let x = 6; x < W - 30; x += 12) seats.push({ x: x + 9.2, facing: -1, mon: [x + 2.5, 15.5, 5, 2] });
+  else if (look === 3) { const end = W - (big ? 24 : 20) - (big ? 14 : 6); for (let x = 4; x + 15 <= end; x += 17) seats.push({ x: x + 13.5, facing: -1, mon: [x + 2.4, 13.3, 5.2, 3.6] }); }
   else if (look === 1) { const end = W - (big ? 14 : 8); for (let x = 7; x + 6 <= end - 2; x += 10) seats.push({ x: x - 0.6, facing: 1, mon: [x + 0.8, 14.4, 3, 1.8] }); }
   else if (look === 2) { const end = big ? W - 22 : W - 10; for (let x = 3; x + 16 <= end; x += 18) seats.push({ x: x + 16.2, facing: -1, mon: [x + 2.5, 13.5, 5, 3.4] }); }
   else { const end = big ? W - 32 : W - 8; for (let x = 3; x + 16 <= end; x += 18) seats.push({ x: x + 16.5, facing: -1, mon: [x + 3.5, 13, 6, 4] }); }
@@ -734,15 +735,24 @@ export class Renderer {
       const count = q.up.length + q.down.length;
       if (!count) continue;
       const f = +key, fy = -f * H - 2;
-      const shown = Math.min(count, 10);
+      // The queue grows along the floor with everyone waiting; long waits get an orange, then red, dot overhead.
+      const shown = Math.min(count, 150);
       for (let k = 0; k < shown; k++) {
         const a = (k < q.up.length ? q.up : q.down)[k < q.up.length ? k : k - q.up.length];
-        if (a) drawPerson(ctx, x - 3 - k * 3.6, fy, a.look || a.kind, a.id, a.stress, 0);
+        if (!a) continue;
+        const px = x - 3 - k * 3.6;
+        drawPerson(ctx, px, fy, a.look || a.kind, a.id, a.stress, 0);
+        const waited = game.tick - a.waitStart;
+        if (waited > WAIT_WARN) {
+          ctx.fillStyle = waited > WAIT_BAD ? '#ff3b30' : '#ff9f1a';
+          ctx.beginPath(); ctx.arc(px, fy - 19.2, 1.1, 0, 7); ctx.fill();
+          ctx.strokeStyle = 'rgba(0,0,0,0.45)'; ctx.lineWidth = 0.3; ctx.stroke();
+        }
       }
-      if (count > 10 && labels) {
+      if (count > shown && labels) {
         ctx.font = '700 6px Inter, system-ui, sans-serif';
         ctx.fillStyle = '#ff6b6b';
-        ctx.fillText('+' + (count - 10), x - 5 - shown * 3.6 - 10, fy - 6);
+        ctx.fillText('+' + (count - shown), x - 5 - shown * 3.6 - 10, fy - 6);
       }
     }
   }
