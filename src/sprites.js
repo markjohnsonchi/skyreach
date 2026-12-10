@@ -837,14 +837,7 @@ const ROOM_ART = {
     const { r, box, circ } = p;
     shell(p, W, '#8f9aa3', { floor: '#4f555c', wainscot: false, texture: false });
     r(0, 23.6, W, 0.9, '#f2c230'); for (let x = 0; x < W; x += 4) r(x, 23.6, 2, 0.9, '#2b2b2b');                     // kerb
-    // Shuttle bus.
-    const bx = 6, bw = Math.min(70, W - 46);
-    box(bx, 9.5, bw, 12.5, '#2f9e8f'); r(bx, 9.5, bw, 0.8, '#5cc2b4'); r(bx, 18.5, bw, 1.2, '#f2f2f2');
-    for (let x = bx + 3; x + 7 < bx + bw - 10; x += 9) { r(x, 11.5, 7, 5, o.lit ? '#d9efff' : '#8fb6c9'); r(x, 11.5, 7, 0.5, 'rgba(255,255,255,0.6)'); }
-    r(bx + bw - 10, 11, 8, 10.5, '#1f6e64'); r(bx + bw - 9.5, 11.5, 3.3, 9.5, o.lit ? '#bfe6f2' : '#6f9aa8'); r(bx + bw - 5.7, 11.5, 3.3, 9.5, o.lit ? '#bfe6f2' : '#6f9aa8');   // doors
-    r(bx + bw - 2, 12, 2, 4, '#1f6e64'); r(bx + bw - 1, 19, 1, 1.2, '#ffe7a3');                                       // front, headlight
-    r(bx + 4, 10, 14, 1.4, '#1d2a33'); r(bx + 5, 10.2, 12, 1, '#f2c230');                                            // destination sign
-    for (const wx of [bx + 10, bx + bw - 16]) { circ(wx, 22.2, 2.2, '#1d1f24'); circ(wx, 22.2, 1, '#8a8f97'); }
+    // The shuttle bus itself is drawn live (it comes and goes); see drawShuttleBus.
     // Shelter with a bench, a timetable and a stop sign.
     const sx = W - 36;
     r(sx, 7, 26, 1.2, '#3a4150'); r(sx + 1, 8.2, 0.8, 15.4, '#3a4150'); r(sx + 24.2, 8.2, 0.8, 15.4, '#3a4150');
@@ -1048,10 +1041,36 @@ export function roomSprite(e, night, lit) {
   const p = painter(ctx, SCALE);
   if (paint) paint(p, W, { night, lit, leased, gate, HH, look: variant, rnd: new Rng(variant * 7919 + e.type.length * 31 + 1) });
   else shell(p, W, '#cccccc');
+  if (ROOM_SIGNS[e.type]) drawRoomSign(ctx, W, ROOM_SIGNS[e.type], lit);   // named venues get a sign on the wall
   if (!OPEN_AIR.has(e.type)) finish(ctx, W, HH, { night, lit, seed: variant + e.type.length });
   if (cache.size > 360) cache.delete(cache.keys().next().value);
   cache.set(key, c);
   return c;
+}
+
+// Wall signs for named venues: text, board colour, letter colour, box (x from the left or right edge, y, w, h).
+const ROOM_SIGNS = {
+  cafe: { text: 'Java', board: '#3a2418', ink: '#f3e2c4', edge: '#c9a77a', box: (W) => [W - 28, 10.2, 21, 5.6], font: 'italic 800' },
+  pizzeria: { text: 'Pizza', board: '#b8322a', ink: '#ffe27a', edge: '#f2f2f2', box: (W) => [W / 2 - 12, 8.4, 24, 5.6], font: '800' },
+  taqueria: { text: 'La Fiesta', board: '#2bb3a3', ink: '#ffffff', edge: '#e85d75', box: (W) => [W / 2 - 17, 6.6, 34, 5.8], font: '800', fiesta: true },
+};
+
+function drawRoomSign(c, W, sign, lit) {
+  const S = SCALE, [x, y, w, h] = sign.box(W);
+  c.save();
+  c.fillStyle = 'rgba(0,0,0,0.22)'; c.fillRect((x + 0.5) * S, (y + 0.6) * S, w * S, h * S);       // shadow on the wall
+  c.fillStyle = sign.edge; c.fillRect(x * S, y * S, w * S, h * S);
+  c.fillStyle = sign.board; c.fillRect((x + 0.5) * S, (y + 0.5) * S, (w - 1) * S, (h - 1) * S);
+  if (sign.fiesta) {                                                                                 // little coloured dots round the edge
+    const dots = ['#f5a623', '#e85d75', '#7a6fd0', '#ffffff'];
+    for (let k = 0; k < 12; k++) { c.fillStyle = dots[k % 4]; c.fillRect((x + 1.3 + k * (w - 2.6) / 11) * S - S * 0.3, (y + 0.9) * S, S * 0.6, S * 0.6); c.fillRect((x + 1.3 + k * (w - 2.6) / 11) * S - S * 0.3, (y + h - 1.5) * S, S * 0.6, S * 0.6); }
+  }
+  c.font = `${sign.font} ${(h - 1.8) * S}px Georgia, 'Times New Roman', serif`;
+  c.textAlign = 'center'; c.textBaseline = 'middle';
+  if (lit) { c.shadowColor = sign.ink; c.shadowBlur = 2 * S; }
+  c.fillStyle = sign.ink;
+  c.fillText(sign.text, (x + w / 2) * S, (y + h / 2 + 0.2) * S, (w - 2) * S);
+  c.restore();
 }
 
 const OPEN_AIR = new Set(['garden', 'spire', 'solar', 'stairs', 'escalator']);
@@ -1124,6 +1143,21 @@ function personColors(kind, id) {
     default: top = CASUAL[(id * 7) % CASUAL.length]; bottom = ['#3a4256', '#4a4036', '#2e2e32', '#5a5a62'][(id >> 3) % 4];
   }
   return { skin, hair, top, bottom, accent };
+}
+
+// A shuttle bus seen side-on, front to the right, with its line number on the destination sign.
+export function drawShuttleBus(ctx, bx, y, bw, line, color, lit) {
+  const R = (x, yy, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(x, y + yy, w, h); };
+  R(bx, 9.5, bw, 12.5, color); R(bx, 9.5, bw, 0.8, shade(color, 0.3)); R(bx, 18.5, bw, 1.2, '#f2f2f2'); R(bx, 21, bw, 1, shade(color, -0.3));
+  for (let x = bx + 3; x + 7 < bx + bw - 10; x += 9) { R(x, 11.5, 7, 5, lit ? '#d9efff' : '#8fb6c9'); R(x, 11.5, 7, 0.5, 'rgba(255,255,255,0.6)'); }
+  R(bx + bw - 10, 11, 8, 10.5, shade(color, -0.25)); R(bx + bw - 9.5, 11.5, 3.3, 9.5, lit ? '#bfe6f2' : '#6f9aa8'); R(bx + bw - 5.7, 11.5, 3.3, 9.5, lit ? '#bfe6f2' : '#6f9aa8');
+  R(bx + bw - 2, 12, 2, 4, shade(color, -0.25)); R(bx + bw - 1, 19, 1, 1.2, '#ffe7a3'); R(bx, 19, 1, 1.2, '#ff5a4f');
+  R(bx + 4, 10, 14, 1.6, '#1d2a33');
+  ctx.fillStyle = '#f2c230'; ctx.font = '700 1.5px Inter, system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.fillText(`LINE ${line}`, bx + 11, y + 11.3); ctx.textAlign = 'left';
+  for (const wx of [bx + 10, bx + bw - 16]) {
+    ctx.fillStyle = '#1d1f24'; ctx.beginPath(); ctx.arc(wx, y + 22.2, 2.2, 0, 7); ctx.fill();
+    ctx.fillStyle = '#8a8f97'; ctx.beginPath(); ctx.arc(wx, y + 22.2, 1, 0, 7); ctx.fill();
+  }
 }
 
 // Someone seated on a chair facing sideways. `sip` raises a hand to the mouth (cafés, restaurants);

@@ -32,7 +32,7 @@ export function defaultServed(type, lo, hi) {
 }
 
 const STAIR_COST = 10;
-const ESC_COST = 5;
+const ESC_COST = 0.8;   // per flight: 50% quicker than an elevator's 1.2 per floor, and no waiting
 const ELEV_BASE = 14;
 const ELEV_PER_FLOOR = 1.2;
 const CONGESTION = 0.6;  // extra cost per person already queued, per working car

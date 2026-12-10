@@ -13,6 +13,8 @@ export const WALK_SPEED = 3;        // units per tick
 export const STAIR_TICKS = 3;       // ticks per flight
 export const ELEV_SUBSTEPS = 4;     // elevator updates per tick: cars move 2 floors/tick
 export const CAR_SPEED = 0.5;       // floors per substep (keep a divisor of 1)
+// Escalators move people 50% faster than a standard elevator car (which covers CAR_SPEED × ELEV_SUBSTEPS floors a tick).
+export const ESCALATOR_TICKS = 1 / (0.5 * 4 * 1.5);   // a third of a tick per flight
 export const DOOR_TICKS = 2;        // substeps the doors stay open
 export const MAX_CARS = 8;
 // Parking fee per car per day, set on the street-level ramp. $10 costs some demand and goodwill.
@@ -95,7 +97,7 @@ export const ROOMS = {
   stairs:      { name: 'Stairs', cat: 'Core', w: 3, cost: 4000, tier: 1, kind: 'stairs', color: '#9aa3ad',
                  desc: 'Connects a floor to the one above. People are comfortable climbing up to 3 flights in a row.' },
   escalator:   { name: 'Escalator', cat: 'Core', w: 4, cost: 15000, upkeep: 40, power: 1.5, tier: 1, kind: 'escalator', color: '#a7b4c2',
-                 desc: 'High-capacity link to the floor above. People ride up to 5 in a row. Great around lobbies and shops.' },
+                 desc: 'High-capacity link to the floor above, 50% faster than riding an elevator and with no waiting. People ride up to 5 in a row. Great around lobbies and shops.' },
   elevator:    { name: 'Elevator', cat: 'Core', w: 4, drag: 'v', cost: 40000, perFloor: 2000, perCar: 20000, upkeepCar: 120, tier: 1, kind: 'elevator',
                  etype: 'standard', capacity: 16, speed: 1, maxSpan: 30, color: '#2b2f3a',
                  desc: 'Local elevator, up to 30 floors. Drag vertically. Zone which floors it serves.' },
@@ -183,8 +185,8 @@ export const ROOMS = {
   conference:  { name: 'Conference Room', cat: 'Services', w: 18, cost: 90000, tier: 2, kind: 'conference', data: true, upkeep: 300, power: 3, color: '#8fa8c8',
                  desc: 'Shared meeting space. Offices within 5 floors get +6 satisfaction. Needs data (from a Telecom Room) and a nightly clean.' },
   shuttle:     { name: 'Shuttle Stop', cat: 'Services', w: 16, cost: 60000, tier: 2, kind: 'shuttle', placement: 'b1ramp', upkeep: 200, power: 1, color: '#2f9e8f',
-                 parkCuts: [0.1, 0.2, 0.3],
-                 desc: 'A shuttle bus stop on B1, placed right next to the B1 Parking Ramp. Cuts the tower\'s total parking demand by 10%; two upgrades (same price again each) raise it to 20%, then 30%.' },
+                 parkCut: 0.15, maxUpgrades: 5,
+                 desc: 'A shuttle bus stop on B1, placed right next to the B1 Parking Ramp. Cuts the tower\'s total parking demand by 15%. Each of up to 5 upgrades (same price again) adds a shuttle line and cuts another 15% of what is left.' },
   restroom:    { name: 'Restrooms', cat: 'Services', w: 4, cost: 10000, tier: 1, kind: 'restroom', upkeep: 60, power: 0.3, color: '#bfe3ef',
                  uses: 50, desc: 'Everyone working in the tower needs a restroom once a day. Each restroom handles 50 uses, then closes until housekeeping cleans it. Also raises satisfaction of offices on its floor and the floors next to it. Needs water.' },
   garden:      { name: 'Sky Garden', cat: 'Services', w: 10, cost: 20000, tier: 2, kind: 'garden', upkeep: 80, power: 1, color: '#7cc47f',
@@ -223,8 +225,10 @@ export const UTILITY_UPGRADE = { costRate: 0.5, capStep: 0.5, max: 4, kinds: new
 export const utilLevel = (e) => e.upgrades ?? (e.upgraded ? 1 : 0);
 export const utilMult = (e) => 1 + UTILITY_UPGRADE.capStep * utilLevel(e);
 
-// Shuttle Stop upgrade level (0–2); stops upgraded once in older saves count as level 1.
+// Shuttle Stop upgrade level (0–5); stops upgraded once in older saves count as level 1.
 export const shuttleLevel = (e) => e.upgrades ?? (e.upgraded ? 1 : 0);
+// Parking demand cut at a level: 15%, compounding by another 15% of what's left per upgrade (15%, 28%, 39%… 62%).
+export const shuttleCutAt = (lv) => 1 - Math.pow(1 - ROOMS.shuttle.parkCut, lv + 1);
 
 export const WATER_KINDS = new Set(['residential', 'hotel', 'housekeeping', 'restroom']);
 // Rooms that need the building data network (a Telecom Room).

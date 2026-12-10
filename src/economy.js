@@ -1,5 +1,5 @@
 // Power grid, market demand, leasing, satisfaction, daily accounting and tier progression.
-import { ROOMS, POWER, TICKS_PER_DAY, RENT_LEVELS, TIERS, SERVICES, MAX_TIER, isShaft, PEDESTRIAN, groupOf, stallsOf, needsWater, needsData, HOUSEKEEPING, needsNightlyClean, SECURITY, needsPatrol, DECOR_RANGE, DECOR_BONUS, PARKING_FEES, utilMult, parkSpacesOf, shuttleLevel } from './config.js';
+import { ROOMS, POWER, TICKS_PER_DAY, RENT_LEVELS, TIERS, SERVICES, MAX_TIER, isShaft, PEDESTRIAN, groupOf, stallsOf, needsWater, needsData, HOUSEKEEPING, needsNightlyClean, SECURITY, needsPatrol, DECOR_RANGE, DECOR_BONUS, PARKING_FEES, utilMult, parkSpacesOf, shuttleLevel, shuttleCutAt } from './config.js';
 import { findRoute, speedOf } from './transit.js';
 import { lobbyExtent, cellAt } from './world.js';
 import { spawnTenants, spawnGuests, spawnVisitor, spawnVip, evictRoom, isOpen, planDay, staffCount } from './agents.js';
@@ -505,12 +505,12 @@ export function parkingDemand(game, now = false) {
   return Math.round(n * parkingFee(game).demand * (1 - shuttleCut(game)));
 }
 
-// A working Shuttle Stop cuts total parking demand (10%, 20% or 30% by upgrade level). Stops don't stack: the best applies.
+// A working Shuttle Stop cuts total parking demand (15%, compounding per upgrade). Stops don't stack: the best applies.
 export function shuttleCut(game) {
   let cut = 0;
   for (const e of game.entities.values()) {
     if (e.type !== 'shuttle' || e.damaged || e.fire || e.powered === false) continue;
-    cut = Math.max(cut, ROOMS.shuttle.parkCuts[shuttleLevel(e)]);
+    cut = Math.max(cut, shuttleCutAt(shuttleLevel(e)));
   }
   return cut;
 }

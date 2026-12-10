@@ -89,6 +89,15 @@
     out.push('zoomed:' + (r.cam.zoom > before));
     app.ui.inspect(null); app.ui.setTool('pointer'); click(toScreen(20, 1));
     out.push('pointer inspects:' + !!app.ui.inspected);
+    // Room art guard: furnished rooms must not render as a bare wall (many distinct colours, not a few).
+    const { roomSprite } = await import('../src/sprites.js');
+    const bare = ['office', 'apartment', 'cafe', 'pizzeria', 'taqueria', 'clinic', 'hotel'].filter((t) => {
+      const c = roomSprite({ id: 7, type: t, w: 12, leased: true, floor: 2 }, false, true);
+      const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, seen = new Set();
+      for (let i = 0; i < d.length; i += 4 * 7) seen.add((d[i] >> 4) << 8 | (d[i + 1] >> 4) << 4 | (d[i + 2] >> 4));
+      return seen.size < 60;
+    });
+    out.push('room art:' + (bare.length ? 'BARE ' + bare.join(',') : 'ok'));
     for (let i = 0; i < 1440 * 2; i++) g.step();
     out.push('pop after 2 days:' + g.population());
     app.ui.update(); app.ui.showFinance();

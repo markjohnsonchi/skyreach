@@ -1,5 +1,5 @@
 // People: daily plans, trips through the building, staff jobs and what happens when they arrive.
-import { TICKS_PER_DAY, WALK_SPEED, STAIR_TICKS, WAIT_STRESS_AFTER, ROOMS, isShaft, groupOf, HOUSEKEEPING, SECURITY } from './config.js';
+import { TICKS_PER_DAY, WALK_SPEED, STAIR_TICKS, ESCALATOR_TICKS, WAIT_STRESS_AFTER, ROOMS, isShaft, groupOf, HOUSEKEEPING, SECURITY } from './config.js';
 import { findRoute, enqueue, shaftUsable, invalidateRoutes } from './transit.js';
 import { lobbyExtent } from './world.js';
 
@@ -112,9 +112,7 @@ export function tickAgents(game) {
     a.px = a.x; a.pf = a.floor;
     switch (a.state) {
       case 'walking': walk(game, a); break;
-      case 'stairs':
-        if (--a.timer <= 0) { a.floor = a.stairTo; a.si++; a.state = 'walking'; }
-        break;
+      case 'stairs': climb(game, a); break;
       case 'waiting':
         if (now - a.waitStart > WAIT_STRESS_AFTER) addStress(a, game.grandLobby?.has(a.floor) ? 0.36 : 0.6, 'wait');
         break;
@@ -125,7 +123,27 @@ export function tickAgents(game) {
   if (now % 60 === 0) game.agents = game.agents.filter((a) => !a.dead);
 }
 
+// Stairs take STAIR_TICKS per flight. Escalators are faster than a tick per flight, so a rider can carry on
+// up (or down) several stacked escalators within one tick, using up the remaining time.
+function climb(game, a) {
+  let left = 1;
+  for (;;) {
+    const use = Math.min(left, a.timer);
+    a.timer -= use; left -= use;
+    if (a.timer > 1e-9) return;
+    a.floor = a.stairTo; a.si++; a.state = 'walking';
+    if (!a.onEscalator || left <= 1e-9) return;
+    // Step off and straight onto the next escalator if it starts right here.
+    const walkTo = a.steps?.[a.si], next = a.steps?.[a.si + 1];
+    if (!walkTo || walkTo.t !== 'walk' || !next || next.t !== 'escalator' || Math.abs(walkTo.x - a.x) > 6 || !game.entities.get(next.id)) return;
+    a.x = walkTo.x; a.si++;              // skip the short walk; a.si now points at the next escalator step
+    a.state = 'stairs'; a.timer = ESCALATOR_TICKS; a.stairTo = next.to;
+  }
+}
+
 function walk(game, a) {
+  // A walk step that is already at its target (e.g. between stacked escalators) takes no time.
+  while (a.steps?.[a.si]?.t === 'walk' && Math.abs(a.steps[a.si].x - a.x) < 1e-6) a.si++;
   const st = a.steps?.[a.si];
   if (!st) return arrive(game, a);
   if (st.t === 'walk') {
@@ -137,9 +155,11 @@ function walk(game, a) {
   if (st.t === 'stairs' || st.t === 'escalator') {
     if (!game.entities.get(st.id)) return reroute(game, a);
     a.state = 'stairs';
-    a.timer = st.t === 'stairs' ? STAIR_TICKS : 2;
+    a.onEscalator = st.t === 'escalator';
+    a.timer = a.onEscalator ? ESCALATOR_TICKS : STAIR_TICKS;
     a.stairTo = st.to;
     if (st.t === 'stairs') addStress(a, 1.5, 'stairs');
+    else climb(game, a);   // escalators start moving the moment you step on
     return;
   }
   if (st.t === 'elev') {

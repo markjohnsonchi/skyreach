@@ -356,18 +356,25 @@ export function flushSound(ctx, out, noise, t0) {
   noiseVoice(ctx, out, noise, t0 + 2.3, 1.2, { type: 'bandpass', freq: 1500, q: 2, peak: 0.025, attack: 0.3, release: 1.2 });   // refill
 }
 
-// Office: a mechanical keyboard, deep "thock" keys at an uneven pace, ending with a heavy space bar.
+// Office: a clicky mechanical keyboard. Each keystroke is a sharp switch click, a bright plastic clack as the
+// key bottoms out, then a softer click as it springs back; typed in quick word-length bursts, ending on the space bar.
 export function typingSound(ctx, out, noise, t0) {
+  const key = (t, loud = 1) => {
+    noiseVoice(ctx, out, noise, t, 0.012, { type: 'highpass', freq: 4200, q: 0.7, peak: 0.3 * loud, attack: 0.0008, release: 0.008 });          // switch click
+    noiseVoice(ctx, out, noise, t + 0.006, 0.03, { type: 'bandpass', freq: 1900 + Math.random() * 500, q: 4, peak: 0.3 * loud, attack: 0.001, release: 0.022 });   // bottom-out clack
+    tone(ctx, out, t + 0.006, 0.025, 720 + Math.random() * 120, { peak: 0.05 * loud, attack: 0.001, to: 560 });                                    // keycap resonance
+    noiseVoice(ctx, out, noise, t + 0.075 + Math.random() * 0.03, 0.012, { type: 'bandpass', freq: 3000, q: 3, peak: 0.07 * loud, attack: 0.0008, release: 0.009 });   // key release
+  };
   let t = t0;
-  for (let k = 0; k < 18; k++) {
-    t += 0.07 + Math.random() * 0.07 + (k % 6 === 5 ? 0.14 : 0);
-    tone(ctx, out, t, 0.07, 170 + Math.random() * 40, { type: 'triangle', peak: 0.16, attack: 0.002, to: 110 });    // thock
-    noiseVoice(ctx, out, noise, t, 0.03, { type: 'bandpass', freq: 1200 + Math.random() * 500, q: 2.5, peak: 0.09, attack: 0.001, release: 0.025 });   // switch click
-    noiseVoice(ctx, out, noise, t + 0.05, 0.02, { type: 'bandpass', freq: 900, q: 3, peak: 0.03, attack: 0.001, release: 0.018 });                  // key release
+  for (const word of [5, 3, 6, 4]) {
+    for (let k = 0; k < word; k++) { key(t, 0.85 + Math.random() * 0.3); t += 0.075 + Math.random() * 0.05; }
+    t += 0.05;
+    // Space bar: a lower, heavier clack with a slight stabiliser rattle.
+    noiseVoice(ctx, out, noise, t, 0.05, { type: 'bandpass', freq: 1100, q: 3, peak: 0.22, attack: 0.001, release: 0.04 });
+    noiseVoice(ctx, out, noise, t + 0.012, 0.03, { type: 'bandpass', freq: 2600, q: 6, peak: 0.05, attack: 0.001, release: 0.025 });
+    tone(ctx, out, t, 0.04, 420, { peak: 0.05, attack: 0.001, to: 330 });
+    t += 0.14 + Math.random() * 0.06;
   }
-  t += 0.16;
-  tone(ctx, out, t, 0.12, 105, { type: 'triangle', peak: 0.22, attack: 0.003, to: 70 });
-  noiseVoice(ctx, out, noise, t, 0.05, { type: 'bandpass', freq: 700, q: 2, peak: 0.08, attack: 0.002, release: 0.045 });   // stabiliser rattle
 }
 
 // Parking: a car horn, a short and a long honk.

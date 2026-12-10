@@ -1,10 +1,10 @@
 // Canvas renderer: sky, skyline, the cut-away tower, people, overlays and build previews.
-import { UNIT_W as U, FLOOR_H as H, ROOMS, TICKS_PER_DAY, TIERS, isShaft, STALL_W, stallsOf, PEDESTRIAN, LAND, groupOf, WAIT_WARN, WAIT_BAD } from './config.js';
+import { UNIT_W as U, FLOOR_H as H, ROOMS, TICKS_PER_DAY, TIERS, isShaft, STALL_W, stallsOf, PEDESTRIAN, LAND, groupOf, WAIT_WARN, WAIT_BAD, shuttleLevel } from './config.js';
 import { solarExposed } from './economy.js';
 import { waitingCount, capacityOf } from './transit.js';
 import { Rng } from './rng.js';
 import { landCost } from './world.js';
-import { roomSprite, drawPerson, drawSeated, dirtPattern, shade, drawCarRear } from './sprites.js';
+import { roomSprite, drawPerson, drawSeated, drawShuttleBus, dirtPattern, shade, drawCarRear } from './sprites.js';
 
 const SKY = [ // minute, top, horizon
   [0, '#070b1d', '#18203f'], [300, '#0d1330', '#2b2d57'], [370, '#33427a', '#f0a080'],
@@ -212,6 +212,7 @@ export class Renderer {
     const labels = z * H >= 34;
     // Per-frame state for in-use animations: which staff hubs are busy, seat assignment, wall-clock time.
     this.anim = performance.now() / 1000;
+    this.lastAlpha = alpha;
     this.seats = new Map();
     this.busy = new Map();
     for (const a of game.agents) if (!a.dead && a.job) this.busy.set(a.homeId, (this.busy.get(a.homeId) || 0) + 1);
@@ -443,6 +444,32 @@ export class Renderer {
           ctx.fillStyle = '#3d5a80'; ctx.fillRect(x + tx, y + 19, 180, 1);
           ctx.fillStyle = '#9fd0f5'; for (let i = 6; i < 176; i += 10) ctx.fillRect(x + tx + i, y + 16, 6, 2);
           ctx.restore();
+        }
+        break;
+      }
+      case 'shuttle': {
+        // One numbered square per shuttle line on the wall (a new line with each upgrade).
+        const lines = shuttleLevel(e) + 1, cols = ['#2f9e8f', '#e85d75', '#2f6fe4', '#f5a623', '#7a6fd0', '#21a36b'];
+        for (let i = 0; i < lines; i++) {
+          const sx = x + 4 + i * 5.2;
+          ctx.fillStyle = cols[i]; ctx.fillRect(sx, y + 3.5, 4.2, 4.2);
+          ctx.fillStyle = '#fff'; ctx.font = '800 3px Inter, system-ui, sans-serif'; ctx.textAlign = 'center';
+          ctx.fillText(String(i + 1), sx + 2.1, y + 6.8); ctx.textAlign = 'left';
+        }
+        // Buses come and go 06:00–23:30: more lines, more frequent service. Each drives in, waits, and pulls out.
+        const m = game.minuteOfDay + (this.lastAlpha || 0);
+        if (m >= 360 && m < 1410 && e.powered !== false && !e.fire) {
+          const headway = Math.max(8, 36 / lines), k = Math.floor((m - 360) / headway), ph = ((m - 360) % headway) / headway;
+          const bw = Math.min(70, w - 46), stop = x + 6, inEnd = 0.24, outStart = 0.62, outEnd = 0.86;   // driving in and out each take a quarter of the cycle
+          let bx = null;
+          if (ph < inEnd) bx = x - bw + (stop - x + bw) * (ph / inEnd);
+          else if (ph < outStart) bx = stop;
+          else if (ph < outEnd) bx = stop + (w - (stop - x)) * ((ph - outStart) / (outEnd - outStart));
+          if (bx != null) {
+            ctx.save(); ctx.beginPath(); ctx.rect(x, y, w, H); ctx.clip();
+            drawShuttleBus(ctx, bx, y, bw, (k % lines) + 1, cols[k % lines], night);
+            ctx.restore();
+          }
         }
         break;
       }

@@ -4,7 +4,7 @@ import { buildDemo } from '../src/demo.js';
 import { place, checkPlacement, demolish, canDemolish, entityAt, expandLot } from '../src/world.js';
 import { findRoute } from '../src/transit.js';
 import { serialize, deserialize } from '../src/save.js';
-import { TICKS_PER_DAY, ROOMS, UTILITY_UPGRADE } from '../src/config.js';
+import { TICKS_PER_DAY, ROOMS, UTILITY_UPGRADE, shuttleCutAt } from '../src/config.js';
 import { ignite } from '../src/events.js';
 import { staffCount, hireStaff, dismissStaff, useRestroom, spawnTenants, planDay } from '../src/agents.js';
 import { computeServices, refreshVenues, parkCars, decorNear, hourly } from '../src/economy.js';
@@ -448,7 +448,7 @@ test('utility upgrades: up to four, each +50% capacity for 50% of the price', ()
   assert([...back.entities.values()].filter((e) => e.upgrades === 4).length === 3, 'upgrades survive save/load');
 });
 
-test('shuttle stop: beside the B1 ramp only; cuts parking demand 10%, then 20% and 30% upgraded', () => {
+test('shuttle stop: beside the B1 ramp only; cuts parking demand 15%, compounding per upgrade (5 max)', () => {
   const g = new Game('sandbox', 58);
   place(g, 'lobby', 0, 0, 100);
   utilities(g, 76);
@@ -464,13 +464,13 @@ test('shuttle stop: beside the B1 ramp only; cuts parking demand 10%, then 20% a
   stop.damaged = true; computeServices(g);
   const base = g.services.parking.need;                    // demand without a working stop
   stop.damaged = false; computeServices(g);
-  assert(base >= 20 && g.services.parking.need === Math.round(base * 0.9), `10% cut: ${g.services.parking.need} of ${base}`);
-  stop.upgraded = true;
-  computeServices(g);
-  assert(g.services.parking.need === Math.round(base * 0.8), `20% cut upgraded: ${g.services.parking.need} of ${base}`);
-  delete stop.upgraded; stop.upgrades = 2;
-  computeServices(g);
-  assert(g.services.parking.need === Math.round(base * 0.7), `30% cut at the second upgrade: ${g.services.parking.need} of ${base}`);
+  assert(base >= 20 && g.services.parking.need === Math.round(base * 0.85), `15% cut: ${g.services.parking.need} of ${base}`);
+  for (let lv = 1; lv <= 5; lv++) {
+    stop.upgrades = lv;
+    computeServices(g);
+    assert(g.services.parking.need === Math.round(base * Math.pow(0.85, lv + 1)), `upgrade ${lv}: ${g.services.parking.need} of ${base} (compounding 15%)`);
+  }
+  assert(Math.round(shuttleCutAt(5) * 100) === 62 && ROOMS.shuttle.maxUpgrades === 5, 'five upgrades, 62% at most');
   assert(ROOMS.shuttle.cost === 60000, 'upgrade costs the same as the stop');
 });
 
@@ -507,6 +507,27 @@ test('recycling center: 16 wide, 2 floors, must reach the parking network for tr
   g._pop = 850; g._popKey = g.tick * 1e6 + g.agents.length;   // above the 800 threshold, within one centre's 900
   computeServices(g);
   assert(g.services.recycling.units === 1 && g.services.recycling.coverage === 1, 'and it counts toward recycling');
+});
+
+test('escalators move people 50% faster than an elevator car', () => {
+  const g = new Game('sandbox', 61);
+  place(g, 'lobby', 0, 0, 40);
+  utilities(g, 0);
+  for (let f = 1; f <= 6; f++) place(g, 'office', f, 9, 9);
+  for (let f = 0; f <= 4; f++) assert(place(g, 'escalator', f, 10, 4), 'escalator ' + f);
+  const a = g.agents[0] || null;
+  const route = findRoute(g, 0, 5);
+  assert(route && route.every((leg) => leg.kind === 'escalator') && route.length === 5, 'five escalator flights to floor 5');
+  // Ride time from stepping on at the bottom to stepping off at the top.
+  const rider = { kind: 'visitor', floor: 0, x: 11.5, state: 'walking', steps: [], si: 0, plan: [], stress: 0, cmp: {}, id: 9999 };
+  rider.steps = route.flatMap((leg) => [{ t: 'walk', x: leg.x }, { t: leg.kind, id: leg.id, to: leg.to }]).concat([{ t: 'walk', x: 12 }]);
+  rider.x = route[0].x;
+  g.agents.push(rider);
+  let ticks = 0, started = false;
+  while (rider.floor < 5 && ticks < 50) { g.step(); if (rider.state === 'stairs') started = true; if (started) ticks++; }
+  const carTicks = 5 / (0.5 * 4);   // a standard car covers 2 floors a tick: 2.5 ticks for five floors
+  assert(rider.floor === 5 && ticks <= Math.ceil(carTicks / 1.5) + 1, `escalators: 5 floors in ${ticks} ticks vs ${carTicks} by elevator car`);
+  void a;
 });
 
 test('stairs: at most 3 flights in a row; escalators up to 5', () => {
