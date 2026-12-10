@@ -201,7 +201,8 @@ table.fin td:first-child, table.fin th:first-child { text-align: left; color: va
 #view.extend-land { cursor: pointer; }
 
 /* Main menu: New Game on the left, Continue / Load / How to Play on the right */
-.modal-body.home { width: min(980px, calc(100% - 32px)); }
+.modal-body.home { width: min(980px, calc(100% - 32px)); background: rgba(20, 25, 36, 0.8); backdrop-filter: blur(6px); }
+body.menu #modal { background: rgba(5, 7, 12, 0.15); backdrop-filter: none; }   /* let the skyline show around the menu */
 .home-cols { display: grid; grid-template-columns: minmax(0, 1.75fr) minmax(220px, 1fr); gap: 22px; margin-top: 6px; }
 .home-h { color: var(--muted); text-transform: uppercase; letter-spacing: .1em; font-size: 10px; margin: 0 0 10px; }
 .home-new .scenarios { grid-template-columns: repeat(2, minmax(0, 1fr)); }

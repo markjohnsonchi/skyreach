@@ -120,6 +120,114 @@ export class Renderer {
     return { ux: Math.floor(p.x / U), fx: p.x / U, floor: Math.floor(-p.y / H) };
   }
 
+  // ---------- main menu backdrop: a detailed dusk skyline over a river ----------
+  // The static scene is painted once per screen size; twinkling windows, aviation lights, traffic and
+  // a passing plane are drawn live on top.
+  buildHomeScene(W, Hh) {
+    const dpr = this.dpr;
+    const c = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(W * dpr, Hh * dpr) : Object.assign(document.createElement('canvas'), { width: W * dpr, height: Hh * dpr });
+    const g = c.getContext('2d');
+    g.scale(dpr, dpr);
+    const rng = new Rng(20260);
+    const horizon = Hh * 0.7, shore = Hh * 0.78;
+    // Sky: deep indigo to violet to a warm band at the horizon.
+    const sky = g.createLinearGradient(0, 0, 0, horizon);
+    sky.addColorStop(0, '#0a0f2c'); sky.addColorStop(0.45, '#2a2660'); sky.addColorStop(0.78, '#a2507a'); sky.addColorStop(0.93, '#f08a6c'); sky.addColorStop(1, '#ffc46b');
+    g.fillStyle = sky; g.fillRect(0, 0, W, shore);
+    for (let i = 0; i < 220; i++) { const y = rng.next() * horizon * 0.55; g.fillStyle = `rgba(255,255,255,${0.25 + rng.next() * 0.6 * (1 - y / (horizon * 0.55))})`; g.fillRect(rng.next() * W, y, rng.next() < 0.1 ? 1.6 : 1, rng.next() < 0.1 ? 1.6 : 1); }
+    // Setting sun glow.
+    const sunX = W * 0.68, glow = g.createRadialGradient(sunX, horizon, 0, sunX, horizon, Hh * 0.65);
+    glow.addColorStop(0, 'rgba(255,214,140,0.9)'); glow.addColorStop(0.2, 'rgba(255,160,110,0.5)'); glow.addColorStop(0.55, 'rgba(220,110,140,0.18)'); glow.addColorStop(1, 'rgba(255,140,110,0)');
+    g.fillStyle = glow; g.fillRect(0, 0, W, shore);
+    g.fillStyle = '#ffd98a'; g.beginPath(); g.arc(sunX, horizon + 4, Hh * 0.05, Math.PI, 0); g.fill();
+    // Thin clouds catching the light.
+    // Soft, long wisps of cloud lit from below by the sunset.
+    for (let i = 0; i < 9; i++) {
+      const y = horizon * (0.3 + rng.next() * 0.5), x = rng.next() * W, rx = 90 + rng.next() * 220, ry = 5 + rng.next() * 9;
+      g.save(); g.translate(x, y); g.scale(1, ry / rx);
+      const cg = g.createRadialGradient(0, 0, 0, 0, 0, rx);
+      const warm = y / horizon;
+      cg.addColorStop(0, `rgba(255,${130 + warm * 70 | 0},${150 - warm * 30 | 0},${0.12 + warm * 0.16})`); cg.addColorStop(1, 'rgba(255,150,150,0)');
+      g.fillStyle = cg; g.beginPath(); g.arc(0, 0, rx, 0, 7); g.fill(); g.restore();
+    }
+    const haze = g.createLinearGradient(0, horizon - Hh * 0.25, 0, shore);
+    haze.addColorStop(0, 'rgba(255,150,110,0)'); haze.addColorStop(0.7, 'rgba(255,160,110,0.28)'); haze.addColorStop(1, 'rgba(255,190,120,0.4)');
+    g.fillStyle = haze; g.fillRect(0, horizon - Hh * 0.25, W, shore - horizon + Hh * 0.25);
+    const lights = [], windows = [];
+    // A row of buildings: colour, height range, window density and colours.
+    const layer = (base, minH, maxH, minW, maxW, col, winP, winCols, landmarks = []) => {
+      let x = -20;
+      while (x < W + 20) {
+        const bw = minW + rng.next() * (maxW - minW);
+        let bh = minH + rng.next() * (maxH - minH);
+        const lm = landmarks.find((l) => Math.abs(l.at * W - (x + bw / 2)) < bw);
+        if (lm) bh = lm.h;
+        const top = base - bh;
+        g.fillStyle = col; g.fillRect(x, top, bw, bh);
+        // Crown details: setbacks, spires, antennas.
+        const kind = lm ? lm.kind : rng.next() < 0.18 ? 'antenna' : rng.next() < 0.15 ? 'step' : 'flat';
+        if (kind === 'step' || kind === 'deco') { g.fillRect(x + bw * 0.15, top - bh * 0.06, bw * 0.7, bh * 0.06); g.fillRect(x + bw * 0.3, top - bh * 0.11, bw * 0.4, bh * 0.05); }
+        if (kind === 'antenna' || kind === 'spire' || kind === 'deco') {
+          const ah = kind === 'spire' ? bh * 0.35 : kind === 'deco' ? bh * 0.2 : bh * 0.12;
+          const ax = x + bw / 2, at = top - (kind === 'deco' ? bh * 0.11 : 0);
+          if (kind === 'spire') { g.beginPath(); g.moveTo(ax - bw * 0.18, at); g.lineTo(ax, at - ah); g.lineTo(ax + bw * 0.18, at); g.fill(); }
+          else g.fillRect(ax - 1, at - ah, 2, ah);
+          lights.push({ x: ax, y: at - ah, phase: rng.next() * 6 });
+        }
+        if (kind === 'slant') { g.beginPath(); g.moveTo(x, top); g.lineTo(x + bw, top - bh * 0.18); g.lineTo(x + bw, top); g.fill(); }
+        // Windows: a grid, some lit in warm or cool light.
+        const cw = 3, chh = 4, gx = 3, gy = 4;
+        for (let wy = top + 6; wy < base - 6; wy += chh + gy) for (let wx = x + 4; wx < x + bw - 5; wx += cw + gx) {
+          if (rng.next() < winP) { const colw = winCols[(rng.next() * winCols.length) | 0]; g.fillStyle = colw; g.fillRect(wx, wy, cw, chh); if (rng.next() < 0.04) windows.push({ x: wx, y: wy, w: cw, h: chh, c: colw, ph: rng.next() * 9 }); }
+        }
+        if (kind === 'glass') { const sh = g.createLinearGradient(x, 0, x + bw, 0); sh.addColorStop(0, 'rgba(160,190,255,0.0)'); sh.addColorStop(0.5, 'rgba(160,190,255,0.12)'); sh.addColorStop(1, 'rgba(160,190,255,0)'); g.fillStyle = sh; g.fillRect(x, top, bw, bh); }
+        x += bw + (rng.next() < 0.3 ? rng.next() * 10 : 0);
+      }
+    };
+    layer(horizon, Hh * 0.06, Hh * 0.2, 26, 60, '#3b3466', 0.08, ['rgba(255,214,140,0.55)', 'rgba(170,200,255,0.45)']);
+    layer(horizon + Hh * 0.02, Hh * 0.12, Hh * 0.34, 34, 80, '#271f4a', 0.16, ['#ffd36b', '#ffe7a3', '#9fd0f5', '#ffb86b'],
+      [{ at: 0.22, h: Hh * 0.5, kind: 'spire' }, { at: 0.46, h: Hh * 0.44, kind: 'deco' }, { at: 0.83, h: Hh * 0.48, kind: 'glass' }]);
+    layer(shore, Hh * 0.08, Hh * 0.24, 46, 110, '#161130', 0.24, ['#ffd36b', '#ffe7a3', '#9fd0f5', '#ffc46b', '#fff1c4'],
+      [{ at: 0.6, h: Hh * 0.36, kind: 'slant' }, { at: 0.1, h: Hh * 0.3, kind: 'antenna' }]);
+    // Waterfront road and railing.
+    g.fillStyle = '#0d0a1e'; g.fillRect(0, shore, W, 6);
+    g.fillStyle = 'rgba(255,214,140,0.35)'; for (let x = 10; x < W; x += 46) { g.fillRect(x, shore - 14, 1.5, 14); g.fillRect(x - 2, shore - 15, 5, 2); }
+    // River: dark water with the city's reflection broken into shimmering streaks.
+    const water = g.createLinearGradient(0, shore + 6, 0, Hh);
+    water.addColorStop(0, '#1d1740'); water.addColorStop(1, '#07061a');
+    g.fillStyle = water; g.fillRect(0, shore + 6, W, Hh - shore - 6);
+    for (let i = 0; i < 900; i++) {
+      const x = rng.next() * W, y = shore + 8 + rng.next() * (Hh - shore - 8);
+      const nearSun = Math.abs(x - sunX) < Hh * 0.12;
+      g.fillStyle = nearSun ? `rgba(255,200,130,${0.2 + rng.next() * 0.4})` : rng.next() < 0.5 ? `rgba(255,214,140,${0.06 + rng.next() * 0.18})` : `rgba(150,180,255,${0.05 + rng.next() * 0.12})`;
+      g.fillRect(x, y, 4 + rng.next() * 18, 1);
+    }
+    return { canvas: c, lights, windows, shore, horizon };
+  }
+
+  drawHomeScene() {
+    const { ctx } = this;
+    const W = this.w, Hh = this.h, key = `${W}x${Hh}x${this.dpr}`;
+    if (!this.home || this.home.key !== key) this.home = { key, ...this.buildHomeScene(W, Hh) };
+    const T = performance.now() / 1000, sc = this.home;
+    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    ctx.drawImage(sc.canvas, 0, 0, W, Hh);
+    // Windows switching on and off.
+    for (const w of sc.windows) { if (Math.sin(T * 0.4 + w.ph) > 0.3) continue; ctx.fillStyle = '#1b1538'; ctx.fillRect(w.x, w.y, w.w, w.h); }
+    // Red aviation lights blinking on the masts.
+    for (const l of sc.lights) { const on = Math.sin(T * 2.2 + l.phase) > 0.2; ctx.fillStyle = on ? 'rgba(255,60,50,0.95)' : 'rgba(120,20,20,0.6)'; ctx.beginPath(); ctx.arc(l.x, l.y, on ? 2 : 1.3, 0, 7); ctx.fill(); }
+    // Traffic along the waterfront: headlights one way, tail lights the other.
+    for (let i = 0; i < 14; i++) {
+      const dir = i % 2 ? 1 : -1, sp = 40 + (i * 13) % 30, x = ((T * sp * dir + i * 197) % (W + 60) + W + 60) % (W + 60) - 30;
+      ctx.fillStyle = dir > 0 ? 'rgba(255,245,200,0.9)' : 'rgba(255,70,60,0.9)';
+      ctx.fillRect(x, sc.shore + (dir > 0 ? 1.2 : 3.2), 3, 1.4);
+    }
+    // A plane drifting across, its lights blinking.
+    const px = ((T * 22) % (W + 200)) - 100, py = sc.horizon * 0.22 + Math.sin(T * 0.1) * 6;
+    ctx.fillStyle = Math.sin(T * 5) > 0.6 ? '#fff' : 'rgba(255,255,255,0.3)'; ctx.fillRect(px, py, 2, 2);
+    ctx.fillStyle = Math.sin(T * 5 + 1.5) > 0.6 ? '#ff4d4d' : 'rgba(255,80,80,0.3)'; ctx.fillRect(px - 6, py + 1, 1.5, 1.5);
+  }
+
   // Extension handles: a small arrow tab centred on the top and bottom edge of every elevator shaft.
   // Kept a constant size on screen so they stay grabbable at any zoom.
   handleRects(s) {
@@ -179,6 +287,7 @@ export class Renderer {
 
   draw(alpha = 1) {
     const { ctx, game } = this;
+    if (this.homeScene) { this.drawHomeScene(); return; }
     if (!game) return;
     const m = game.minuteOfDay;
     const light = daylight(m);

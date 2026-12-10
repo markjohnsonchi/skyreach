@@ -77,6 +77,7 @@ class App {
     this.renderer.overlay = 'none';
     this.renderer.ghost = null;
     this.renderer.showHandles = false;
+    this.renderer.homeScene = true;   // the main menu shows a detailed skyline instead of the tower
     this.renderer.cam.zoom = Math.max(this.renderer.cam.zoom, 1.3);
     document.body.classList.add('menu');
     document.getElementById('toasts').innerHTML = '';
@@ -103,6 +104,7 @@ class App {
     g.listeners.add((n) => this.ui.toast(n));
     this.renderer.setGame(g);
     this.renderer.showHandles = true;
+    this.renderer.homeScene = false;
     this.ui.inspect(null);
     this.ui.buildPalette();
     this.setSpeed(1);
@@ -152,8 +154,11 @@ class App {
     }
     if (!this.game && this.backdrop) {
       // The home-screen tower keeps living at a gentle pace.
-      this.bgAcc = (this.bgAcc || 0) + dt * BASE_TPS;
-      while (this.bgAcc >= 1) { this.backdrop.step(); this.bgAcc -= 1; }
+      // The skyline backdrop is purely visual: no need to keep simulating the hidden tower.
+      if (!this.renderer.homeScene) {
+        this.bgAcc = (this.bgAcc || 0) + dt * BASE_TPS;
+        while (this.bgAcc >= 1) { this.backdrop.step(); this.bgAcc -= 1; }
+      }
       this.renderer.draw(Math.min(1, this.bgAcc));
       requestAnimationFrame(this.frame);
       return;
