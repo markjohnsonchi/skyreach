@@ -1,5 +1,5 @@
 // The building grid: occupancy, placement rules, construction and demolition.
-import { ROOMS, TIERS, SKY_LOBBY_EVERY, LEASABLE, isShaft, SHAFT_TYPES, PEDESTRIAN, EXTEND_RATE, isLobbyType, isCarvable } from './config.js';
+import { ROOMS, TIERS, SKY_LOBBY_EVERY, LEASABLE, isShaft, SHAFT_TYPES, PEDESTRIAN, EXTEND_RATE, LAND, isLobbyType, isCarvable } from './config.js';
 import { newCar, invalidateRoutes, ejectShaft, defaultServed } from './transit.js';
 import { evictRoom, spawnStaff } from './agents.js';
 
@@ -264,4 +264,39 @@ export function lobbyExtent(game) {
     if (id && isLobbyType(game.entities.get(id)?.type)) { min = Math.min(min, x); max = Math.max(max, x); }
   }
   return min === Infinity ? null : { min, max: max + 1 };
+}
+
+// Land: buy LAND.step more units on either side of the lot. Buying on the left shifts everything right,
+// so coordinates stay non-negative; people mid-walk and their routes move with the building.
+export function canExpandLot(game) {
+  if (game.scenario.fixedLot) return { ok: false, reason: `${game.scenario.name} is played on a fixed lot` };
+  if (game.lotWidth + LAND.step > LAND.maxWidth) return { ok: false, reason: `The lot can't grow past ${LAND.maxWidth} units` };
+  if (game.money < LAND.cost) return { ok: false, reason: 'Not enough money' };
+  return { ok: true, reason: '' };
+}
+
+export function expandLot(game, side) {
+  if (!canExpandLot(game).ok) return false;
+  const d = LAND.step, shift = side === 'left' ? d : 0;
+  for (const [f, old] of game.grid) {
+    const r = new Int32Array(game.lotWidth + d);
+    r.set(old, shift);
+    game.grid.set(f, r);
+  }
+  game.lotWidth += d;
+  if (shift) {
+    for (const e of game.entities.values()) e.x += shift;
+    for (const a of game.agents) {
+      a.x += shift;
+      if (a.px != null) a.px += shift;
+      a.destX += shift;
+      for (const st of a.steps || []) if (st.x != null) st.x += shift;
+    }
+  }
+  game.spend('construction', LAND.cost);
+  invalidateRoutes(game);
+  game.lotExpansions = (game.lotExpansions || 0) + 1;
+  game.dirty = true;
+  game.notify(`Bought ${d} units of land on the ${side}. The lot is now ${game.lotWidth} units wide.`, 'good');
+  return true;
 }

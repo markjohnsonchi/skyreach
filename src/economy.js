@@ -1,5 +1,5 @@
 // Power grid, market demand, leasing, satisfaction, daily accounting and tier progression.
-import { ROOMS, POWER, TICKS_PER_DAY, RENT_LEVELS, TIERS, SERVICES, MAX_TIER, isShaft, PEDESTRIAN, groupOf, stallsOf, needsWater, HOUSEKEEPING, needsNightlyClean, DECOR_RANGE, DECOR_BONUS } from './config.js';
+import { ROOMS, POWER, TICKS_PER_DAY, RENT_LEVELS, TIERS, SERVICES, MAX_TIER, isShaft, PEDESTRIAN, groupOf, stallsOf, needsWater, needsData, HOUSEKEEPING, needsNightlyClean, DECOR_RANGE, DECOR_BONUS } from './config.js';
 import { findRoute, speedOf } from './transit.js';
 import { lobbyExtent, cellAt } from './world.js';
 import { spawnTenants, spawnGuests, spawnVisitor, spawnVip, evictRoom, isOpen, planDay, staffCount } from './agents.js';
@@ -92,6 +92,9 @@ export function tickPower(game) {
   if (game.tick % 10 === 0 || (shortage > 0) !== p.wasShort || offline !== p.wasOffline) {
     shedLoad(game, shortage, hour, weekday, offline);
     computeWater(game);
+    computeData(game);
+    // Leased data centers without a network connection rack up outage minutes, like a power cut.
+    for (const e of game.entities.values()) if (e.leased && e.connected === false && ROOMS[e.type].kind === 'datacenter') e.outageMin += 10;
   }
   p.wasShort = shortage > 0;
   p.wasOffline = offline;
@@ -120,6 +123,30 @@ export function computeWater(game) {
   game.water = { pumps: pumps.length, cap: pumps.length * ROOMS.pump.serves, users: users.length, served, dry: users.length - served };
   if (prev && prev.dry === 0 && game.water.dry > 0)
     game.notify(pumps.length ? `${game.water.dry} room(s) have no running water. Add a Water Pump Room (each serves 60 rooms, up to 30 floors above it).` : 'No Water Pump Room: homes, hotels, restaurants and restrooms cannot operate.', 'bad');
+}
+
+// Data: each powered Telecom Room connects a number of business units anywhere in the building.
+export function computeData(game) {
+  let cap = 0, rooms = 0;
+  const users = [];
+  for (const e of game.entities.values()) {
+    if (isShaft(e) || PEDESTRIAN.has(e.type)) continue;
+    const def = ROOMS[e.type];
+    if (def.kind === 'telecom') { rooms++; if (e.powered !== false && !e.damaged && !e.fire) cap += def.serves; }
+    else if (needsData(e.type)) users.push(e);
+  }
+  users.sort((a, b) => (b.leased ? 1 : 0) - (a.leased ? 1 : 0) || a.floor - b.floor);   // tenants first
+  let served = 0;
+  for (const u of users) {
+    const was = u.connected;
+    u.connected = served < cap;
+    if (u.connected) served++;
+    if (was !== u.connected) game.dirty = true;
+  }
+  const prev = game.data;
+  game.data = { rooms, cap, users: users.length, served, cut: users.length - served };
+  if (prev && prev.cut === 0 && game.data.cut > 0)
+    game.notify(rooms ? `${game.data.cut} business unit(s) have no internet. Each Telecom Room connects ${ROOMS.telecom.serves}.` : 'No Telecom Room: Office Suite LG, Co-work Hubs and Data Centers have no internet and cannot operate.', 'bad');
 }
 
 function shedLoad(game, shortage, hour, weekday, offline = false) {
@@ -334,6 +361,7 @@ export function hourly(game) {
       if (e.pests || (kind === 'hotel' && neighbourPests(game, e))) { mods -= 20; reasons.push(['Pests', 20]); }
       if (!e.powered) { mods -= 25; reasons.push(['No power', 25]); }
       if (e.watered === false) { mods -= 35; reasons.push(['No running water', 35]); }
+      if (e.connected === false) { mods -= 35; reasons.push(['No internet', 35]); }
       if (e.overdue && kind !== 'hotel') { mods -= 12; reasons.push(['Not cleaned last night', 12]); }
       if (kind === 'office' && restroomNear(game, e)) mods += 5;
       if (decorNear(game, e)) mods += DECOR_BONUS;
@@ -345,7 +373,7 @@ export function hourly(game) {
     }
 
     // Leasing / selling during business hours.
-    if (!e.leased && (kind === 'office' || kind === 'residential' || kind === 'datacenter') && hour >= 7 && hour <= 20 && e.accessible && !e.fire && e.watered !== false) {
+    if (!e.leased && (kind === 'office' || kind === 'residential' || kind === 'datacenter') && hour >= 7 && hour <= 20 && e.accessible && !e.fire && e.watered !== false && e.connected !== false) {
       const m = kind === 'office' ? game.market.office : kind === 'residential' ? game.market.residential : game.market.office * 0.8;
       const p = 0.07 * m * ap * rl.attract * locationFactor(e) * (kind === 'datacenter' ? 0.5 : 1) * (def.sale ? 0.6 : 1);
       if (r.chance(p)) {

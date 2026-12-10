@@ -38,6 +38,8 @@ class App {
     if (this.game && params.has('paused')) this.ui.showPauseMenu();
     if (params.has('camy')) this.renderer.cam.y = -(+params.get('camy') + 0.5) * 28;
     if (params.has('camx')) this.renderer.cam.x = +params.get('camx') * 8;
+    if (this.game && params.has('landhover')) this.renderer.landHover = params.get('landhover');
+    if (this.game && params.has('buyland')) this.ui.confirmLand(params.get('buyland'));
     if (this.game && params.has('ctxmenu')) {
       const s = [...this.game.entities.values()].find((e) => e.cars);
       if (s) this.ui.showShaftMenu(s, innerWidth / 2 + 40, innerHeight / 2 - 60);

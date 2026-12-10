@@ -656,6 +656,27 @@ const ROOM_ART = {
     r(cx + 2.7, 5.2, 0.6, 3.8, '#555');
     for (let x = 12; x < W - 14; x += 2) r(x, 24.6, 1.2, 0.35, '#2b3238');
   },
+  telecom(p, W, o) {
+    const { r, box, circ } = p;
+    shell(p, W, '#b9bdd0', { floor: '#4a4e5e', wainscot: false });
+    // Fibre and carrier lines dropping in from the slab onto a ladder tray.
+    r(0, 3.2, W, 1.2, '#5d6170'); for (let x = 1; x < W; x += 2.5) r(x, 3.2, 0.5, 1.2, '#7c8192');
+    const fibre = ['#f2c230', '#3fa7d6', '#e8643c', '#7bc96f'];
+    fibre.forEach((c, k) => { r(4 + k * 1.1, 0, 0.6, 4.4, c); r(4 + k * 1.1, 4.4, 0.6, 2.5, c); });
+    // Carrier demarcation boxes on the wall, one per provider.
+    for (let k = 0; k < 3; k++) { const x = 3 + k * 5; box(x, 8, 4, 5, ['#d9d2c3', '#c8d6e8', '#e4d4e8'][k]); r(x + 0.6, 8.8, 2.8, 0.5, '#555'); circ(x + 2, 11.5, 0.5, o.lit ? '#59e37d' : '#2e6b3c'); r(x + 1.8, 7, 0.4, 1, fibre[k]); }
+    // Two patch racks with port lights.
+    for (const x of [21, 31]) {
+      if (x + 8 > W - 10) continue;
+      box(x, 5, 8, 19.5, '#20232c');
+      for (let y = 6.5; y < 22; y += 2.2) { r(x + 0.8, y, 6.4, 1.4, '#30343f'); for (let k = 0; k < 5; k++) r(x + 1.2 + k * 1.25, y + 0.45, 0.5, 0.5, o.lit && (k + y) % 3 < 2 ? '#7bf0a0' : '#2b5a3a'); }
+      r(x + 3.5, 4.4, 1, 0.6, '#f2c230');
+    }
+    // UPS cabinet keeping the network up through brief power cuts.
+    const ux = W - 10;
+    box(ux, 10, 8, 14.5, '#3a3f4c'); r(ux + 1, 11.5, 6, 2.5, o.lit ? '#1f6b45' : '#24332b'); if (o.lit) r(ux + 1.5, 12.3, 3, 0.4, '#9be37d');
+    for (let y = 16; y < 23; y += 1.4) r(ux + 1, y, 6, 0.5, '#2a2e38');
+  },
   restroom(p, W) {
     const { r, box } = p;
     shell(p, W, '#e6eef1', { floor: '#9aa7ad', wainscot: false, texture: false });

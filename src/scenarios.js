@@ -24,7 +24,7 @@ export const SCENARIOS = [
   {
     id: 'crunch', name: 'Downtown Crunch', tag: 'Challenge',
     desc: 'A 56-unit sliver lot and $900k. Reach 500 people with average elevator waits under 4 minutes.',
-    money: 900_000, lotWidth: 56, tier: 1,
+    money: 900_000, lotWidth: 56, tier: 1, fixedLot: true,
     goals: [
       { label: 'Population 500', progress: (g) => `${g.population()} / 500`, done: (g) => g.population() >= 500 },
       { label: 'Avg elevator wait < 4 min (yesterday)', progress: (g) => `yesterday ${g.avgWaitYesterday().toFixed(1)} min`,

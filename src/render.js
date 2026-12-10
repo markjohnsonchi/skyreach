@@ -1,5 +1,5 @@
 // Canvas renderer: sky, skyline, the cut-away tower, people, overlays and build previews.
-import { UNIT_W as U, FLOOR_H as H, ROOMS, TICKS_PER_DAY, TIERS, isShaft, STALL_W, stallsOf, PEDESTRIAN } from './config.js';
+import { UNIT_W as U, FLOOR_H as H, ROOMS, TICKS_PER_DAY, TIERS, isShaft, STALL_W, stallsOf, PEDESTRIAN, LAND } from './config.js';
 import { solarExposed } from './economy.js';
 import { waitingCount, capacityOf } from './transit.js';
 import { Rng } from './rng.js';
@@ -286,6 +286,26 @@ export class Renderer {
     ctx.moveTo(0, -(t.maxFloor + 1) * H); ctx.lineTo(lw, -(t.maxFloor + 1) * H);
     ctx.stroke();
     ctx.setLineDash([]);
+    // Land for sale on either side: a faint marker, highlighted on hover.
+    if (this.showHandles && !game.scenario.fixedLot) {
+      const z = this.cam.zoom, sw = LAND.step * U, yTop = -(t.maxFloor + 1) * H, yBot = -t.minFloor * H;
+      for (const side of ['left', 'right']) {
+        const x0 = side === 'left' ? -sw : lw, hot = this.landHover === side;
+        if (hot) {
+          ctx.fillStyle = 'rgba(255,200,87,0.16)'; ctx.fillRect(x0, yTop, sw, yBot - yTop);
+          ctx.strokeStyle = 'rgba(255,200,87,0.9)'; ctx.lineWidth = 1.5 / z; ctx.setLineDash([5 / z, 4 / z]);
+          ctx.strokeRect(x0, yTop, sw, yBot - yTop); ctx.setLineDash([]);
+        }
+        const fs = Math.min(9, 12 / z);
+        ctx.font = `700 ${fs}px Inter, system-ui, sans-serif`;
+        const label = hot ? `Buy ${LAND.step} units · $${LAND.cost.toLocaleString('en-US')}` : '+ Buy land';
+        const tw = ctx.measureText(label).width, lx = x0 + sw / 2 - tw / 2, ly = -H * 1.2;
+        ctx.fillStyle = hot ? 'rgba(255,200,87,0.95)' : 'rgba(20,24,34,0.55)';
+        ctx.fillRect(lx - fs * 0.5, ly - fs * 1.1, tw + fs, fs * 1.6);
+        ctx.fillStyle = hot ? '#1a1406' : 'rgba(255,255,255,0.8)';
+        ctx.fillText(label, lx, ly);
+      }
+    }
     if (this.showGrid) {
       ctx.strokeStyle = 'rgba(255,255,255,0.07)';
       ctx.beginPath();
@@ -386,6 +406,7 @@ export class Renderer {
       else if (e.dirty && (kind === 'hotel' || e.overdue)) tag = kind === 'restroom' ? 'CLOSED: DIRTY' : 'NEEDS CLEANING';
       else if (e.powered === false) tag = 'NO POWER';
       else if (e.watered === false) tag = 'NO WATER';
+      else if (e.connected === false) tag = 'NO INTERNET';
       else if (e.accessible === false && !['parking', 'battery', 'recycling', 'stairs', 'escalator'].includes(kind)) tag = 'NO ACCESS';
       if (tag) {
         let fs = Math.min(5, 11 / this.cam.zoom);

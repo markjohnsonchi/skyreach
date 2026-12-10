@@ -25,7 +25,7 @@ export function buildDemo(game) {
   row(-1, 0, ['parking', 'parking', 'battery', 'battery'], L);   // 2 × 5 stalls
   row(-2, 0, ['parking', 'recycling', 'substation'], L);
   row(-1, 53, ['sushibar', 'pizzeria', 'steakhouse', 'florist'], R);
-  row(-2, 53, ['pump', 'pump', 'substation']);   // utilities: water for 120 rooms up to floor 28, 800 kW in all
+  row(-2, 53, ['pump', 'pump', 'substation', 'telecom']);   // utilities: water for 120 rooms up to floor 28, 800 kW, data for 30 units
   row(1, 53, ['restaurant', 'maintenance', 'security', 'eventhall'], R);
   for (let f = 2; f <= 6; f++) {
     row(f, 0, f % 2 ? ['officelg', 'officelg', 'officelg', 'office'] : ['office', 'office', 'office', 'office', 'office'], L);

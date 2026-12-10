@@ -1,8 +1,8 @@
 // DOM user interface: top bar, build palette, inspector, side cards, toasts and modals.
-import { ROOMS, CATEGORIES, TIERS, RENT_LEVELS, SPEEDS, POWER, MAX_CARS, SKY_LOBBY_EVERY, SERVICES, MAX_TIER, MAX_SPEED_LV, SPEED_UPGRADE_RATE, EXTEND_RATE, HOUSEKEEPING, needsNightlyClean, DECOR_RANGE, DECOR_BONUS, isShaft, stallsOf } from './config.js';
+import { ROOMS, CATEGORIES, TIERS, RENT_LEVELS, SPEEDS, POWER, MAX_CARS, SKY_LOBBY_EVERY, SERVICES, MAX_TIER, MAX_SPEED_LV, SPEED_UPGRADE_RATE, LAND, EXTEND_RATE, HOUSEKEEPING, needsNightlyClean, DECOR_RANGE, DECOR_BONUS, isShaft, stallsOf } from './config.js';
 import { SCENARIOS } from './scenarios.js';
 import { tierProgress, solarExposed, decorNear } from './economy.js';
-import { canDemolish, demolish } from './world.js';
+import { canDemolish, demolish, canExpandLot, expandLot } from './world.js';
 import { newCar, invalidateRoutes, ejectShaft, waitingCount, canStop, speedOf } from './transit.js';
 import { occupantsOf, staffCount, hireStaff, dismissStaff } from './agents.js';
 import { EVENTS, repairCost } from './events.js';
@@ -229,6 +229,7 @@ export class UI {
       el.innerHTML = `<h5 style="margin-top:0">Utilities</h5>
         <div class="kv"><span>Substations</span><b data-p="subst"></b></div>
         <div class="kv"><span>Water supply</span><b data-p="water"></b></div>
+        <div class="kv"><span>Data network</span><b data-p="data"></b></div>
         <div class="kv"><span>Demand</span><b data-p="demand"></b></div>
         <div class="kv"><span>Solar</span><b data-p="solar"></b></div>
         <div class="kv"><span>Battery</span><b data-p="battery"></b></div>
@@ -254,11 +255,15 @@ export class UI {
     subst.style.color = !p.substations ? 'var(--bad)' : p.overload > 0 ? 'var(--warn)' : '';
     water.textContent = w.users ? `${w.served} / ${w.users} rooms · ${w.pumps} pump${w.pumps === 1 ? '' : 's'}` : w.pumps ? `${w.pumps} pump${w.pumps === 1 ? '' : 's'} · no users yet` : 'no pump room';
     water.style.color = w.dry > 0 ? 'var(--bad)' : '';
+    const dn = g.data || { rooms: 0, users: 0, served: 0, cut: 0 }, data = el.querySelector('[data-p=data]');
+    data.textContent = dn.users ? `${dn.served} / ${dn.users} units · ${dn.rooms} telecom` : dn.rooms ? `${dn.rooms} telecom · no users yet` : 'no telecom room';
+    data.style.color = dn.cut > 0 ? 'var(--bad)' : '';
     const sh = el.querySelector('[data-p=short]');
     const msg = !p.substations && p.demand > 0 ? 'No substation: nothing in the tower can run'
       : p.overload > 0 ? `Substations overloaded: ${p.overload.toFixed(0)} kW unserved`
       : p.shortage > 0 ? `Brownout: ${p.shortage.toFixed(0)} kW short`
-      : w.dry > 0 ? `${w.dry} room(s) without water` : '';
+      : w.dry > 0 ? `${w.dry} room(s) without water`
+      : dn.cut > 0 ? `${dn.cut} business unit(s) without internet` : '';
     sh.classList.toggle('hidden', !msg);
     sh.textContent = msg;
     el.querySelector('[data-p=upgrade]').disabled = g.money < POWER.gridStepCost;
@@ -444,6 +449,7 @@ export class UI {
       if (this.game.vip?.suiteId === e.id) chips.push(['good', 'VIP staying']);
       if (e.powered === false) chips.push(['bad', 'No power']);
       if (e.watered === false) chips.push(['bad', 'No water']);
+      if (e.connected === false) chips.push(['bad', 'No internet']);
       if (k !== 'floor' && decorNear(this.game, e)) chips.push(['good', 'Pleasant surroundings']);
       if (def.critical) chips.push(['warn', 'Critical utility']);
       if (e.accessible === false && !['battery', 'solar', 'recycling', 'parking'].includes(k)) chips.push(['bad', 'No access: connect with stairs/elevator']);
@@ -513,6 +519,32 @@ export class UI {
     for (const j of g.jobs) jobs[j.type]++;
     html += `<div class="kv"><span>Open jobs: repairs / cleaning / fires</span><b>${jobs.repair} / ${jobs.clean} / ${jobs.fire}</b></div>`;
     if (html !== this._svcHtml) { el.innerHTML = html; this._svcHtml = html; }
+  }
+
+  // ---------- land ----------
+  landQuote() { return canExpandLot(this.game); }
+
+  confirmLand(side) {
+    const c = canExpandLot(this.game);
+    if (!c.ok) { this.toast({ msg: `Can't buy land: ${c.reason}.`, tone: 'warn' }); return; }
+    const g = this.game;
+    this.openModal(`<div class="pause">
+      <h2>Expand the lot?</h2>
+      <p class="tagline">Buy ${LAND.step} more units of land on the <b>${side}</b> for <b>${money(LAND.cost)}</b>.<br>
+      The lot grows from ${g.lotWidth} to ${g.lotWidth + LAND.step} units wide.</p>
+      <div class="menu-list">
+        <button class="btn primary" data-a="buy">Buy land · ${money(LAND.cost)}</button>
+        <button class="btn" data-a="cancel">Cancel</button>
+      </div></div>`, 'pause');
+    $('#modal .modal-body').onclick = (e) => {
+      const a = e.target.closest('[data-a]')?.dataset.a;
+      if (a === 'cancel') this.closeModal();
+      if (a === 'buy') {
+        this.closeModal();
+        if (expandLot(this.game, side) && side === 'left') this.app.renderer.cam.x += LAND.step * 8;   // keep the view still
+        this.app.renderer.landHover = null;
+      }
+    };
   }
 
   // ---------- elevator upgrades ----------
@@ -728,6 +760,8 @@ export class UI {
       </div>
       <h5 style="margin-top:18px;color:var(--muted);text-transform:uppercase;font-size:10px;letter-spacing:.1em">Tips</h5>
       <ul style="color:var(--muted);line-height:1.6;margin:0;padding-left:18px">
+        <li>Need more room? Hover just past either edge of the lot and click to buy 12 more units of land for $250,000.</li>
+        <li>Office Suite LG, Co-work Hubs and Data Centers need a Telecom Room (ground floor or basement) for internet; each connects 30 units.</li>
         <li>Drag the ▲/▼ arrows on an elevator to extend it (10% of its price per floor). Right-click an elevator to buy speed upgrades or extra cars. Stairs and escalators stand in front of rooms.</li>
         <li>People walk at most 4 flights of stairs (7 escalators) in a row, and change vehicles at most twice per trip.</li>
         <li>Standard elevators span 30 floors. Express elevators (Tier 3) stop only at lobbies: put sky lobbies on floors 15, 30, 45 and run local shafts from them.</li>

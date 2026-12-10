@@ -1,7 +1,7 @@
 // Headless simulation tests. Run with:  ./tests/run.sh   (uses macOS JavaScriptCore `jsc`; any ESM runtime works)
 import { Game } from '../src/game.js';
 import { buildDemo } from '../src/demo.js';
-import { place, checkPlacement, demolish, canDemolish, entityAt } from '../src/world.js';
+import { place, checkPlacement, demolish, canDemolish, entityAt, expandLot } from '../src/world.js';
 import { findRoute } from '../src/transit.js';
 import { serialize, deserialize } from '../src/save.js';
 import { TICKS_PER_DAY, ROOMS } from '../src/config.js';
@@ -224,6 +224,43 @@ test('lobbies laid next to a lobby extend it instead of starting a new one', () 
   place(g, 'elevator', 0, 14, 4, 3);
   assert(ents(g, 'lobby').length === 2, 'an elevator still splits a lobby');
   assert(ROOMS.substation.w === 12 && ROOMS.pump.w === 12 && ROOMS.security.w === 8 && ROOMS.housekeeping.w === 8 && ROOMS.cowork.w === 18 && ROOMS.datacenter.w === 18, 'room widths');
+});
+
+test('land: buy 12 units on either side for $250,000; buying left shifts the tower intact', () => {
+  const g = buildDemo(new Game('sandbox', 81));
+  run(g, 120);
+  const w0 = g.lotWidth, m0 = g.money;
+  const before = [...g.entities.values()].map((e) => [e.id, e.x]);
+  const agentX = g.agents.filter((a) => !a.dead).map((a) => [a, a.x, a.destX]);
+  const routeBefore = findRoute(g, 0, 10);
+  assert(expandLot(g, 'left') && g.lotWidth === w0 + 12 && g.money === m0 - 250000, 'left purchase widens and charges');
+  assert(before.every(([id, x]) => g.entities.get(id).x === x + 12), 'everything shifts 12 right');
+  assert(agentX.every(([a, x, d]) => a.x === x + 12 && a.destX === d + 12), 'people move with the building');
+  for (const e of g.entities.values()) if (!e.cars && !['stairs', 'escalator'].includes(e.type)) assert(entityAt(g, e.floor, e.x) === e, 'grid matches entities after the shift');
+  assert(findRoute(g, 0, 10)?.length === routeBefore?.length, 'routes still work');
+  assert(expandLot(g, 'right') && g.lotWidth === w0 + 24, 'right purchase widens');
+  assert(place(g, 'floorpanel', 0, g.lotWidth - 5, 5) || checkPlacement(g, 'office', 0, g.lotWidth - 9, 9).reason !== 'Outside the lot', 'new land is buildable');
+  run(g, 600);
+  assert(g.population() > 200, 'tower keeps running');
+  const c = new Game('crunch', 82);
+  assert(!expandLot(c, 'right'), 'Downtown Crunch keeps its fixed lot');
+});
+
+test('telecom: Office Suite LG, Co-work and Data Centers need the data network', () => {
+  const g = new Game('sandbox', 83);
+  place(g, 'lobby', 0, 0, 80);
+  utilities(g, 0);
+  place(g, 'elevator', 0, 70, 4, 3);
+  const lg = place(g, 'officelg', 1, 0, 12), cw = place(g, 'cowork', 1, 12, 18), plain = place(g, 'office', 1, 30, 9);
+  run(g, 30);
+  assert(lg.connected === false && cw.connected === false && plain.connected === undefined, 'no telecom room: business units offline, plain offices unaffected');
+  for (let i = 0; i < 48; i++) hourly(g);
+  assert(!lg.leased && !cw.leased, 'offline units never lease');
+  assert(!checkPlacement(g, 'telecom', 2, 40, 8).ok, 'telecom room is ground floor or basement only');
+  assert(place(g, 'telecom', -1, 24, 8), 'telecom room built');
+  run(g, 30);
+  assert(lg.connected && cw.connected && g.data.served === 2, 'telecom connects them');
+  assert(ROOMS.telecom.serves === 30, 'one telecom room serves 30 units');
 });
 
 test('stairs: at most 4 flights in a row; escalators up to 7', () => {

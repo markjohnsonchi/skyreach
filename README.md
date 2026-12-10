@@ -12,7 +12,8 @@ Skyreach is an original game in the classic tower-sim genre. Its mechanics are r
 - **Grand lobbies and real parking.** A double-height *Lobby - 2 FLR* calms elevator crowds. Parking is built stall by stall: each square stall holds one visible car and covers demand for 5 cars.
 - **Hazards.** Spreading fires that security officers must physically reach, plus breakdowns, storms and heatwaves.
 - **Original soundtrack.** Two calm ~5-minute pieces ("Glass Atrium" and "Evening Skyline") synthesised live with the Web Audio API: no audio files. Music on/off, volume and skip are on the home screen and in the ☰ menu.
-- **Utilities.** Critical Electric Substations (no substation, no power) and Water Pump Rooms (homes, hotels, restaurants, restrooms and housekeeping need water). Peak pricing, solar that needs open sky, battery arbitrage and brownouts.
+- **Utilities.** Critical Electric Substations (no substation, no power), Water Pump Rooms (homes, hotels, restaurants, restrooms and housekeeping need water) and Telecom Rooms (Office Suite LG, Co-work Hubs and Data Centers need internet).
+- **Land.** Buy 12 more units of lot on either side for $250,000 by clicking just past the lot edge. Peak pricing, solar that needs open sky, battery arbitrage and brownouts.
 - **Progression.** Five tiers plus a Landmark rating. Tiers 4 and 5 require a VIP critic's overnight review. Crown floor 100 with the Sky Spire.
 - **Commerce with character.** Six styles each of café, shop and restaurant (bakery, noodle bar, bookshop, electronics, sushi bar, fine dining…). Each has its own hours, spend, size and look.
 - **Retro pixel-art look.** Procedurally painted cut-away interiors at double pixel density for every room, detailed elevators (landing doors, floor numbers, cables, sliding cab doors with riders), animated people, sliding elevator doors, a day/night cycle with drifting clouds, street lamps and a lit skyline. No image assets are needed beyond the logo.

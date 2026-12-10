@@ -1,5 +1,5 @@
 // Mouse, trackpad and keyboard handling: camera control and the build tools.
-import { ROOMS, UNIT_W, FLOOR_H } from './config.js';
+import { ROOMS, UNIT_W, FLOOR_H, LAND, TIERS } from './config.js';
 import { checkPlacement, place, entityAt, findShaftExtension } from './world.js';
 
 export function attachInput(app) {
@@ -78,6 +78,15 @@ export function attachInput(app) {
     if (!built && reason) app.ui.toast({ msg: reason, tone: 'warn' });
   };
 
+  // The 12-unit strips just outside the lot can be bought: hovering highlights them.
+  const landSide = (cell) => {
+    const g = app.game, t = TIERS[g.tier];
+    if (!g || app.ui.tool === 'demolish' || cell.floor < t.minFloor || cell.floor > t.maxFloor) return null;
+    if (cell.ux < 0 && cell.ux >= -LAND.step) return 'left';
+    if (cell.ux >= g.lotWidth && cell.ux < g.lotWidth + LAND.step) return 'right';
+    return null;
+  };
+
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
   canvas.addEventListener('pointerdown', (e) => {
@@ -90,6 +99,8 @@ export function attachInput(app) {
     if (e.button === 2) { app.ui.closeContextMenu(); drag = { ...base, mode: 'pan-or-cancel' }; return; }
     app.ui.closeContextMenu();
     if (e.button !== 0) return;
+    const land = landSide(cell);
+    if (land) { drag = { ...base, mode: 'land', side: land }; return; }
     const h = tool !== 'demolish' && r.handleAt(e.offsetX, e.offsetY);
     if (h) { drag = { ...base, mode: 'extend', shaft: h.shaft, end: h.end }; extendGhost(h.shaft, h.end, cell); return; }
     if (tool === 'inspect') { drag = { ...base, mode: 'pan-or-select', cell }; return; }
@@ -108,7 +119,7 @@ export function attachInput(app) {
     if (drag) {
       const dx = e.offsetX - drag.sx, dy = e.offsetY - drag.sy;
       if (Math.abs(dx) + Math.abs(dy) > 4) drag.moved = true;
-      if (drag.mode !== 'build' && drag.moved) {
+      if (drag.mode !== 'build' && drag.mode !== 'extend' && drag.moved) {
         r.cam.x = drag.camX - dx / r.cam.zoom;
         r.cam.y = drag.camY - dy / r.cam.zoom;
         canvas.classList.add('panning');
@@ -118,6 +129,16 @@ export function attachInput(app) {
       app.ui.tooltip(null);
       return;
     }
+    const land = landSide(cell);
+    r.landHover = land;
+    if (land) {
+      r.ghost = null; r.hoverHandle = null;
+      canvas.classList.add('extend-land');
+      const c = app.ui.landQuote();
+      app.ui.tooltipText(`<b>Buy land: ${LAND.step} units on the ${land}</b><br>$${LAND.cost.toLocaleString('en-US')} · click to expand the lot${c.ok ? '' : `<br><span style="color:var(--bad)">${c.reason}</span>`}`, e.offsetX, e.offsetY);
+      return;
+    }
+    canvas.classList.remove('extend-land');
     const h = app.ui.tool !== 'demolish' && r.handleAt(e.offsetX, e.offsetY);
     r.hoverHandle = h || null;
     canvas.classList.toggle('extend', !!h);
@@ -146,6 +167,7 @@ export function attachInput(app) {
       else app.ui.setTool('inspect');
     }
     if (drag.mode === 'build') commit(app.ui.tool, drag.start, cell);
+    if (drag.mode === 'land' && !drag.moved) app.ui.confirmLand(drag.side);
     if (drag.mode === 'extend') {
       const s = drag.shaft;
       const { lo, hi } = extendSpan(s, drag.end, cell);
@@ -161,7 +183,7 @@ export function attachInput(app) {
     updateGhost(cell);
   });
 
-  canvas.addEventListener('pointerleave', () => { if (!drag) { r.ghost = null; app.ui.tooltip(null); } });
+  canvas.addEventListener('pointerleave', () => { if (!drag) { r.ghost = null; r.landHover = null; app.ui.tooltip(null); } });
 
   canvas.addEventListener('wheel', (e) => {
     e.preventDefault();
@@ -209,7 +231,7 @@ export function attachInput(app) {
     // Keep the camera near the lot.
     const g = app.game;
     if (g) {
-      r.cam.x = Math.max(-200, Math.min(g.lotWidth * UNIT_W + 200, r.cam.x));
+      r.cam.x = Math.max(-LAND.step * UNIT_W - 200, Math.min((g.lotWidth + LAND.step) * UNIT_W + 200, r.cam.x));
       r.cam.y = Math.max(-110 * FLOOR_H, Math.min(14 * FLOOR_H, r.cam.y));
     }
   };

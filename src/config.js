@@ -15,6 +15,7 @@ export const ELEV_SUBSTEPS = 4;     // elevator updates per tick: cars move 2 fl
 export const CAR_SPEED = 0.5;       // floors per substep (keep a divisor of 1)
 export const DOOR_TICKS = 2;        // substeps the doors stay open
 export const MAX_CARS = 8;
+export const LAND = { step: 12, cost: 250000, maxWidth: 260 };   // buy 12 more units of lot at a time
 export const EXTEND_RATE = 0.1;    // extending a shaft costs 10% of its base price per added floor
 export const SPEED_UPGRADE_RATE = 0.1; // each speed upgrade costs 10% of the base price
 export const MAX_SPEED_LV = 4;     // +25% car speed per level
@@ -104,11 +105,11 @@ export const ROOMS = {
                  desc: 'Fast, 40-person cars that stop only at lobbies and basements. Link sky lobbies to the ground.' },
   office:      { name: 'Office Suite', cat: 'Work', w: 9, cost: 25000, tier: 1, kind: 'office', occupants: 6, rent: 1100, power: 4, color: '#8fb3dd',
                  desc: '6 workers, weekdays around 9–5 with a lunch rush. Pays rent daily while leased.' },
-  officelg:    { name: 'Office Suite LG', cat: 'Work', w: 12, cost: 33000, tier: 1, kind: 'office', occupants: 8, rent: 1450, power: 5, color: '#7ea6d6',
+  officelg:    { name: 'Office Suite LG', cat: 'Work', w: 12, cost: 33000, tier: 1, kind: 'office', data: true, occupants: 8, rent: 1450, power: 5, color: '#7ea6d6',
                  desc: '33% bigger floor plate for 8 workers. Slightly cheaper per desk.' },
-  cowork:      { name: 'Co-work Hub', cat: 'Work', w: 18, cost: 60000, tier: 3, kind: 'office', flex: true, occupants: 10, rent: 2200, power: 6, color: '#77c7c0',
+  cowork:      { name: 'Co-work Hub', cat: 'Work', w: 18, cost: 60000, tier: 3, kind: 'office', data: true, flex: true, occupants: 10, rent: 2200, power: 6, color: '#77c7c0',
                  desc: '10 members on flexible hours, some on weekends too. Spreads out the rush.' },
-  datacenter:  { name: 'Data Center', cat: 'Work', w: 18, cost: 150000, tier: 3, kind: 'datacenter', rent: 4200, power: 45, color: '#3a4256',
+  datacenter:  { name: 'Data Center', cat: 'Work', w: 18, cost: 150000, tier: 3, kind: 'datacenter', data: true, rent: 4200, power: 45, color: '#3a4256',
                  desc: 'No people, huge rent, enormous constant power draw. Outages cost penalties.' },
   apartment:   { name: 'Apartment', cat: 'Living', w: 12, cost: 40000, tier: 1, kind: 'residential', occupants: 3, rent: 900, power: 2.5, color: '#e8bd8a',
                  desc: '3 renters paying daily. Prefer higher floors, quiet neighbours and a short walk to transit.' },
@@ -183,6 +184,8 @@ export const ROOMS = {
                  desc: 'CRITICAL. Ground floor or basement. Steps grid power down for the tower and distributes up to 400 kW. Without one, nothing in the tower runs: no lights, no elevators.' },
   pump:        { name: 'Water Pump Room', cat: 'Utilities', w: 12, cost: 40000, tier: 1, kind: 'pump', critical: true, serves: 60, lift: 30, upkeep: 200, power: 4, color: '#3f8fc4',
                  desc: 'CRITICAL. Supplies water to 60 rooms up to 30 floors above it; add booster pump rooms higher up. Homes, hotel rooms, restaurants, restrooms and housekeeping cannot operate without water. Needs power.' },
+  telecom:     { name: 'Telecom Room', cat: 'Utilities', w: 8, cost: 50000, tier: 1, kind: 'telecom', placement: 'low', critical: true, serves: 30, upkeep: 250, power: 3, color: '#6a5acd',
+                 desc: 'CRITICAL for business tenants. Ground floor or basement: where the fibre and carrier lines enter the building. Connects up to 30 Office Suite LG, Co-work Hub and Data Center units. Needs power.' },
   solar:       { name: 'Solar Array', cat: 'Utilities', w: 6, cost: 18000, tier: 1, kind: 'solar', placement: 'roof', color: '#3d5a80',
                  desc: 'Needs open sky above it. Produces up to 30 kW around noon.' },
   battery:     { name: 'Battery Bank', cat: 'Utilities', w: 5, cost: 45000, tier: 3, kind: 'battery', placement: 'basement', storage: 400, color: '#4f7d5c',
@@ -203,6 +206,8 @@ export const needsNightlyClean = (e) => {
 };
 
 export const WATER_KINDS = new Set(['residential', 'hotel', 'housekeeping', 'restroom']);
+// Rooms that need the building data network (a Telecom Room).
+export const needsData = (type) => !!ROOMS[type]?.data;
 export const needsWater = (type) => WATER_KINDS.has(ROOMS[type]?.kind) || ROOMS[type]?.group === 'restaurant' || type === 'restaurant';
 
 export const STALL_W = 3;            // parking stall width in units (square: 24 px wide × 24 px tall)
