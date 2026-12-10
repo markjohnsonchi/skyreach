@@ -921,7 +921,7 @@ export class UI {
         <li>A Shuttle Stop beside the B1 Parking Ramp cuts parking demand by 10% (20% once upgraded).</li>
         <li>Parking: build a Parking Ramp on floor −1, then Parking Spaces touching it or each other. A ramp directly below another opens that level: any ramp there linked by Parking Spaces works too and can lead further down.</li>
         <li>Need more room? Hover just past either edge of the lot and click to buy 12 more units of land: $250,000 the first time, $50,000 more for each purchase after that.</li>
-        <li>Office Suite LG, Co-work Hubs and Data Centers need data, produced by a Telecom Room (ground floor or basement); each supplies 30 units.</li>
+        <li>Office Suite LG, Co-work Hubs and Data Centers need data, produced by a Telecom Room (ground floor or basement); each supplies 60 units.</li>
         <li>Drag the ▲/▼ arrows on an elevator to extend it (10% of its price per floor). Right-click an elevator to buy speed upgrades or extra cars. Stairs and escalators stand in front of rooms.</li>
         <li>People take at most 3 flights of stairs (5 escalators) in a row, and change vehicles at most twice per trip.</li>
         <li>Standard elevators span 30 floors. Express elevators (Tier 3) stop only at lobbies: put sky lobbies on floors 15, 30, 45 and run local shafts from them.</li>

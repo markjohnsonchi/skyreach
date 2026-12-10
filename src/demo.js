@@ -32,7 +32,7 @@ export function buildDemo(game) {
   row(-3, 0, ['recycling'], 16);
   row(-3, 16, ['substation', 'battery', 'battery']);
   row(-1, 53, ['sushibar', 'pizzeria', 'steakhouse', 'florist'], R);
-  row(-2, 53, ['pump', 'pump', 'substation', 'telecom']);   // utilities: water for 120 rooms up to floor 28, 800 kW, data for 30 units
+  row(-2, 53, ['pump', 'pump', 'substation', 'telecom']);   // utilities: water for 120 rooms up to floor 28, 800 kW, data for 60 units
   row(1, 53, ['taqueria', 'maintenance', 'security', 'eventhall'], R);
   for (let f = 2; f <= 6; f++) {
     row(f, 0, f % 2 ? ['officelg', 'officelg', 'officelg', 'office'] : ['office', 'office', 'office', 'office', 'office'], L);

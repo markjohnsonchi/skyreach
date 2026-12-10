@@ -262,7 +262,7 @@ test('telecom: Office Suite LG, Co-work and Data Centers need the data network',
   assert(place(g, 'telecom', -1, 24, 8), 'telecom room built');
   run(g, 30);
   assert(lg.connected && cw.connected && g.data.served === 2, 'telecom connects them');
-  assert(ROOMS.telecom.serves === 30, 'one telecom room serves 30 units');
+  assert(ROOMS.telecom.serves === 60, 'one telecom room serves 60 units');
 });
 
 test('parking ramps: first on −1, then straight down; spaces link through each other', () => {
@@ -429,17 +429,17 @@ test('utility upgrades: up to two, each +50% capacity for 50% of the price', () 
   const sub = place(g, 'substation', -1, 0, 12), pump = place(g, 'pump', -1, 12, 12), tel = place(g, 'telecom', -1, 24, 8);
   for (let f = 1; f <= 20; f++) { place(g, 'apartment', f, 40, 12); place(g, 'apartment', f, 52, 12); place(g, 'apartment', f, 64, 12); place(g, 'officelg', f, 76, 12); }
   run(g, 20);
-  assert(g.power.substationCap === 400 && g.water.cap === 60 && g.data.cap === 30, 'base capacities');
+  assert(g.power.substationCap === 400 && g.water.cap === 60 && g.data.cap === 60, 'base capacities');
   for (const e of [sub, pump, tel]) e.upgraded = true;
   run(g, 20);
   assert(g.power.substationCap === 600, `substation 600 kW (${g.power.substationCap})`);
   assert(g.water.cap === 90 && g.water.served === 60, `pump serves 90 rooms (${g.water.served}/${g.water.cap})`);
-  assert(g.data.cap === 45 && g.data.served === 20, `telecom supplies 45 units (${g.data.served}/${g.data.cap})`);
+  assert(g.data.cap === 90 && g.data.served === 20, `telecom supplies 90 units (${g.data.served}/${g.data.cap})`);
   for (const e of [sub, pump, tel]) { delete e.upgraded; e.upgrades = 2; }
   run(g, 20);
-  assert(g.power.substationCap === 800 && g.water.cap === 120 && g.data.cap === 60, `second upgrade: 800 kW, 120 rooms, 60 units (${g.power.substationCap}/${g.water.cap}/${g.data.cap})`);
+  assert(g.power.substationCap === 800 && g.water.cap === 120 && g.data.cap === 120, `second upgrade: 800 kW, 120 rooms, 120 units (${g.power.substationCap}/${g.water.cap}/${g.data.cap})`);
   assert(UTILITY_UPGRADE.costRate === 0.5 && UTILITY_UPGRADE.capStep === 0.5 && UTILITY_UPGRADE.max === 2, 'two upgrades, each 50% of the price for +50%');
-  assert(ROOMS.telecom.serves === 30, 'telecom base capacity 30');
+  assert(ROOMS.telecom.serves === 60, 'telecom base capacity 60');
   const back = deserialize(serialize(g));
   assert([...back.entities.values()].filter((e) => e.upgrades === 2).length === 3, 'upgrades survive save/load');
 });
