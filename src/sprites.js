@@ -1038,7 +1038,7 @@ const SKIN = ['#e8bf9c', '#d6a682', '#b98260', '#8a5a3e', '#5f3d28', '#f0cfb2'];
 const HAIR = ['#2a2018', '#4a3424', '#8a6a42', '#1c1c1c', '#9a9a9a', '#6a3a22', '#c9a66b'];
 const CASUAL = ['#5b6f8a', '#8a5a4a', '#6f7d5a', '#a08a6a', '#4a5a6a', '#7a6a8a', '#b0a090', '#3f5f5a', '#9a6a5a', '#d0ccc4'];
 const SUITS = ['#2b3346', '#3a3d44', '#4a4f5a', '#2f3a33', '#3d3530'];
-export function drawPerson(ctx, x, y, kind, id, stress, frame) {
+function personColors(kind, id) {
   const skin = SKIN[id % SKIN.length], hair = HAIR[(id >> 2) % HAIR.length];
   let top, bottom, accent = null;
   switch (kind) {
@@ -1047,8 +1047,33 @@ export function drawPerson(ctx, x, y, kind, id, stress, frame) {
     case 'security': top = '#20252e'; bottom = '#20252e'; break;
     case 'mechanic': top = '#3a4a62'; bottom = '#3a4a62'; break;
     case 'housekeeper': top = '#cfd8d6'; bottom = '#4a5058'; break;
+    case 'barista': top = '#2f3a33'; bottom = '#2a2a2e'; accent = 'apron'; break;
+    case 'waiter': top = '#f2f2f2'; bottom = '#1c1c20'; accent = 'vest'; break;
     default: top = CASUAL[(id * 7) % CASUAL.length]; bottom = ['#3a4256', '#4a4036', '#2e2e32', '#5a5a62'][(id >> 3) % 4];
   }
+  return { skin, hair, top, bottom, accent };
+}
+
+// Someone seated on a chair facing sideways. `sip` raises a hand to the mouth (cafés, restaurants);
+// 'type0'/'type1' puts the forearms on the desk with the hands tapping (offices).
+export function drawSeated(ctx, x, y, kind, id, sip = false, facing = 1) {
+  const { skin, hair, top, bottom } = personColors(kind, id);
+  const f = (c, a, b, w, h) => { ctx.fillStyle = c; ctx.fillRect(facing > 0 ? x + a : x - a - w, y + b, w, h); };
+  f('#3a2a20', -1.6, -5.2, 3.6, 0.7); f('#3a2a20', -1.6, -9.5, 0.6, 4.3); f('#2a1e16', -1.2, -4.5, 0.4, 4.5);   // chair
+  f(bottom, -0.6, -5.8, 3.4, 1.2);                       // thighs
+  f(shade(bottom, -0.2), 2.2, -5, 1.1, 4.6); f('#151515', 2.1, -0.45, 1.6, 0.45);   // shins and shoes
+  f(top, -0.8, -10.4, 3, 4.8); f(shade(top, -0.25), 1.8, -10.2, 0.4, 4.4);         // torso
+  if (sip === 'type0' || sip === 'type1') {
+    const up = sip === 'type1' ? 0.4 : 0;
+    f(shade(top, -0.3), 1.8, -8.4, 2.6, 0.7); f(skin, 4.3, -8.6 - up, 0.8, 0.55); f(shade(skin, -0.15), 3.6, -8.4 + up * 0.5 - 0.4, 0.6, 0.5);
+  } else if (sip) { f(shade(top, -0.3), 2.1, -11.2, 0.6, 2.4); f(skin, 2.2, -12.2, 0.6, 0.8); f('#f5f5f5', 2.6, -12.6, 0.8, 1); }
+  else { f(shade(top, -0.3), 2, -9.6, 0.6, 2.8); f(skin, 2.2, -7, 1.2, 0.6); }
+  f(shade(skin, -0.12), 0.3, -11.1, 0.8, 0.8);
+  f(skin, -0.4, -13.8, 2.1, 2.8); f(hair, -0.5, -14.1, 2.3, 0.85); f('#2a1f1a', 1.1, -12.6, 0.3, 0.3);
+}
+
+export function drawPerson(ctx, x, y, kind, id, stress, frame) {
+  const { skin, hair, top, bottom, accent } = personColors(kind, id);
   const skirt = (kind === 'resident' || kind === 'guest' || kind === 'visitor') && id % 5 === 0;
   const X = x - 1.75;
   const f = (c, a, b, w, h) => { ctx.fillStyle = c; ctx.fillRect(X + a, y + b, w, h); };
@@ -1063,6 +1088,8 @@ export function drawPerson(ctx, x, y, kind, id, stress, frame) {
   f(shade(top, -0.1), 0.45, -7.1, 2.6, 0.45);
   if (accent === 'shirt') { f('#e9ebee', 1.35, -11.6, 0.8, 1.6); f(kind === 'vip' ? '#b08a2a' : '#7a2a2a', 1.6, -11.3, 0.3, 2.4); }
   if (kind === 'housekeeper') f('#ffffff', 0.6, -9.5, 2.3, 3);
+  if (accent === 'apron') { f('#c9a77a', 0.5, -10.4, 2.4, 6.5); f('#8a6a4a', 0.5, -10.4, 2.4, 0.3); }
+  if (accent === 'vest') { f('#1c1c20', 0.15, -11.4, 0.9, 4.5); f('#1c1c20', 2.4, -11.4, 0.9, 4.5); f('#7a1f1f', 1.5, -11.5, 0.5, 0.4); }
   if (kind === 'mechanic') f('#e0b14a', 0.15, -9.2, 3.2, 0.35);
   if (kind === 'security') { f('#c9a227', 0.7, -10.6, 0.5, 0.4); f('#111', 0.15, -7.4, 3.2, 0.35); }
   // arms (swing while walking) and hands

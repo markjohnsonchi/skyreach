@@ -303,6 +303,117 @@ export function buildSound(ctx, out, noise, t0) {
   clunk.connect(cg); cg.connect(out); clunk.start(tEnd); clunk.stop(tEnd + 0.32);
 }
 
+// Elevator: a two-tone arrival chime, then the doors sliding open.
+export function elevatorSound(ctx, out, noise, t0) {
+  for (const [f, dt] of [[1318.5, 0], [987.8, 0.32]]) {
+    const g = ctx.createGain();
+    for (const [mult, lvl] of [[1, 1], [2.01, 0.25], [3.02, 0.08]]) {
+      const o = osc(ctx, 'sine', f * mult), gg = ctx.createGain();
+      gg.gain.value = lvl; o.connect(gg); gg.connect(g); o.start(t0 + dt); o.stop(t0 + dt + 1.6);
+    }
+    g.gain.setValueAtTime(0.0001, t0 + dt);
+    g.gain.exponentialRampToValueAtTime(0.16, t0 + dt + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dt + 1.5);
+    g.connect(out);
+  }
+  const n = ctx.createBufferSource(); n.buffer = noise; n.loop = true;
+  const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 1.2;
+  bp.frequency.setValueAtTime(500, t0 + 0.7); bp.frequency.linearRampToValueAtTime(1400, t0 + 1.3);
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.0001, t0 + 0.7); g.gain.linearRampToValueAtTime(0.09, t0 + 0.9); g.gain.linearRampToValueAtTime(0.0001, t0 + 1.4);
+  n.connect(bp); bp.connect(g); g.connect(out); n.start(t0 + 0.7); n.stop(t0 + 1.45);
+  const thud = osc(ctx, 'sine', 90), tg = ctx.createGain();
+  tg.gain.setValueAtTime(0.0001, t0 + 1.38); tg.gain.exponentialRampToValueAtTime(0.12, t0 + 1.39); tg.gain.exponentialRampToValueAtTime(0.0001, t0 + 1.55);
+  thud.connect(tg); tg.connect(out); thud.start(t0 + 1.38); thud.stop(t0 + 1.6);
+}
+
+// Small helpers for the inspect sounds.
+function noiseVoice(ctx, out, noise, t, dur, { type = 'lowpass', freq = 800, q = 1, peak = 0.2, attack = 0.01, release = null } = {}) {
+  const n = ctx.createBufferSource(); n.buffer = noise; n.loop = true;
+  const f = ctx.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q;
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + attack);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + (release ?? dur));
+  n.connect(f); f.connect(g); g.connect(out); n.start(t, Math.random() * 0.5); n.stop(t + dur + 0.05);
+  return { f, g };
+}
+function tone(ctx, out, t, dur, freq, { type = 'sine', peak = 0.1, attack = 0.005, to = null } = {}) {
+  const o = osc(ctx, type, freq), g = ctx.createGain();
+  if (to) o.frequency.exponentialRampToValueAtTime(to, t + dur);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + attack); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g); g.connect(out); o.start(t); o.stop(t + dur + 0.02);
+  return { o, g };
+}
+
+// Toilet flush: a deep, heavy rush of water swirling down the drain, low gurgles, then the cistern refilling.
+export function flushSound(ctx, out, noise, t0) {
+  const rush = noiseVoice(ctx, out, noise, t0, 2.8, { freq: 700, q: 2.5, peak: 0.42, attack: 0.12, release: 2.8 });
+  rush.f.frequency.setValueAtTime(250, t0); rush.f.frequency.linearRampToValueAtTime(900, t0 + 0.3); rush.f.frequency.exponentialRampToValueAtTime(160, t0 + 2.6);
+  const swirl = osc(ctx, 'sine', 3.2), sg = ctx.createGain(); sg.gain.value = 180; swirl.connect(sg); sg.connect(rush.f.frequency); swirl.start(t0); swirl.stop(t0 + 2.9);
+  const rumble = tone(ctx, out, t0, 2.4, 62, { peak: 0.22, attack: 0.15, to: 44 });                 // the low body of the water
+  const wob = osc(ctx, 'sine', 4), wg = ctx.createGain(); wg.gain.value = 8; wob.connect(wg); wg.connect(rumble.o.frequency); wob.start(t0); wob.stop(t0 + 2.5);
+  for (const dt of [1.7, 1.95, 2.15, 2.3]) tone(ctx, out, t0 + dt, 0.14, 110 + Math.random() * 50, { peak: 0.12, to: 260 });   // deep gurgles
+  noiseVoice(ctx, out, noise, t0 + 2.3, 1.2, { type: 'bandpass', freq: 1500, q: 2, peak: 0.025, attack: 0.3, release: 1.2 });   // refill
+}
+
+// Office: a mechanical keyboard, deep "thock" keys at an uneven pace, ending with a heavy space bar.
+export function typingSound(ctx, out, noise, t0) {
+  let t = t0;
+  for (let k = 0; k < 18; k++) {
+    t += 0.07 + Math.random() * 0.07 + (k % 6 === 5 ? 0.14 : 0);
+    tone(ctx, out, t, 0.07, 170 + Math.random() * 40, { type: 'triangle', peak: 0.16, attack: 0.002, to: 110 });    // thock
+    noiseVoice(ctx, out, noise, t, 0.03, { type: 'bandpass', freq: 1200 + Math.random() * 500, q: 2.5, peak: 0.09, attack: 0.001, release: 0.025 });   // switch click
+    noiseVoice(ctx, out, noise, t + 0.05, 0.02, { type: 'bandpass', freq: 900, q: 3, peak: 0.03, attack: 0.001, release: 0.018 });                  // key release
+  }
+  t += 0.16;
+  tone(ctx, out, t, 0.12, 105, { type: 'triangle', peak: 0.22, attack: 0.003, to: 70 });
+  noiseVoice(ctx, out, noise, t, 0.05, { type: 'bandpass', freq: 700, q: 2, peak: 0.08, attack: 0.002, release: 0.045 });   // stabiliser rattle
+}
+
+// Parking: a car horn, a short and a long honk.
+export function honkSound(ctx, out, noise, t0) {
+  for (const [dt, len] of [[0, 0.16], [0.24, 0.42]]) {
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2200; lp.connect(out);
+    for (const f of [415, 523]) tone(ctx, lp, t0 + dt, len, f, { type: 'sawtooth', peak: 0.11, attack: 0.01 });
+  }
+}
+
+// Housekeeping: a washing machine drum churning, water sloshing in rhythm over a low motor hum.
+export function washerSound(ctx, out, noise, t0) {
+  const slosh = noiseVoice(ctx, out, noise, t0, 2.8, { freq: 600, q: 1.5, peak: 0.3, attack: 0.3, release: 2.8 });
+  const lfo = osc(ctx, 'sine', 1.3), lg = ctx.createGain(); lg.gain.value = 350; lfo.connect(lg); lg.connect(slosh.f.frequency); lfo.start(t0); lfo.stop(t0 + 2.9);
+  const amp = osc(ctx, 'sine', 1.3), ag = ctx.createGain(); ag.gain.value = 0.12; amp.connect(ag); ag.connect(slosh.g.gain); amp.start(t0); amp.stop(t0 + 2.9);
+  tone(ctx, out, t0, 2.7, 50, { type: 'sawtooth', peak: 0.04, attack: 0.3 });
+  tone(ctx, out, t0, 2.7, 100, { peak: 0.05, attack: 0.3 });
+}
+
+// Electric substation: mains hum with a buzzy edge.
+export function humSound(ctx, out, noise, t0) {
+  const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 900; lp.connect(out);
+  tone(ctx, lp, t0, 2.4, 60, { peak: 0.2, attack: 0.25 });
+  tone(ctx, lp, t0, 2.4, 120, { type: 'sawtooth', peak: 0.07, attack: 0.25 });
+  tone(ctx, lp, t0, 2.4, 180, { peak: 0.04, attack: 0.25 });
+  noiseVoice(ctx, out, noise, t0, 2.4, { type: 'bandpass', freq: 3000, q: 4, peak: 0.012, attack: 0.3, release: 2.4 });   // faint crackle
+}
+
+// Water pump: a motor whine, rushing water in the pipes and the pulse of the impeller.
+export function pumpSound(ctx, out, noise, t0) {
+  const m = tone(ctx, out, t0, 2.6, 140, { type: 'triangle', peak: 0.08, attack: 0.4 });
+  m.o.frequency.setValueAtTime(90, t0); m.o.frequency.exponentialRampToValueAtTime(150, t0 + 0.6);
+  tone(ctx, out, t0 + 0.2, 2.4, 290, { peak: 0.025, attack: 0.4 });
+  const flow = noiseVoice(ctx, out, noise, t0, 2.6, { freq: 500, q: 1, peak: 0.18, attack: 0.5, release: 2.6 });
+  const pulse = osc(ctx, 'sine', 3.2), pg = ctx.createGain(); pg.gain.value = 0.07; pulse.connect(pg); pg.connect(flow.g.gain); pulse.start(t0); pulse.stop(t0 + 2.7);
+}
+
+// Telecom room: electronic data beeps and chirps.
+export function beepSound(ctx, out, noise, t0) {
+  const notes = [1760, 2349, 1568, 2637, 1975, 2093, 1760, 2794];
+  notes.forEach((f, i) => tone(ctx, out, t0 + i * 0.11 + (i > 3 ? 0.12 : 0), 0.07, f, { type: 'square', peak: 0.07, attack: 0.003 }));
+  tone(ctx, out, t0 + 1.25, 0.25, 1200, { type: 'square', peak: 0.06, to: 2400 });                      // modem chirp
+}
+
+const INSPECT_SOUNDS = { elevator: elevatorSound, flush: flushSound, typing: typingSound, honk: honkSound, washer: washerSound, hum: humSound, pump: pumpSound, beeps: beepSound };
+
 // ---------- player ----------
 const store = {
   get(k, d) { try { const v = localStorage.getItem('skyreach.music.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
@@ -407,6 +518,17 @@ export class MusicPlayer {
     this.lastBuild = now;
     if (ctx.state !== 'running') ctx.resume();
     buildSound(ctx, this.sfxBus, this.mixer.noise, now + 0.02);
+  }
+
+  // Short sound effects played when inspecting rooms (elevator chime, toilet flush, typing).
+  playSfx(name) {
+    const fn = INSPECT_SOUNDS[name];
+    if (!fn || !this.sfxOn || !this.ensureCtx()) return;
+    const ctx = this.ctx;
+    if (ctx.state !== 'running') ctx.resume();
+    if (this.lastSfx === name && ctx.currentTime - this.lastSfxAt < 0.6) return;
+    this.lastSfx = name; this.lastSfxAt = ctx.currentTime;
+    fn(ctx, this.sfxBus, this.mixer.noise, ctx.currentTime + 0.02);
   }
 
   skip() {

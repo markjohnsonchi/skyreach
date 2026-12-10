@@ -166,7 +166,14 @@ export function attachInput(app) {
     if (!drag || !app.game) return;
     const cell = r.cellAt(e.offsetX, e.offsetY);
     canvas.classList.remove('panning');
-    if (drag.mode === 'pan-or-select' && !drag.moved) app.ui.inspect(entityAt(app.game, cell.floor, cell.ux));
+    if (drag.mode === 'pan-or-select' && !drag.moved) {
+      const ent = entityAt(app.game, cell.floor, cell.ux);
+      app.ui.inspect(ent);
+      // Inspecting makes a sound: elevators chime, restrooms flush, offices type, and so on.
+      const kind = ent && ROOMS[ent.type].kind;
+      const sfx = ent?.cars ? 'elevator' : { restroom: 'flush', office: 'typing', parking: 'honk', housekeeping: 'washer', substation: 'hum', pump: 'pump', telecom: 'beeps' }[kind] || null;
+      if (sfx) app.music?.playSfx(sfx);
+    }
     if (drag.mode === 'pan-or-cancel' && !drag.moved) {
       // Right-click on an elevator opens its options menu; elsewhere it cancels the build tool.
       const ent = entityAt(app.game, cell.floor, cell.ux);

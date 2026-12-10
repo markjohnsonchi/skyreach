@@ -1,10 +1,10 @@
 // Canvas renderer: sky, skyline, the cut-away tower, people, overlays and build previews.
-import { UNIT_W as U, FLOOR_H as H, ROOMS, TICKS_PER_DAY, TIERS, isShaft, STALL_W, stallsOf, PEDESTRIAN, LAND } from './config.js';
+import { UNIT_W as U, FLOOR_H as H, ROOMS, TICKS_PER_DAY, TIERS, isShaft, STALL_W, stallsOf, PEDESTRIAN, LAND, groupOf } from './config.js';
 import { solarExposed } from './economy.js';
 import { waitingCount, capacityOf } from './transit.js';
 import { Rng } from './rng.js';
 import { landCost } from './world.js';
-import { roomSprite, drawPerson, dirtPattern, shade, drawCarRear } from './sprites.js';
+import { roomSprite, drawPerson, drawSeated, dirtPattern, shade, drawCarRear } from './sprites.js';
 
 const SKY = [ // minute, top, horizon
   [0, '#070b1d', '#18203f'], [300, '#0d1330', '#2b2d57'], [370, '#33427a', '#f0a080'],
@@ -38,6 +38,21 @@ function isOpenNow(game, def) {
   return h >= def.open[0] && h < def.open[1];
 }
 const satColor = (s) => `hsl(${Math.round(Math.max(0, Math.min(100, s)) * 1.2)},70%,48%)`;
+
+// Desk seats for each office design (positions relative to the room, matching the sprite art):
+// where a worker sits, which way they face, and where their screen is.
+const seatCache = new Map();
+function officeSeats(room) {
+  const look = room.type === 'cowork' ? 'cw' : (room.look ?? room.id % 3) % 3, W = room.w * U, key = `${room.type}|${look}|${W}`;
+  if (seatCache.has(key)) return seatCache.get(key);
+  const seats = [], big = W >= 96;
+  if (look === 'cw') for (let x = 6; x < W - 30; x += 12) seats.push({ x: x + 9.2, facing: -1, mon: [x + 2.5, 15.5, 5, 2] });
+  else if (look === 1) { const end = W - (big ? 14 : 8); for (let x = 7; x + 6 <= end - 2; x += 10) seats.push({ x: x - 0.6, facing: 1, mon: [x + 0.8, 14.4, 3, 1.8] }); }
+  else if (look === 2) { const end = big ? W - 22 : W - 10; for (let x = 3; x + 16 <= end; x += 18) seats.push({ x: x + 16.2, facing: -1, mon: [x + 2.5, 13.5, 5, 3.4] }); }
+  else { const end = big ? W - 32 : W - 8; for (let x = 3; x + 16 <= end; x += 18) seats.push({ x: x + 16.5, facing: -1, mon: [x + 3.5, 13, 6, 4] }); }
+  seatCache.set(key, seats);
+  return seats;
+}
 
 // How a floor is signed in the building: L for the street lobby, B1, B2… below ground.
 // Plant and utility rooms work without anyone walking to them.
@@ -194,6 +209,12 @@ export class Renderer {
 
     const night = light < 0.5;
     const labels = z * H >= 34;
+    // Per-frame state for in-use animations: which staff hubs are busy, seat assignment, wall-clock time.
+    this.anim = performance.now() / 1000;
+    this.seats = new Map();
+    this.busy = new Map();
+    for (const a of game.agents) if (!a.dead && a.job) this.busy.set(a.homeId, (this.busy.get(a.homeId) || 0) + 1);
+    this.fireOn = game.jobs.some((j) => j.type === 'fire');
     // Rooms first, then stairs/escalators standing in front of them.
     for (const pass of [false, true]) for (const e of game.entities.values()) {
       if (isShaft(e) || PEDESTRIAN.has(e.type) !== pass) continue;
@@ -364,6 +385,25 @@ export class Renderer {
 
     // Live details on top of the cached sprite.
     const fy = y + H - 2;
+    // Cafés and restaurants: staff behind the counter or on the floor while open.
+    const grp = groupOf(e.type);
+    if ((grp === 'cafe' || grp === 'restaurant') && isOpenNow(game, def) && e.powered !== false && !e.fire && this.cam.zoom * H >= 22) {
+      const T = this.anim, fy0 = y + H - 2;
+      if (grp === 'cafe') {
+        const bx = x + w - 7;
+        drawPerson(ctx, bx, fy0, 'barista', e.id * 7 + 3, 0, Math.floor(T * 1.5) % 2);
+        for (let k = 0; k < 3; k++) {
+          const ph = (T * 0.6 + k / 3) % 1;
+          ctx.fillStyle = `rgba(255,255,255,${0.35 * (1 - ph)})`;
+          ctx.beginPath(); ctx.arc(bx - 4 + Math.sin(ph * 6 + k) * 0.6, fy0 - 9 - ph * 6, 0.6 + ph * 0.8, 0, 7); ctx.fill();
+        }
+      } else {
+        const span = Math.max(4, w - 20), ph = (T * 0.12 + e.id * 0.37) % 2;
+        const wx = x + 8 + (ph < 1 ? ph : 2 - ph) * span;
+        drawPerson(ctx, wx, fy0, 'waiter', e.id * 5 + 1, 0, Math.floor(T * 4) % 2);
+        ctx.fillStyle = '#c9ced6'; ctx.fillRect(wx + 1.3, fy0 - 11.2, 3, 0.5); ctx.fillStyle = '#f5f5f5'; ctx.fillRect(wx + 1.9, fy0 - 12.2, 1.8, 1);
+      }
+    }
     switch (e.type) {
       case 'escalator': {
         ctx.fillStyle = '#e9eef3';
@@ -405,6 +445,54 @@ export class Renderer {
         }
         break;
       }
+      case 'telecom':
+        // A quarter of the port lights on the patch racks slowly pulse on and off.
+        if (e.powered !== false) {
+          const T = this.anim;
+          for (const [rk, rx] of [[0, 21], [1, 31]]) {
+            if (rx + 8 > w - 10) continue;
+            let n = 0;
+            for (let yy = 6.5; yy < 22; yy += 2.2) for (let k = 0; k < 5; k++, n++) {
+              if ((n * 7 + rk * 3) % 4) continue;
+              const glow = 0.5 + 0.5 * Math.sin(T * 1.1 + n * 0.9 + rk * 2);
+              ctx.fillStyle = `rgba(${Math.round(43 + 80 * glow)},${Math.round(90 + 150 * glow)},${Math.round(58 + 102 * glow)},1)`;
+              ctx.fillRect(x + rx + 1.2 + k * 1.25, y + yy + 0.45, 0.5, 0.5);
+            }
+          }
+        }
+        break;
+      case 'housekeeping':
+        // Washers and dryers spin while the team is out cleaning.
+        if (this.busy.get(e.id) && e.powered !== false) {
+          const T = this.anim;
+          for (let i = 0; i < 3 && 2 + i * 10 + 9 <= w - 2; i++) {
+            const dx = x + 2 + i * 10 + 4.5;
+            for (const [cy, sp] of [[y + 10, 7], [y + 20, -9]]) {
+              const ang = T * sp + i;
+              ctx.fillStyle = 'rgba(40,60,80,0.75)'; ctx.beginPath(); ctx.arc(dx + Math.cos(ang) * 1.2, cy + Math.sin(ang) * 1.2, 0.9, 0, 7); ctx.fill();
+              ctx.fillStyle = 'rgba(255,255,255,0.55)'; ctx.beginPath(); ctx.arc(dx + Math.cos(ang + 3) * 1.4, cy + Math.sin(ang + 3) * 1.4, 0.45, 0, 7); ctx.fill();
+            }
+            ctx.fillStyle = (Math.floor(T * 2) + i) % 2 ? '#59e37d' : '#2e6b3c';
+            ctx.fillRect(x + 2 + i * 10 + 6.5, y + 15.2, 1, 0.5);
+            ctx.fillRect(x + 2 + i * 10 + 6.5, y + 5.2, 1, 0.5);
+          }
+        }
+        break;
+      case 'security':
+        // CCTV wall comes alive while officers are on patrol or at a fire.
+        if ((this.busy.get(e.id) || this.fireOn) && e.powered !== false) {
+          const T = this.anim, alarm = this.fireOn && Math.floor(T * 3) % 2;
+          for (let i = 0; i < 4; i++) {
+            const sx = x + 3.5 + (i % 2) * 11, sy = y + 4.5 + Math.floor(i / 2) * 7;
+            if (alarm) { ctx.fillStyle = 'rgba(230,50,40,0.45)'; ctx.fillRect(sx, sy, 9, 5); }
+            const ly = sy + ((T * 3 + i * 1.3) % 5);
+            ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.fillRect(sx, ly, 9, 0.4);
+            ctx.fillStyle = 'rgba(20,30,40,0.5)'; ctx.fillRect(sx + ((T * 4 + i * 3) % 7), sy + 2, 1.2, 2.2);   // someone on camera
+          }
+          ctx.fillStyle = Math.floor(T * 2) % 2 ? '#ff3b30' : '#5a1a16'; ctx.beginPath(); ctx.arc(x + 23.5, y + 5, 0.6, 0, 7); ctx.fill();
+          ctx.fillStyle = Math.floor(T * 5) % 3 === 0 ? '#ffd36b' : '#3a3220'; ctx.fillRect(x + 25, y + 16, 1, 1);
+        }
+        break;
       case 'eventhall':
         if (isOpenNow(game, def)) for (let i = 0; i < 6; i++) {
           ctx.fillStyle = ['rgba(255,94,168,0.5)', 'rgba(94,225,255,0.5)', 'rgba(255,224,102,0.5)'][(i + (t >> 1)) % 3];
@@ -679,6 +767,40 @@ export class Renderer {
         // Residents and guests sleep at night: don't draw them in their rooms.
         const m = game.minuteOfDay;
         if ((kind === 'residential' || kind === 'hotel') && (m < 360 || m > 1380)) continue;
+        // Office workers sit at their desks typing, with their screens scrolling; extras stand as if in a meeting.
+        if (kind === 'office' && a.homeId === room.id) {
+          const seats = officeSeats(room);
+          const idx = this.seats.get(room.id) || 0;
+          if (idx < seats.length) {
+            this.seats.set(room.id, idx + 1);
+            const st = seats[idx], rx = room.x * U, ry = -(room.floor + 1) * H;
+            const [mx, my, mw, mh] = st.mon;
+            for (let k = 0; k < 3; k++) {
+              const ly = my + ((this.anim * 1.6 + k * 1.3 + a.id * 0.7) % mh);
+              ctx.fillStyle = 'rgba(225,242,255,0.7)';
+              ctx.fillRect(rx + mx + 0.4, ry + ly, mw * (0.35 + ((a.id + k * 3) % 5) * 0.1), 0.3);
+            }
+            drawSeated(ctx, rx + st.x, -a.floor * H - 2, a.look || a.kind, a.id, Math.floor(this.anim * 7 + a.id) % 2 ? 'type1' : 'type0', st.facing);
+            continue;
+          }
+        }
+        // Café and restaurant customers sit at tables in pairs, now and then lifting a cup or fork.
+        const g2 = groupOf(room.type);
+        if (kind === 'commercial' && (g2 === 'cafe' || g2 === 'restaurant')) {
+          const idx = this.seats.get(room.id) || 0;
+          this.seats.set(room.id, idx + 1);
+          const pair = Math.floor(idx / 2), sx = room.x * U + 5 + pair * 9 + (idx % 2) * 5;
+          if (sx > room.x * U + room.w * U - (g2 === 'cafe' ? 12 : 6)) continue;   // the room is full: the rest are queueing
+          const fyy = -a.floor * H - 2;
+          if (idx % 2 === 0) {   // a small table between each pair of seats, with a cup or plate on it
+            const tx = sx + 2.2;
+            ctx.fillStyle = g2 === 'cafe' ? '#8a6a4a' : '#f2ede3'; ctx.fillRect(tx, fyy - 6.4, 3.6, 0.7);
+            ctx.fillStyle = '#4a3a2a'; ctx.fillRect(tx + 1.55, fyy - 5.7, 0.5, 5.7); ctx.fillRect(tx + 0.6, fyy - 0.4, 2.4, 0.4);
+            ctx.fillStyle = g2 === 'cafe' ? '#f5f5f5' : '#e8d9b0'; ctx.fillRect(tx + 1, fyy - 7.1, g2 === 'cafe' ? 0.9 : 1.6, 0.7);
+          }
+          drawSeated(ctx, sx, fyy, a.look || a.kind, a.id, (this.anim * 0.7 + a.id * 0.13) % 4 < 0.6, idx % 2 ? -1 : 1);
+          continue;
+        }
         drawPerson(ctx, a.x * U, -a.floor * H - 2, a.look || a.kind, a.id, a.stress, 0);
       }
     }
