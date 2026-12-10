@@ -556,6 +556,30 @@ export class Renderer {
         }
         break;
       }
+      case 'ramp': {
+        // Softly pulsing chevron lights set into the walls: green running up beside the up lane, amber running
+        // down beside the down lane.
+        const mid = w / 2, T = this.anim;
+        const lane = (wx, up, col) => {
+          for (let k = 0; k < 4; k++) {
+            const phase = (T * 0.9 - (up ? k : 3 - k) * 0.28) % 1.6;
+            const glow = Math.max(0, Math.sin(Math.max(0, phase) / 1.6 * Math.PI)) ** 2;
+            const cy = y + 20 - k * 3.6;
+            ctx.fillStyle = 'rgba(20,22,26,0.9)'; ctx.fillRect(x + wx - 1.1, cy - 1.1, 2.2, 2.2);
+            ctx.globalAlpha = 0.25 + 0.75 * glow;
+            ctx.fillStyle = col;
+            ctx.beginPath();
+            if (up) { ctx.moveTo(x + wx - 0.8, cy + 0.5); ctx.lineTo(x + wx, cy - 0.6); ctx.lineTo(x + wx + 0.8, cy + 0.5); }
+            else { ctx.moveTo(x + wx - 0.8, cy - 0.5); ctx.lineTo(x + wx, cy + 0.6); ctx.lineTo(x + wx + 0.8, cy - 0.5); }
+            ctx.closePath(); ctx.fill();
+            ctx.globalAlpha = 0.12 * glow; ctx.beginPath(); ctx.arc(x + wx, cy, 2.4, 0, 7); ctx.fill();
+            ctx.globalAlpha = 1;
+          }
+        };
+        lane(1.5, true, '#5dff8a'); lane(mid - 5.4, true, '#5dff8a');
+        lane(mid + 5.4, false, '#ffb02e'); lane(w - 1.5, false, '#ffb02e');
+        break;
+      }
       case 'shuttle': {
         // One numbered square per shuttle line on the wall (a new line with each upgrade).
         const lines = shuttleLevel(e) + 1, cols = ['#2f9e8f', '#e85d75', '#2f6fe4', '#f5a623', '#7a6fd0', '#21a36b'];
