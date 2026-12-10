@@ -221,6 +221,7 @@ function extendShaft(game, ent, lo, hi, cost, free) {
   Object.assign(ent.served, add);
   ent.floor = Math.min(ent.floor, lo);
   ent.top = Math.max(ent.top, hi);
+  floorBehindShaft(game, ent, lo, hi);
   setCells(game, ent, ent.id);
   if (!free) game.spend('construction', cost);
   invalidateRoutes(game);
@@ -254,6 +255,8 @@ export function place(game, type, floor, x, w, top = floor, { free = false } = {
   game.entities.set(ent.id, ent);
   if (!PEDESTRIAN.has(type)) setCells(game, ent, ent.id);
   const merged = mergeAdjacent(game, ent);
+  if (SHAFT_TYPES.has(type)) floorBehindShaft(game, ent);
+  else if (!PEDESTRIAN.has(type)) for (let f = lo; f <= hi; f++) bridgeGaps(game, f, merged.x, merged.w);
   if (!free) game.spend('construction', check.cost);
   if (SHAFT_TYPES.has(type) || PEDESTRIAN.has(type) || isCarvable(type) || type === 'ramp' || type === 'parking') invalidateRoutes(game);
   if (def.staff) spawnStaff(game, ent);
@@ -307,6 +310,44 @@ export function canDemolish(game, ent, ux = null) {
   return { ok: true, reason: '' };
 }
 
+// Lay free blank floor over a stretch of empty cells, joining any blank floor beside it.
+function layFloor(game, f, x, w) {
+  const fl = { id: game.nextId++, type: 'floorpanel', floor: f, x, w, builtAt: game.tick, leased: false, rentLevel: 1, sat: 70, unhappy: 0, powered: true,
+    dirty: false, pests: false, fire: false, damaged: false, customers: 0, revenueToday: 0, outageMin: 0, reasons: [] };
+  game.entities.set(fl.id, fl);
+  setCells(game, fl, fl.id);
+  return mergeAdjacent(game, fl);
+}
+
+// Fill every run of empty cells within [x, x + w) on a floor with blank floor.
+function fillEmpty(game, f, x, w) {
+  let runStart = -1;
+  for (let i = x; i <= x + w; i++) {
+    const empty = i < x + w && i >= 0 && i < game.lotWidth && !cellAt(game, f, i);
+    if (empty && runStart < 0) runStart = i;
+    if (!empty && runStart >= 0) { layFloor(game, f, runStart, i - runStart); runStart = -1; }
+  }
+}
+
+export const AUTO_BRIDGE = 8;   // gaps narrower than this between two built spaces are bridged with blank floor
+
+// After building: bridge short gaps (under AUTO_BRIDGE units) on either side of the new span, so neighbouring
+// rooms and floor areas join up into one corridor.
+function bridgeGaps(game, f, x, w) {
+  for (const dir of [-1, 1]) {
+    let i = dir < 0 ? x - 1 : x + w, n = 0;
+    while (i >= 0 && i < game.lotWidth && !cellAt(game, f, i) && n < AUTO_BRIDGE) { i += dir; n++; }
+    if (n === 0 || n >= AUTO_BRIDGE || i < 0 || i >= game.lotWidth || !cellAt(game, f, i)) continue;
+    layFloor(game, f, dir < 0 ? i + 1 : x + w, n);
+  }
+}
+
+// Elevator shafts run in front of the floors they pass: any empty space behind them gets blank floor, and short
+// gaps beside that floor are bridged too.
+export function floorBehindShaft(game, s, lo = s.floor, hi = s.top) {
+  for (let f = lo; f <= hi; f++) { fillEmpty(game, f, s.x, s.w); bridgeGaps(game, f, s.x, s.w); }
+}
+
 // Bulldoze one tile of a floor panel, splitting it; the tiles either side stay as they are.
 export function demolishTile(game, ent, ux) {
   if (ROOMS[ent.type].kind !== 'floor' || !canDemolish(game, ent, ux).ok) return false;
@@ -323,13 +364,7 @@ export function demolish(game, ent) {
   if (isShaft(ent)) ejectShaft(game, ent);
   else evictRoom(game, ent, true);
   // A demolished room becomes blank floor across its whole footprint.
-  if (leavesFloor(ent)) for (let f = ent.floor; f <= topOf(ent); f++) {
-    const fl = { id: game.nextId++, type: 'floorpanel', floor: f, x: ent.x, w: ent.w, builtAt: game.tick, leased: false, rentLevel: 1, sat: 70, unhappy: 0, powered: true,
-      dirty: false, pests: false, fire: false, damaged: false, customers: 0, revenueToday: 0, outageMin: 0, reasons: [] };
-    game.entities.set(fl.id, fl);
-    setCells(game, fl, fl.id);
-    mergeAdjacent(game, fl);
-  }
+  if (leavesFloor(ent)) for (let f = ent.floor; f <= topOf(ent); f++) layFloor(game, f, ent.x, ent.w);
   game.jobs = game.jobs.filter((j) => j.targetId !== ent.id);
   invalidateRoutes(game);
   game.dirty = true;

@@ -2,7 +2,7 @@
 import { Game } from './game.js';
 import { ROOMS, TICKS_PER_DAY, isShaft, PEDESTRIAN } from './config.js';
 import { newCar } from './transit.js';
-import { row, topOf } from './world.js';
+import { row, topOf, floorBehindShaft } from './world.js';
 import { spawnTenants, spawnGuests, spawnStaff, placeAgent } from './agents.js';
 import { refreshVenues } from './economy.js';
 
@@ -60,6 +60,7 @@ export function deserialize(json) {
       for (let x = e.x; x < e.x + e.w; x++) r[x] = e.id;
     }
   }
+  for (const e of [...game.entities.values()]) if (isShaft(e)) floorBehindShaft(game, e);   // older saves: floor behind shafts
   refreshVenues(game);
 
   const hour = (game.tick % TICKS_PER_DAY) / 60;

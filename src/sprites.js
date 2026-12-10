@@ -4,7 +4,7 @@
 import { UNIT_W as U, FLOOR_H as H, STALL_W } from './config.js';
 import { Rng } from './rng.js';
 
-export const SCALE = 5;   // 25% finer than the original 4× art density
+export const SCALE = 6.25;   // art density: 25% finer again than 5× (which was 25% finer than the original 4×)
 const cache = new Map();
 
 // ---------- colour helpers ----------
@@ -90,8 +90,13 @@ function plant(p, x, y = 24.5, big = false) {
   const { r, box } = p;
   const h = big ? 7 : 5;
   box(x, y - h + 1, 5, h - 1, '#b5653a'); r(x - 0.5, y - h + 1, 6, 1, '#c8774a');
-  r(x - 1, y - h - 6, 7, 6, '#3f8f4a'); r(x + 1, y - h - 8, 3, 3, '#56aa5f'); r(x, y - h - 4, 2, 2, '#2e6e37');
-  r(x - 1.5, y - h - 3, 1.5, 1.5, '#4a9c54'); r(x + 5.5, y - h - 5, 1.5, 1.5, '#4a9c54'); r(x + 2, y - h - 9, 1, 1, '#6fc07a');
+  // Rounded, leafy foliage: overlapping clumps shaded dark underneath and catching light on top.
+  const { circ } = p, cx = x + 2.5, top = y - h;
+  const clumps = [[-2.2, -2.2, 2.3], [2.2, -2.4, 2.3], [0, -4.2, 2.6], [-1.4, -6.2, 2], [1.6, -6.4, 2.1], [0.1, -8.1, 1.7]];
+  for (const [dx, dy, rad] of clumps) circ(cx + dx, top + dy + 0.4, rad, '#2e6e37');
+  for (const [dx, dy, rad] of clumps) circ(cx + dx, top + dy, rad * 0.88, '#3f8f4a');
+  for (const [dx, dy, rad] of clumps) circ(cx + dx - rad * 0.25, top + dy - rad * 0.3, rad * 0.5, '#56aa5f');
+  for (const [dx, dy] of [[-2.8, -3], [1.4, -5.2], [-0.8, -7.4], [2.6, -2.6]]) circ(cx + dx, top + dy, 0.45, '#7fcd88');
 }
 
 function chair(p, x, col = '#3a4a6a', facing = 1) {
@@ -1172,7 +1177,7 @@ export function roomSprite(e, night, lit) {
   if (c) return c;
   const W = e.w * U;
   const HH = flight ? H * 1.5 : ((e.top ?? e.floor) - e.floor + 1) * H;
-  c = makeCanvas(W * SCALE, HH * SCALE);
+  c = makeCanvas(Math.ceil(W * SCALE), Math.ceil(HH * SCALE));
   const ctx = c.getContext('2d');
   if (flip) { ctx.translate(W * SCALE, 0); ctx.scale(-1, 1); }
   const paint = ROOM_ART[e.type];
@@ -1181,7 +1186,7 @@ export function roomSprite(e, night, lit) {
   else shell(p, W, '#cccccc');
   if (ROOM_SIGNS[e.type]) drawRoomSign(ctx, W, ROOM_SIGNS[e.type], lit);   // named venues get a sign on the wall
   if (!OPEN_AIR.has(e.type)) finish(ctx, W, HH, { night, lit, seed: variant + e.type.length });
-  if (cache.size > 360) cache.delete(cache.keys().next().value);
+  if (cache.size > 260) cache.delete(cache.keys().next().value);   // sprites are bigger at the finer density
   cache.set(key, c);
   return c;
 }
@@ -1217,7 +1222,7 @@ const OPEN_AIR = new Set(['garden', 'spire', 'solar', 'stairs', 'escalator']);
 // Realism pass: ambient occlusion, light pools from ceiling fixtures, daylight wash, then a gentle
 // colour grade (less saturated, slightly warm) with fine grain so surfaces read as materials, not flat fills.
 function finish(c, W, HH, { night, lit, seed }) {
-  const S = SCALE, PW = W * S, PH = HH * S, FL = HH - 3.5;
+  const S = SCALE, PW = Math.ceil(W * S), PH = Math.ceil(HH * S), FL = HH - 3.5;
   const grad = (x0, y0, x1, y1, stops) => { const g = c.createLinearGradient(x0, y0, x1, y1); for (const [o, col] of stops) g.addColorStop(o, col); return g; };
   c.save();
   // Ceiling shadow, floor contact shadow and wall-corner occlusion.

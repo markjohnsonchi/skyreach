@@ -326,7 +326,8 @@ test('parking ramps: first on −1, then straight down; spaces link through each
   assert(place(g, 'parking', -2, 56, 3), 'space beside the second ramp');
   refreshVenues(g);
   assert(!r3.linked, 'not yet connected: a gap of open floor between it and the spaces');
-  assert(place(g, 'floorpanel', -1, 34, 6) && place(g, 'parking', -2, 28, 12), 'connecting spaces placed');
+  assert(g.entities.get(cellAt(g, -1, 34))?.type === 'floorpanel', 'the 6-unit gap on −1 was bridged with blank floor automatically');
+  assert(place(g, 'parking', -2, 28, 12), 'connecting spaces placed');
   refreshVenues(g);
   assert(!lone.linked, 'plain floor panels do not carry parking access');
   assert(r3.linked, 'linked through the spaces to the ramp from above');
@@ -583,6 +584,26 @@ test('maintenance: every rented unit weekly; 1 mechanic (up to 4), 10 visits a d
   until(7); until(19);
   assert(units.every((u) => !u.maintDue), 'four mechanics finish the rest the next day');
   assert(units.every((u) => g.tick - u.lastMaint < 2 * TICKS_PER_DAY), 'and the visit resets each unit\'s week');
+});
+
+test('auto blank floor: gaps under 8 units are bridged; elevators get floor behind them', () => {
+  const g = new Game('sandbox', 65);
+  place(g, 'lobby', 0, 0, 80);
+  utilities(g, 0);
+  const at = (f, x) => g.entities.get(cellAt(g, f, x));
+  place(g, 'office', 1, 0, 9);
+  place(g, 'office', 1, 16, 9);                         // 7-unit gap: bridged
+  assert(at(1, 12)?.type === 'floorpanel' && at(1, 9)?.type === 'floorpanel' && at(1, 15)?.type === 'floorpanel', 'gap of 7 filled');
+  place(g, 'office', 1, 33, 9);                         // 8-unit gap: left open
+  assert(!at(1, 28), 'gap of 8 left open');
+  const el = place(g, 'elevator', 0, 50, 4, 4);         // nothing built on floors 1–4 there yet
+  for (let f = 1; f <= 1; f++) for (let x = 50; x < 54; x++) assert(at(f, x)?.type === 'floorpanel', `floor behind the elevator on ${f}`);
+  assert(at(0, 51)?.type === 'lobby', 'the lobby behind it is left as it is');
+  assert(el.top === 4 && [2, 3, 4].every((f) => at(f, 51)?.type === 'floorpanel'), 'every floor the elevator passes has floor behind it');
+  assert(place(g, 'restroom', 1, 48, 6) && at(1, 51)?.type === 'restroom', 'rooms can be built over the floor behind an elevator');
+  // Bulldozing a single tile is respected: it is not refilled.
+  const tileOwner = at(1, 12);
+  assert(demolishTile(g, tileOwner, 12) && !at(1, 12), 'a bulldozed tile stays empty');
 });
 
 test('stairs: at most 3 flights in a row; escalators up to 5', () => {
