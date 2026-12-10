@@ -1,5 +1,5 @@
 // Power grid, market demand, leasing, satisfaction, daily accounting and tier progression.
-import { ROOMS, POWER, TICKS_PER_DAY, RENT_LEVELS, TIERS, SERVICES, MAX_TIER, isShaft, PEDESTRIAN, groupOf, stallsOf, needsWater, needsData, HOUSEKEEPING, needsNightlyClean, SECURITY, needsPatrol, DECOR_RANGE, DECOR_BONUS, PARKING_FEES, utilMult, parkSpacesOf, shuttleLevel, shuttleCutAt } from './config.js';
+import { ROOMS, POWER, TICKS_PER_DAY, RENT_LEVELS, TIERS, SERVICES, MAX_TIER, isShaft, PEDESTRIAN, groupOf, stallsOf, needsWater, needsData, HOUSEKEEPING, needsNightlyClean, SECURITY, needsPatrol, MAINTENANCE, needsMaintenance, DECOR_RANGE, DECOR_BONUS, PARKING_FEES, utilMult, parkSpacesOf, shuttleLevel, shuttleCutAt } from './config.js';
 import { findRoute, speedOf } from './transit.js';
 import { lobbyExtent, cellAt } from './world.js';
 import { spawnTenants, spawnGuests, spawnVisitor, spawnVip, evictRoom, isOpen, planDay, staffCount } from './agents.js';
@@ -315,6 +315,17 @@ function nightlyPatrols(game, hour) {
   }
 }
 
+// Each morning, rented units whose last maintenance visit was 7+ days ago go on the mechanics' list.
+// Units seen for the first time get a random point in their week, so visits spread across the days.
+function weeklyMaintenance(game) {
+  const week = MAINTENANCE.everyDays * TICKS_PER_DAY;
+  for (const e of game.entities.values()) {
+    if (isShaft(e) || PEDESTRIAN.has(e.type) || e.damaged || !needsMaintenance(e) || e.maintDue) continue;
+    if (e.lastMaint == null) e.lastMaint = game.tick - Math.floor(game.rng.next() * week);
+    if (game.tick - e.lastMaint >= week) { e.maintDue = true; e.maintDueAt = game.tick; game.addJob('maint', e.id); }
+  }
+}
+
 function conferenceNear(game, room) {
   for (const v of game.venues) if (v.type === 'conference' && v.connected !== false && v.powered !== false && !v.overdue && !v.damaged && Math.abs(v.floor - room.floor) <= 5) return true;
   return false;
@@ -420,6 +431,7 @@ export function hourly(game) {
       if (e.connected === false) { mods -= 35; reasons.push(['No data', 35]); }
       if (e.overdue && kind !== 'hotel') { mods -= 12; reasons.push(['Not cleaned last night', 12]); }
       if (e.unsecured) { mods -= 8; reasons.push(['No security patrol last night', 8]); }
+      if (e.maintDue && game.tick - (e.maintDueAt ?? game.tick) > MAINTENANCE.graceDays * TICKS_PER_DAY) { mods -= 10; reasons.push(['Maintenance overdue', 10]); }
       if (kind === 'office' && restroomNear(game, e)) mods += 5;
       if (decorNear(game, e)) mods += DECOR_BONUS;
       if (kind === 'office' && conferenceNear(game, e)) mods += 6;
@@ -464,6 +476,7 @@ export function hourly(game) {
   if (pested.length) game.notify(pested.length === 1 ? `Pests in a ${ROOMS[pested[0].type].name} on floor ${pested[0].floor}. Housekeeping needed!` : `Pests in ${pested.length} rooms that nobody cleaned. Hire more housekeepers!`, 'bad');
   nightlyHousekeeping(game, hour);
   nightlyPatrols(game, hour);
+  if (hour === 6) weeklyMaintenance(game);
   game.avgSat = satN ? satSum / satN : 70;
 
   parkCars(game);

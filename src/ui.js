@@ -1,5 +1,5 @@
 // DOM user interface: top bar, build palette, inspector, side cards, toasts and modals.
-import { ROOMS, CATEGORIES, TIERS, RENT_LEVELS, SPEEDS, POWER, MAX_CARS, SKY_LOBBY_EVERY, SERVICES, MAX_TIER, MAX_SPEED_LV, SPEED_UPGRADE_RATE, LAND, PARKING_FEES, UTILITY_UPGRADE, utilMult, utilLevel, shuttleLevel, shuttleCutAt, EXTEND_RATE, HOUSEKEEPING, needsNightlyClean, SECURITY, needsPatrol, DECOR_RANGE, DECOR_BONUS, isShaft, stallsOf } from './config.js';
+import { ROOMS, CATEGORIES, TIERS, RENT_LEVELS, SPEEDS, POWER, MAX_CARS, SKY_LOBBY_EVERY, SERVICES, MAX_TIER, MAX_SPEED_LV, SPEED_UPGRADE_RATE, LAND, PARKING_FEES, UTILITY_UPGRADE, utilMult, utilLevel, shuttleLevel, shuttleCutAt, EXTEND_RATE, HOUSEKEEPING, needsNightlyClean, SECURITY, needsPatrol, MAINTENANCE, needsMaintenance, DECOR_RANGE, DECOR_BONUS, isShaft, stallsOf } from './config.js';
 import { SCENARIOS } from './scenarios.js';
 import { tierProgress, solarExposed, decorNear } from './economy.js';
 import { canDemolish, demolish, canExpandLot, expandLot, landCost } from './world.js';
@@ -328,8 +328,10 @@ export class UI {
     if (def.staff) html += `<div class="kv"><span>Staff</span><b data-i="staff">${def.staff}</b></div><div class="kv"><span>Open jobs</span><b data-i="jobs"></b></div>`;
     if (def.maxStaff) html += `<div class="kv"><span>Capacity</span><b data-i="hkcap"></b></div>
       <div class="kv"><span>Wages</span><b data-i="wages"></b></div>
-      <div class="row"><button class="btn" data-i="hire">+ Hire ${k === 'security' ? 'officer' : 'housekeeper'} · ${money(def.hireCost)}</button><button class="btn" data-i="fire">− Let one go</button></div>
-      <div class="sub" style="margin-top:6px">${k === 'security'
+      <div class="row"><button class="btn" data-i="hire">+ Hire ${k === 'security' ? 'officer' : k === 'maintenance' ? 'mechanic' : 'housekeeper'} · ${money(def.hireCost)}</button><button class="btn" data-i="fire">− Let one go</button></div>
+      <div class="sub" style="margin-top:6px">${k === 'maintenance'
+        ? `Every rented unit (offices, homes, data centers, hotel rooms) needs a maintenance visit once every ${MAINTENANCE.everyDays} days. Mechanics work ${MAINTENANCE.start}:00–${MAINTENANCE.end}:00, one per unit, and each services up to ${MAINTENANCE.perDay} units a day. Units overdue by more than ${MAINTENANCE.graceDays} days lose 10 satisfaction.`
+        : k === 'security'
         ? `All officers work at once, one per space. Every leased office, home, data center and occupied hotel room needs a patrol each night (22:00–06:00); each officer covers up to ${SECURITY.perNight}. Spaces missed overnight lose 8 satisfaction the next day. Fires always come first.`
         : `All housekeepers work at the same time, one per room, and each cleans up to ${HOUSEKEEPING.perDay} rooms a day. Nights (22:00–08:00): every occupied office, shop, café, restaurant, home and restroom. Days (10:00–18:00): hotel rooms after checkout. Rooms missed overnight lose satisfaction or trade, restrooms close, and after a day they get pests.`}</div>`;
     if (k === 'parking') html += `<div class="kv"><span>Parking spaces</span><b>${stallsOf(e)}</b></div><div class="kv"><span>Cars parked now</span><b data-i="parked"></b></div>`;
@@ -515,6 +517,7 @@ export class UI {
       if (e.fire) chips.push(['bad', 'ON FIRE']);
       if (['office', 'residential', 'datacenter'].includes(k) && !e.damaged) chips.push(e.leased ? ['good', def.sale ? 'Sold' : 'Leased'] : ['warn', def.sale ? 'For sale' : 'For lease']);
       if (e.unsecured) chips.push(['warn', 'No security patrol last night']);
+      if (e.maintDue) chips.push([this.game.tick - (e.maintDueAt ?? this.game.tick) > MAINTENANCE.graceDays * 1440 ? 'bad' : 'warn', this.game.tick - (e.maintDueAt ?? this.game.tick) > MAINTENANCE.graceDays * 1440 ? 'Maintenance overdue' : 'Maintenance due']);
       if (k !== 'hotel' && e.overdue) chips.push(['warn', k === 'restroom' ? 'Closed: not cleaned' : 'Not cleaned last night']);
       else if (k !== 'hotel' && e.dirty) chips.push(['', 'Awaiting nightly clean']);
       if (k === 'hotel' && !e.damaged) chips.push(e.pests ? ['bad', 'Pests!'] : e.dirty ? ['warn', 'Needs cleaning'] : e.leased ? ['good', 'Occupied'] : ['', 'Vacant']);
@@ -560,12 +563,12 @@ export class UI {
       setT('solar', `${(solarExposed(this.game, e) ? POWER.solarPeak * this.game.power.sun : 0).toFixed(1)} kW`);
       const p = this.game.power;
       setT('batt', p.batteryCap ? `${Math.round(p.stored)} / ${p.batteryCap} kWh` : '—');
-      const jobType = { maintenance: 'repair', housekeeping: 'clean', security: 'fire' }[k];
+      const jobType = { maintenance: 'maint', housekeeping: 'clean', security: 'fire' }[k];
       setT('jobs', this.game.jobs.filter((j) => j.type === jobType || (k === 'security' && j.type === 'patrol')).length);
       if (ROOMS[e.type].maxStaff) {
         const n = staffCount(e), d = ROOMS[e.type];
         setT('staff', `${n} / ${d.maxStaff}`);
-        setT('hkcap', d.kind === 'security' ? `${n * SECURITY.perNight} patrols a night` : `${n * HOUSEKEEPING.perDay} rooms a day`);
+        setT('hkcap', d.kind === 'security' ? `${n * SECURITY.perNight} patrols a night` : d.kind === 'maintenance' ? `${n * MAINTENANCE.perDay} visits a day` : `${n * HOUSEKEEPING.perDay} rooms a day`);
         setT('wages', `${money(d.staffWage * n)}/day`);
         const h = q('hire'); if (h) h.disabled = n >= d.maxStaff;
         const f = q('fire'); if (f) f.disabled = n <= d.staff;
@@ -586,9 +589,12 @@ export class UI {
         : sv.need === 0 ? `not needed yet (${SERVICES[k].from}+ people)` : `${pct}% · ${sv.units} × ${ROOMS[SERVICES[k].room].name}`;
       html += `<div class="kv"><span>${sv.label}</span><b style="color:${sv.need === 0 ? 'var(--muted)' : pct >= 100 ? 'var(--good)' : pct >= 60 ? 'var(--warn)' : 'var(--bad)'}">${state}</b></div>`;
     }
-    let hk = 0, nightly = 0, overdue = 0, sec = 0, patrols = 0, unsecured = 0;
+    let hk = 0, nightly = 0, overdue = 0, sec = 0, patrols = 0, unsecured = 0, mech = 0, rented = 0, maintDue = 0;
     for (const e of g.entities.values()) {
       const kd = ROOMS[e.type].kind;
+      if (kd === 'maintenance') mech += staffCount(e);
+      if (!e.cars && needsMaintenance(e)) rented++;
+      if (e.maintDue) maintDue++;
       if (kd === 'housekeeping') hk += staffCount(e);
       if (kd === 'security') sec += staffCount(e);
       if (!e.cars && needsNightlyClean(e)) nightly++;
@@ -599,6 +605,8 @@ export class UI {
     const hkCap = hk * HOUSEKEEPING.perDay, secCap = sec * SECURITY.perNight;
     html += `<div class="kv"><span>Housekeeping (nightly)</span><b style="color:${overdue || hkCap < nightly ? 'var(--bad)' : 'var(--good)'}">${hk} staff · ${hkCap} cleans for ${nightly} rooms${overdue ? ` · ${overdue} missed` : ''}</b></div>`;
     html += `<div class="kv"><span>Security (nightly)</span><b style="color:${unsecured || secCap < patrols ? 'var(--bad)' : 'var(--good)'}">${sec} officers · ${secCap} patrols for ${patrols} spaces${unsecured ? ` · ${unsecured} missed` : ''}</b></div>`;
+    const perDay = Math.ceil(rented / MAINTENANCE.everyDays), mechCap = mech * MAINTENANCE.perDay;
+    html += `<div class="kv"><span>Maintenance (weekly)</span><b style="color:${mechCap < perDay ? 'var(--bad)' : maintDue > mechCap ? 'var(--warn)' : 'var(--good)'}">${mech} mechanic${mech === 1 ? '' : 's'} · ${mechCap}/day for ~${perDay}/day${maintDue ? ` · ${maintDue} due` : ''}</b></div>`;
     const jobs = { clean: 0, patrol: 0, fire: 0 };
     for (const j of g.jobs) if (j.type in jobs) jobs[j.type]++;
     html += `<div class="kv"><span>Open jobs: cleaning / patrols / fires</span><b>${jobs.clean} / ${jobs.patrol} / ${jobs.fire}</b></div>`;
@@ -943,7 +951,7 @@ export class UI {
         <li>Set some shafts to <b>Express</b>, serving only the lobbies. Put sky lobbies every 15 floors and run local shafts from them.</li>
         <li>Solar arrays need open sky. Batteries charge cheaply overnight and discharge at peak price (16:00–21:00).</li>
         <li>Cafés and shops next to apartments are noisy. Sky Gardens calm everyone within 3 floors.</li>
-        <li>Elevators never break down; they run whenever the tower has power. Service elevators keep staff out of tenant traffic.</li>
+        <li>Every rented unit needs a maintenance visit once every 7 days. A Maintenance Hub starts with 1 mechanic (hire up to 4); each services 10 units a day. Service elevators keep staff out of tenant traffic.</li>
       </ul>
       <div class="row" style="margin-top:16px"><button class="btn primary" data-a="back">Back</button></div>`);
     $('#modal .modal-body').onclick = (e) => { if (e.target.closest('[data-a=back]')) this.app.game ? this.showPauseMenu() : this.showStart(); };

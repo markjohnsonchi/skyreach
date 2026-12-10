@@ -34,7 +34,7 @@ export function buildDemo(game) {
   put('battery', -4, 16); put('battery', -4, 21);
   row(-1, 53, ['sushibar', 'pizzeria', 'steakhouse', 'florist'], R);
   row(-2, 53, ['pump', 'pump', 'substation', 'telecom']);   // utilities: water for 120 rooms up to floor 28, 800 kW, data for 60 units
-  row(1, 53, ['taqueria', 'security', 'eventhall'], R);
+  row(1, 53, ['taqueria', 'security', 'maintenance', 'eventhall'], R);
   for (let f = 2; f <= 6; f++) {
     row(f, 0, f % 2 ? ['officelg', 'officelg', 'officelg', 'office'] : ['office', 'office', 'office', 'office', 'office'], L);
     row(f, 53, f === 5 ? ['officelg', 'conference', 'office'] : f % 2 ? ['officelg', 'office', 'office', 'officelg'] : f === 4 ? ['office', 'datacenter', 'office'] : ['office', 'cowork', 'office', 'office'], R);
@@ -64,6 +64,7 @@ export function buildDemo(game) {
   for (const e of game.entities.values()) {
     if (e.type === 'housekeeping') while (hireStaff(game, e));
     if (e.type === 'security') { hireStaff(game, e); hireStaff(game, e); }
+    if (e.type === 'maintenance') hireStaff(game, e);
   }
 
   refreshVenues(game);

@@ -150,7 +150,7 @@ test('housekeeping: nightly cleans, 10 rooms per housekeeper per day, hire 2→6
   place(g, 'elevator', 0, 40, 4, 4);
   const offices = [];
   for (let f = 1; f <= 4; f++) for (let x = 0; x + 9 <= 36; x += 9) offices.push(place(g, 'office', f, x, 9));
-  const wc = place(g, 'restroom', 1, 36, 4);
+  const wc = place(g, 'restroom', 1, 44, 6);
   for (const o of offices) o.leased = true;   // 16 offices + 1 restroom = 17 nightly cleans
   assert(hk && staffCount(hk) === 2, 'housekeeping starts with 2');
   assert(!dismissStaff(g, hk), 'cannot go below 2');
@@ -366,7 +366,7 @@ test('restrooms: 50 uses then closed until housekeeping cleans; workers go once 
   place(g, 'lobby', 0, 0, 60);
   utilities(g, 0);
   place(g, 'elevator', 0, 50, 4, 3);
-  const wc = place(g, 'restroom', 1, 0, 4);
+  const wc = place(g, 'restroom', 1, 0, 6);
   run(g, 20);
   for (let i = 0; i < 49; i++) assert(useRestroom(g, wc), 'use ' + i);
   assert(!wc.full && useRestroom(g, wc) && wc.full, 'the 50th use closes it');
@@ -377,7 +377,7 @@ test('restrooms: 50 uses then closed until housekeeping cleans; workers go once 
   run(g, 240);
   assert(!wc.full && (wc.uses || 0) < 50, 'cleaned: open again with its count reset');
   // Every worker plans one restroom trip on a working day.
-  const off = place(g, 'office', 1, 4, 9);
+  const off = place(g, 'office', 1, 6, 9);
   off.leased = true; spawnTenants(g, off);
   const workers = g.agents.filter((a) => a.homeId === off.id);
   for (const a of workers) { a.plan = []; planDay(g, a); }
@@ -528,6 +528,29 @@ test('escalators move people 50% faster than an elevator car', () => {
   const carTicks = 5 / (0.5 * 4);   // a standard car covers 2 floors a tick: 2.5 ticks for five floors
   assert(rider.floor === 5 && ticks <= Math.ceil(carTicks / 1.5) + 1, `escalators: 5 floors in ${ticks} ticks vs ${carTicks} by elevator car`);
   void a;
+});
+
+test('maintenance: every rented unit weekly; 1 mechanic (up to 4), 10 visits a day', () => {
+  const g = new Game('sandbox', 62);
+  place(g, 'lobby', 0, 0, 70);
+  utilities(g, 0);
+  place(g, 'elevator', 0, 50, 4, 6);
+  const units = [];
+  for (let f = 1; f <= 6; f++) for (let x = 0; x + 9 <= 45; x += 9) units.push(place(g, 'office', f, x, 9));
+  for (const u of units) { u.leased = true; u.lastMaint = g.tick - 8 * TICKS_PER_DAY; }   // all 30 overdue for a visit
+  const hub = place(g, 'maintenance', 1, 56, 8);
+  assert(hub && staffCount(hub) === 1 && !dismissStaff(g, hub), 'starts with 1 mechanic, never fewer');
+  const until = (h) => { do g.step(); while (g.minuteOfDay !== h * 60 + 1); };
+  until(7);
+  assert(units.every((u) => u.maintDue), 'units 7+ days since their last visit go on the list');
+  until(19);
+  const done = units.filter((u) => !u.maintDue).length;
+  assert(done > 0 && done <= 10, `one mechanic services at most 10 a day (${done})`);
+  for (let i = 0; i < 3; i++) assert(hireStaff(g, hub), 'hire');
+  assert(!hireStaff(g, hub) && staffCount(hub) === 4, 'max 4 mechanics');
+  until(7); until(19);
+  assert(units.every((u) => !u.maintDue), 'four mechanics finish the rest the next day');
+  assert(units.every((u) => g.tick - u.lastMaint < 2 * TICKS_PER_DAY), 'and the visit resets each unit\'s week');
 });
 
 test('stairs: at most 3 flights in a row; escalators up to 5', () => {

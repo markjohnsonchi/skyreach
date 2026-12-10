@@ -781,10 +781,24 @@ export class Renderer {
     for (let f = s.floor; f <= s.top; f++) {
       if (!s.served[f]) continue;
       const fy = -(f + 1) * H;
-      ctx.fillStyle = '#8a909a'; ctx.fillRect(x + 1.5, fy + 6, w - 3, H - 8);
-      ctx.fillStyle = '#5d636e'; ctx.fillRect(x + 2, fy + 6.5, w - 4, H - 9);
-      ctx.fillStyle = '#727986'; ctx.fillRect(x + 2.5, fy + 7, (w - 5) / 2 - 0.25, H - 10); ctx.fillRect(x + w / 2 + 0.25, fy + 7, (w - 5) / 2 - 0.25, H - 10);
-      ctx.fillStyle = '#9aa1ac'; ctx.fillRect(x + 3, fy + 7, 0.5, H - 10); ctx.fillRect(x + w / 2 + 0.75, fy + 7, 0.5, H - 10);
+      // Frame: dark steel surround with a bright bevel.
+      ctx.fillStyle = '#2c3038'; ctx.fillRect(x + 1.5, fy + 6, w - 3, H - 8);
+      ctx.fillStyle = '#6a707b'; ctx.fillRect(x + 1.5, fy + 6, w - 3, 0.35);
+      ctx.fillStyle = '#1c1f25'; ctx.fillRect(x + 2, fy + 6.5, w - 4, H - 9);
+      // Two dark grey leaves with a brushed-metal finish: a soft sheen band, fine vertical grain, polished edges.
+      const dh = H - 10, lw = (w - 5) / 2 - 0.25;
+      for (const lx of [x + 2.5, x + w / 2 + 0.25]) {
+        const g2 = ctx.createLinearGradient(lx, 0, lx + lw, 0);
+        g2.addColorStop(0, '#3f444d'); g2.addColorStop(0.35, '#5d636d'); g2.addColorStop(0.55, '#4a4f58'); g2.addColorStop(0.8, '#565c66'); g2.addColorStop(1, '#3a3e46');
+        ctx.fillStyle = g2; ctx.fillRect(lx, fy + 7, lw, dh);
+        ctx.fillStyle = 'rgba(255,255,255,0.05)';
+        for (let gx = lx + 0.6; gx < lx + lw - 0.3; gx += 0.9) ctx.fillRect(gx, fy + 7, 0.15, dh);
+        const sheen = ctx.createLinearGradient(0, fy + 7, 0, fy + 7 + dh);
+        sheen.addColorStop(0, 'rgba(255,255,255,0.12)'); sheen.addColorStop(0.4, 'rgba(255,255,255,0)'); sheen.addColorStop(1, 'rgba(0,0,0,0.18)');
+        ctx.fillStyle = sheen; ctx.fillRect(lx, fy + 7, lw, dh);
+        ctx.fillStyle = 'rgba(210,216,226,0.35)'; ctx.fillRect(lx, fy + 7, 0.3, dh);
+      }
+      ctx.fillStyle = '#15171c'; ctx.fillRect(x + w / 2 - 0.25, fy + 7, 0.5, dh);
       ctx.fillStyle = '#1a1d24'; ctx.fillRect(x + w / 2 - 3, fy + 3, 6, 2.5);
       if (big) { ctx.font = '700 2.2px Inter, system-ui, sans-serif'; ctx.fillStyle = '#ffb347'; ctx.textAlign = 'center'; ctx.fillText(floorLabel(f), x + w / 2, fy + 5); ctx.textAlign = 'left'; }
       // The floor number painted large across the landing doors, readable at normal zoom.
@@ -824,32 +838,46 @@ export class Renderer {
         ctx.fillStyle = '#6b717c'; ctx.fillRect(cx + cw - 1.15, yTop, 0.3, Math.max(0, Math.min(cwY, yBot - 8) - yTop));
       }
       const body = et === 'express' ? '#c9a24a' : et === 'service' ? '#8a7a66' : '#b8bec8';
-      // Cab: crosshead, frame, lit interior.
-      ctx.fillStyle = shade(body, -0.45); ctx.fillRect(cx + 0.25, cy - 1, cw - 0.5, ch + 1.5);
-      ctx.fillStyle = shade(body, -0.15); ctx.fillRect(cx + 0.25, cy - 1, cw - 0.5, 1.5);
+      // Cab: a cutaway of the inside of the car, so riders are always visible.
+      ctx.fillStyle = shade(body, -0.55); ctx.fillRect(cx + 0.25, cy - 1, cw - 0.5, ch + 1.5);   // frame
+      ctx.fillStyle = shade(body, -0.2); ctx.fillRect(cx + 0.25, cy - 1, cw - 0.5, 1.2);          // crosshead
       const ix = cx + 1, iw = cw - 2, iy = cy + 1.5, ih = ch - 2.5;
-      ctx.fillStyle = '#fff3d0'; ctx.fillRect(ix, iy, iw, ih);
-      ctx.fillStyle = 'rgba(255,255,255,0.55)'; ctx.fillRect(ix, iy, iw, 0.5);
-      ctx.fillStyle = '#c9b48a'; ctx.fillRect(ix, iy + ih * 0.55, iw, 0.4);
-      const shown = Math.max(0, Math.min(Math.floor((iw - 1) / 3.6), c.passengers.length));
-      for (let k = 0; k < shown; k++) { const a = c.passengers[k]; drawPerson(ctx, ix + 2.2 + k * 3.6, iy + ih, a.look || a.kind, a.id, a.stress, 0); }
-      // Doors slide apart while open; a vision strip shows who is inside.
-      const open = c.door > 0 ? 0.85 : 0;
-      const dw = (iw / 2) * (1 - open);
-      if (dw > 0.1) {
-        const steel = ctx.createLinearGradient(ix, 0, ix + iw, 0);
-        steel.addColorStop(0, shade(body, -0.15)); steel.addColorStop(0.3, shade(body, 0.25)); steel.addColorStop(0.5, shade(body, -0.05)); steel.addColorStop(0.75, shade(body, 0.2)); steel.addColorStop(1, shade(body, -0.2));
-        ctx.fillStyle = steel;
-        ctx.fillRect(ix, iy, dw, ih); ctx.fillRect(ix + iw - dw, iy, dw, ih);
-        ctx.fillStyle = shade(body, 0.3); ctx.fillRect(ix + 0.4, iy + 0.5, 0.4, ih - 1); ctx.fillRect(ix + iw - dw + 0.4, iy + 0.5, 0.4, ih - 1);
-        ctx.fillStyle = shade(body, -0.3); ctx.fillRect(ix + dw - 0.3, iy, 0.3, ih); ctx.fillRect(ix + iw - 0.3, iy, 0.3, ih);
-        // Re-reveal heads through a glazed strip near the top of each door.
-        ctx.save(); ctx.beginPath(); ctx.rect(ix, iy + ih - 16.5, iw, 5); ctx.clip();
-        ctx.fillStyle = '#fff3d0'; ctx.fillRect(ix, iy + ih - 16.5, iw, 5);
-        for (let k = 0; k < shown; k++) { const a = c.passengers[k]; drawPerson(ctx, ix + 2.2 + k * 3.6, iy + ih, a.look || a.kind, a.id, a.stress, 0); }
-        ctx.fillStyle = 'rgba(150,200,235,0.35)'; ctx.fillRect(ix, iy + ih - 16.5, iw, 5);
-        ctx.restore();
-        ctx.fillStyle = shade(body, -0.35); ctx.fillRect(ix, iy + ih - 16.75, iw, 0.25); ctx.fillRect(ix, iy + ih - 11.5, iw, 0.25);
+      // Back wall panels: brushed steel (standard), walnut with brass trim (express), padded quilts (service).
+      const wall = et === 'express' ? ['#6b4a2f', '#7d5737', '#c9a24a'] : et === 'service' ? ['#7c7462', '#8a826f', '#5b5446'] : ['#aab1bb', '#bcc3cc', '#8d949e'];
+      ctx.fillStyle = wall[0]; ctx.fillRect(ix, iy, iw, ih);
+      const pw = iw / Math.max(2, Math.round(iw / 6));
+      for (let px = ix; px < ix + iw - 0.1; px += pw) {
+        ctx.fillStyle = wall[1]; ctx.fillRect(px + 0.35, iy + 2.2, pw - 0.7, ih - 4.2);
+        if (et === 'service') { ctx.fillStyle = 'rgba(0,0,0,0.12)'; for (let qy = iy + 4; qy < iy + ih - 2.5; qy += 2.5) ctx.fillRect(px + 0.35, qy, pw - 0.7, 0.2); }
+        else { ctx.fillStyle = 'rgba(255,255,255,0.08)'; ctx.fillRect(px + 0.5, iy + 2.2, 0.3, ih - 4.2); }
+        ctx.fillStyle = wall[2]; ctx.fillRect(px, iy + 2.2, 0.3, ih - 4.2);
+      }
+      // Ceiling with a light panel, and a warm pool of light falling on the wall.
+      ctx.fillStyle = shade(body, -0.35); ctx.fillRect(ix, iy, iw, 1.8);
+      ctx.fillStyle = '#fff6d8'; ctx.fillRect(ix + iw * 0.2, iy + 1.2, iw * 0.6, 0.6);
+      const pool = ctx.createLinearGradient(0, iy + 1.8, 0, iy + ih);
+      pool.addColorStop(0, 'rgba(255,240,200,0.35)'); pool.addColorStop(0.6, 'rgba(255,240,200,0.06)'); pool.addColorStop(1, 'rgba(0,0,0,0.12)');
+      ctx.fillStyle = pool; ctx.fillRect(ix, iy + 1.8, iw, ih - 1.8);
+      // Handrail across the back wall, and a call-button panel by the door.
+      ctx.fillStyle = et === 'express' ? '#e0be6a' : '#d9dde3'; ctx.fillRect(ix + 0.4, iy + ih - 7.2, iw - 0.8, 0.45);
+      ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.fillRect(ix + 0.4, iy + ih - 6.75, iw - 0.8, 0.2);
+      ctx.fillStyle = '#2d3139'; ctx.fillRect(ix + iw - 1.6, iy + ih - 11, 1.1, 3.6);
+      ctx.fillStyle = '#ffd98a'; for (let by = 0; by < 3; by++) ctx.fillRect(ix + iw - 1.3, iy + ih - 10.5 + by * 1.1, 0.5, 0.5);
+      // Floor.
+      ctx.fillStyle = et === 'express' ? '#3a2d24' : et === 'service' ? '#4a4c50' : '#5a5f68'; ctx.fillRect(ix, iy + ih - 1, iw, 1);
+      ctx.fillStyle = 'rgba(255,255,255,0.12)'; ctx.fillRect(ix, iy + ih - 1, iw, 0.2);
+      // Riders, facing out.
+      const shown = Math.max(0, Math.min(Math.floor((iw - 2) / 3.6), c.passengers.length));
+      for (let k = 0; k < shown; k++) { const a = c.passengers[k]; drawPerson(ctx, ix + 2 + k * 3.6, iy + ih - 0.8, a.look || a.kind, a.id, a.stress, 0); }
+      // Door leaves pocketed at each side; while the car travels they close to a thin seam of glass.
+      const open = c.door > 0 ? 1 : 0;
+      const jw = 0.9 + (1 - open) * 0.5;
+      ctx.fillStyle = shade(body, -0.25); ctx.fillRect(ix, iy, jw, ih); ctx.fillRect(ix + iw - jw, iy, jw, ih);
+      ctx.fillStyle = 'rgba(255,255,255,0.25)'; ctx.fillRect(ix + jw - 0.2, iy, 0.2, ih); ctx.fillRect(ix + iw - jw, iy, 0.2, ih);
+      if (!open) {
+        const glass = ctx.createLinearGradient(ix, iy, ix + iw, iy + ih);
+        glass.addColorStop(0, 'rgba(190,215,240,0.10)'); glass.addColorStop(0.45, 'rgba(255,255,255,0.03)'); glass.addColorStop(0.5, 'rgba(255,255,255,0.14)'); glass.addColorStop(0.56, 'rgba(255,255,255,0.03)'); glass.addColorStop(1, 'rgba(190,215,240,0.10)');
+        ctx.fillStyle = glass; ctx.fillRect(ix, iy, iw, ih);
       }
       ctx.fillStyle = shade(body, -0.5); ctx.fillRect(cx + 0.25, cy + ch - 0.5, cw - 0.5, 1);
       // Direction display above the doors.

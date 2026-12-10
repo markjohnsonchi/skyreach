@@ -1,11 +1,11 @@
 // People: daily plans, trips through the building, staff jobs and what happens when they arrive.
-import { TICKS_PER_DAY, WALK_SPEED, STAIR_TICKS, ESCALATOR_TICKS, WAIT_STRESS_AFTER, ROOMS, isShaft, groupOf, HOUSEKEEPING, SECURITY } from './config.js';
+import { TICKS_PER_DAY, WALK_SPEED, STAIR_TICKS, ESCALATOR_TICKS, WAIT_STRESS_AFTER, ROOMS, isShaft, groupOf, HOUSEKEEPING, SECURITY, MAINTENANCE } from './config.js';
 import { findRoute, enqueue, shaftUsable, invalidateRoutes } from './transit.js';
 import { lobbyExtent } from './world.js';
 
 const clamp100 = (v) => Math.max(0, Math.min(100, v));
 export const STAFF_KINDS = { maintenance: 'mechanic', housekeeping: 'housekeeper', security: 'security' };
-const JOB_FOR = { repair: 'mechanic', clean: 'housekeeper', fire: 'security', patrol: 'security' };
+const JOB_FOR = { repair: 'mechanic', maint: 'mechanic', clean: 'housekeeper', fire: 'security', patrol: 'security' };
 const isStaff = (a) => a.kind === 'mechanic' || a.kind === 'housekeeper' || a.kind === 'security';
 const EVENING = ['restaurant', 'cafe', 'shop', 'eventhall', 'garden', 'spire'];
 
@@ -213,7 +213,7 @@ function arrive(game, a) {
     }
   } else if (a.purpose === 'job') {
     const t = a.job?.type;
-    schedule(a, { at: now + (t === 'repair' ? 90 : t === 'fire' ? 15 : t === 'patrol' ? 8 : target.pests ? 60 : 25), act: 'finishJob' });
+    schedule(a, { at: now + (t === 'repair' ? 90 : t === 'fire' ? 15 : t === 'patrol' ? 8 : t === 'maint' ? 20 : target.pests ? 60 : 25), act: 'finishJob' });
   }
 }
 
@@ -485,6 +485,13 @@ function takeJob(game, a, now) {
     if (game.entities.get(a.homeId)?.watered === false) return;
   }
   let want = Object.keys(JOB_FOR).filter((t) => JOB_FOR[t] === a.kind);
+  if (a.kind === 'mechanic') {
+    // Mechanics work 08:00–18:00 and service up to 10 units a day.
+    if (hour < MAINTENANCE.start || hour >= MAINTENANCE.end) return;
+    const day = Math.floor(now / TICKS_PER_DAY);
+    if (a.workDay !== day) { a.workDay = day; a.maintained = 0; }
+    if (a.maintained >= MAINTENANCE.perDay) return;
+  }
   if (a.kind === 'security') {
     // Fires any time; patrols only on the night round, at most 10 per officer per night.
     const day = Math.floor(now / TICKS_PER_DAY);
@@ -501,7 +508,7 @@ function takeJob(game, a, now) {
   jobs.sort((p, q) => (q.type === 'fire') - (p.type === 'fire') || Math.abs(floorOfJob(game, p) - a.floor) - Math.abs(floorOfJob(game, q) - a.floor));
   for (const job of jobs.slice(0, 6)) {
     const target = game.entities.get(job.targetId);
-    if (!target || (job.type === 'clean' && !target.dirty) || (job.type === 'patrol' && !target.patrolDue)) { game.jobs.splice(game.jobs.indexOf(job), 1); continue; }
+    if (!target || (job.type === 'clean' && !target.dirty) || (job.type === 'patrol' && !target.patrolDue) || (job.type === 'maint' && !target.maintDue)) { game.jobs.splice(game.jobs.indexOf(job), 1); continue; }
     if (sendTo(game, a, 'job', target, floorOfJob(game, job))) { job.assigned = true; a.job = job; return; }
     job.fails = (job.fails || 0) + 1;
     job.retryAt = now + 60;
@@ -521,6 +528,7 @@ function finishJob(game, a) {
     const target = game.entities.get(job.targetId);
     if (target) {
       if (job.type === 'clean') { target.dirty = false; target.pests = false; target.overdue = false; target.uses = 0; target.full = false; a.cleaned = (a.cleaned || 0) + 1; }
+      else if (job.type === 'maint') { target.maintDue = false; target.lastMaint = game.tick; a.maintained = (a.maintained || 0) + 1; }
       else if (job.type === 'patrol') { target.patrolDue = false; target.unsecured = false; a.patrols = (a.patrols || 0) + 1; }
       else if (job.type === 'fire') {
         if (target.fire) { target.fire = false; game.notify(`Security put out the fire on floor ${target.floor}.`, 'good'); }
@@ -535,7 +543,7 @@ function finishJob(game, a) {
     if (i >= 0) game.jobs.splice(i, 1);
   }
   // Housekeepers go straight on to the next room on their list while their shift lasts.
-  if ((a.kind === 'housekeeper' || a.kind === 'security') && !a.doomed) { takeJob(game, a, game.tick); if (a.job) return; }
+  if ((a.kind === 'housekeeper' || a.kind === 'security' || a.kind === 'mechanic') && !a.doomed) { takeJob(game, a, game.tick); if (a.job) return; }
   goHome(game, a);
 }
 

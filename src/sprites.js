@@ -851,18 +851,17 @@ const ROOM_ART = {
     shell(p, W, '#e6eef1', { floor: '#9aa7ad', wainscot: false, texture: false });
     for (let y = 3; y < 23.5; y += 2) for (let x = (y % 4 ? 0 : 1); x < W; x += 2) r(x, y, 0.15, 2, '#cfdadf');
     for (let y = 3; y < 23.5; y += 2) r(0, y, W, 0.15, '#cfdadf');
-    // Two cubicles.
-    for (const x of [1, 8]) { box(x, 6, 6.5, 18, '#5f8fa6'); r(x + 5.2, 14, 0.8, 0.5, '#d9d9d9'); r(x, 6, 6.5, 0.4, '#86b2c7'); r(x + 0.5, 23.5, 5.5, 0.5, 'rgba(0,0,0,0.25)'); }
-    // Vanity, basins and mirror.
-    const vx = 16;
+    // A row of cubicles, then the vanity at the far end.
+    const vx = W - 16;
+    for (let x = 1; x + 6.5 <= vx - 1; x += 7) { box(x, 6, 6.5, 18, '#5f8fa6'); r(x + 5.2, 14, 0.8, 0.5, '#d9d9d9'); r(x, 6, 6.5, 0.4, '#86b2c7'); r(x + 0.5, 23.5, 5.5, 0.5, 'rgba(0,0,0,0.25)'); }
     if (vx + 14 <= W) {
       r(vx, 5, 14, 7, '#b9d7e8'); r(vx, 5, 14, 0.4, '#f4fbff'); r(vx + 2, 6, 3, 5, 'rgba(255,255,255,0.35)');
       box(vx, 15, 14, 2, '#e9e3d9'); r(vx + 2, 15.4, 3, 0.8, '#cfd8dc'); r(vx + 9, 15.4, 3, 0.8, '#cfd8dc');
       r(vx + 3.2, 13.5, 0.5, 1.6, '#aab'); r(vx + 10.2, 13.5, 0.5, 1.6, '#aab');
       box(vx + 1, 17, 12, 6.5, '#7d8f9c');
     }
-    // Gender-neutral pictogram sign.
-    r(W - 3.5, 7, 2.5, 3.5, '#2b3a4a'); r(W - 2.6, 7.6, 0.7, 0.7, '#fff'); r(W - 2.8, 8.5, 1.1, 1.5, '#fff');
+    // Gender-neutral pictogram sign above the cubicles.
+    r(1.5, 2.8, 2.5, 2.8, '#2b3a4a'); r(2.4, 3.2, 0.7, 0.7, '#fff'); r(2.2, 4, 1.1, 1.3, '#fff');
   },
   // ---------- Floor panels ----------
   floorpanel(p, W, o) {
