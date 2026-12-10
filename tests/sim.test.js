@@ -18,7 +18,7 @@ function test(name, fn) {
 function assert(cond, msg) { if (!cond) throw new Error(msg); }
 
 // Critical utilities under a lobby that starts at x: a substation and a water pump room in the basement.
-function utilities(g, x) { assert(place(g, 'substation', -1, x, 8) && place(g, 'pump', -1, x + 8, 6), 'utilities placed'); }
+function utilities(g, x) { assert(place(g, 'substation', -1, x, 12) && place(g, 'pump', -1, x + 12, 12), 'utilities placed'); }
 
 test('placement rules', () => {
   const g = new Game('climb', 1);
@@ -126,8 +126,8 @@ test('utilities: no substation means no power; pumps supply water within reach a
   assert(el.cars[0].floor === f0, 'elevators stop without power');
   assert(ents(g, 'apartment').every((a) => a.watered === false), 'no pump: every home is dry');
   assert(!checkPlacement(g, 'substation', 3, 20, 8).ok, 'substation must be ground floor or basement');
-  place(g, 'substation', -1, 10, 8);
-  place(g, 'pump', -1, 18, 6);
+  place(g, 'substation', -1, 10, 12);
+  place(g, 'pump', -1, 22, 12);
   run(g, 20);
   assert(!g.power.offline && ents(g, 'lobby')[0].powered, 'substation restores power');
   const apts = ents(g, 'apartment');
@@ -135,7 +135,7 @@ test('utilities: no substation means no power; pumps supply water within reach a
   for (let f = 1; f <= 29; f++) { place(g, 'apartment', f, 12, 12); place(g, 'apartment', f, 24, 12); }
   run(g, 20);
   assert(g.water.served === 60 && g.water.dry === 38, `one pump serves 60 rooms (${g.water.served}/${g.water.users})`);
-  place(g, 'pump', -1, 24, 6);
+  place(g, 'pump', -1, 34, 12);
   run(g, 20);
   assert(g.water.served === 87, `two pumps serve every home in reach (${g.water.served})`);
   for (let i = 0; i < 24; i++) run(g, 60);
@@ -194,7 +194,7 @@ test('housekeepers all work at once; an unreachable room never blocks the team',
   place(g, 'elevator', 0, 30, 4, 6);
   const hk = place(g, 'housekeeping', 1, 34, 6);
   for (let f = 1; f <= 6; f++) for (let x = 0; x + 9 <= 27; x += 9) { const o = place(g, 'office', f, x, 9); if (o) o.leased = true; }
-  const stuck = place(g, 'cafe', -1, 14, 8);           // the elevator doesn't reach the basement
+  const stuck = place(g, 'cafe', -1, 36, 10);           // the elevator doesn't reach the basement
   while (g.minuteOfDay !== 14 * 60) g.step();
   while (hireStaff(g, hk));
   while (g.minuteOfDay !== 22 * 60 + 1) g.step();
@@ -209,6 +209,21 @@ test('housekeepers all work at once; an unreachable room never blocks the team',
   }
   assert(maxBusy === 6, `all six housekeepers clean at the same time (max ${maxBusy})`);
   assert(idleWithWork < 5, `nobody idles at base while reachable rooms wait (${idleWithWork} ticks)`);
+});
+
+test('lobbies laid next to a lobby extend it instead of starting a new one', () => {
+  const g = new Game('sandbox', 71);
+  const a = place(g, 'lobby', 0, 10, 10);
+  assert(place(g, 'lobby', 0, 20, 5) === a && a.w === 15, 'extends to the right');
+  assert(place(g, 'lobby', 0, 4, 6) === a && a.x === 4 && a.w === 21, 'extends to the left');
+  place(g, 'lobby', 0, 30, 5);                                   // separate, with a gap
+  assert(ents(g, 'lobby').length === 2, 'a gap keeps lobbies apart');
+  assert(place(g, 'lobby', 0, 25, 5) === a && a.w === 31 && ents(g, 'lobby').length === 1, 'filling the gap joins both into one');
+  place(g, 'lobby2', 0, 40, 8);
+  assert(ents(g, 'lobby').length === 1 && ents(g, 'lobby2').length === 1, 'different lobby types stay separate');
+  place(g, 'elevator', 0, 14, 4, 3);
+  assert(ents(g, 'lobby').length === 2, 'an elevator still splits a lobby');
+  assert(ROOMS.substation.w === 12 && ROOMS.pump.w === 12 && ROOMS.security.w === 8 && ROOMS.housekeeping.w === 8 && ROOMS.cowork.w === 18 && ROOMS.datacenter.w === 18, 'room widths');
 });
 
 test('stairs: at most 4 flights in a row; escalators up to 7', () => {
@@ -402,7 +417,7 @@ test('Lobby - 2 FLR spans two floors, supports rooms above and is carved by elev
 test('parking: square stalls, 5 cars of demand each, filled by people present', () => {
   const g = new Game('sandbox', 31);
   place(g, 'lobby', 0, 0, 60);
-  utilities(g, 40);
+  utilities(g, 36);
   assert(!checkPlacement(g, 'parking', -1, 0, 10).ok, 'width must be whole stalls');
   const deck = place(g, 'parking', -1, 0, 30);
   assert(deck, 'ten-stall deck');

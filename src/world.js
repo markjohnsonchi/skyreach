@@ -197,11 +197,38 @@ export function place(game, type, floor, x, w, top = floor, { free = false } = {
   if (SHAFT_TYPES.has(type)) for (let f = lo; f <= hi; f++) carveLobby(game, f, x, ent.w);
   game.entities.set(ent.id, ent);
   if (!PEDESTRIAN.has(type)) setCells(game, ent, ent.id);
+  const merged = mergeAdjacent(game, ent);
   if (!free) game.spend('construction', check.cost);
   if (SHAFT_TYPES.has(type) || PEDESTRIAN.has(type) || isCarvable(type)) invalidateRoutes(game);
   if (def.staff) spawnStaff(game, ent);
   game.dirty = true;
-  return ent;
+  return merged;
+}
+
+// Lobbies and floor panels grow instead of multiplying: a new stretch laid right next to one of the same
+// type (same floor and height) joins it, so the existing lobby simply gets longer.
+const MERGES = new Set(['lobby', 'floor']);
+function mergeAdjacent(game, ent) {
+  if (!MERGES.has(ROOMS[ent.type].kind)) return ent;
+  const same = (n) => n && n !== ent && n.type === ent.type && n.floor === ent.floor && topOf(n) === topOf(ent) && !n.damaged;
+  let keep = ent;
+  const left = game.entities.get(cellAt(game, ent.floor, ent.x - 1));
+  if (same(left)) {                       // extend the existing lobby on the left
+    setCells(game, ent, 0); game.entities.delete(ent.id);
+    left.w += ent.w;
+    setCells(game, left, left.id);
+    keep = left;
+  }
+  const right = game.entities.get(cellAt(game, keep.floor, keep.x + keep.w));
+  if (right && right !== keep && right.type === keep.type && right.floor === keep.floor && topOf(right) === topOf(keep) && !right.damaged) {
+    // Keep whichever piece already existed (the right one, if the new stretch had no left neighbour).
+    const [stay, gone] = keep === ent ? [right, ent] : [keep, right];
+    setCells(game, gone, 0); game.entities.delete(gone.id);
+    stay.x = Math.min(stay.x, gone.x); stay.w += gone.w;
+    setCells(game, stay, stay.id);
+    keep = stay;
+  }
+  return keep;
 }
 
 export function canDemolish(game, ent) {

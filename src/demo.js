@@ -7,7 +7,14 @@ import { ROOMS, TICKS_PER_DAY } from './config.js';
 export function buildDemo(game) {
   const X = Math.max(0, Math.floor((game.lotWidth - 98) / 2));
   const put = (type, floor, x, top) => place(game, type, floor, X + x, ROOMS[type].w, top, { free: true });
-  const row = (floor, x, types) => { for (const t of types) { put(t, floor, x); x += ROOMS[t].w; } };
+  // Lay rooms left to right; any leftover space up to `end` becomes floor panels (decorative above ground),
+  // so every floor is complete and the floor above it is fully supported.
+  const decor = ['decorplants', 'decorart', 'decorwater', 'decorlounge', 'decorwall'];
+  const row = (floor, x, types, end) => {
+    for (const t of types) { put(t, floor, x); x += ROOMS[t].w; }
+    if (end > x) place(game, floor > 0 ? decor[(floor + (x > 50 ? 2 : 0)) % decor.length] : 'floorpanel', floor, X + x, end - x, floor, { free: true });
+  };
+  const L = 45, R = 98;   // west wing ends at the shafts; east wing at the lot edge
 
   place(game, 'lobby2', 0, X, 45, 0, { free: true });   // grand double-height lobby (floors 0–1)
   place(game, 'lobby', 0, X + 53, 45, 0, { free: true });
@@ -15,25 +22,25 @@ export function buildDemo(game) {
   const b = put('elevator', 0, 49, 14);
   
 
-  row(-1, 0, ['parking', 'parking', 'battery', 'battery']);   // 2 × 5 stalls
-  row(-2, 0, ['parking', 'recycling', 'substation']);
-  row(-1, 53, ['sushibar', 'pizzeria', 'steakhouse', 'florist']);
+  row(-1, 0, ['parking', 'parking', 'battery', 'battery'], L);   // 2 × 5 stalls
+  row(-2, 0, ['parking', 'recycling', 'substation'], L);
+  row(-1, 53, ['sushibar', 'pizzeria', 'steakhouse', 'florist'], R);
   row(-2, 53, ['pump', 'pump', 'substation']);   // utilities: water for 120 rooms up to floor 28, 800 kW in all
-  row(1, 53, ['restaurant', 'maintenance', 'security', 'eventhall']);
+  row(1, 53, ['restaurant', 'maintenance', 'security', 'eventhall'], R);
   for (let f = 2; f <= 6; f++) {
-    row(f, 0, f % 2 ? ['officelg', 'officelg', 'officelg', 'office'] : ['office', 'office', 'office', 'office', 'office']);
-    row(f, 53, f % 2 ? ['officelg', 'office', 'office', 'officelg'] : ['office', 'office', 'cowork', 'cowork']);
+    row(f, 0, f % 2 ? ['officelg', 'officelg', 'officelg', 'office'] : ['office', 'office', 'office', 'office', 'office'], L);
+    row(f, 53, f % 2 ? ['officelg', 'office', 'office', 'officelg'] : f === 4 ? ['office', 'datacenter', 'office'] : ['office', 'cowork', 'office', 'office'], R);
   }
-  row(7, 0, ['garden', 'cafe', 'bakery', 'shop', 'office']);
-  row(7, 53, ['garden', 'clinic', 'restroom', 'housekeeping', 'condo']);
+  row(7, 0, ['garden', 'cafe', 'bakery', 'shop', 'office'], L);
+  row(7, 53, ['garden', 'clinic', 'restroom', 'housekeeping', 'condo'], R);
   for (let f = 8; f <= 12; f++) {
-    row(f, 0, ['apartment', 'apartment', 'apartment', 'office']);
-    row(f, 53, ['apartment', f % 2 ? 'condo' : 'apartment', 'apartment', 'twin']);
+    row(f, 0, ['apartment', 'apartment', 'apartment', 'office'], L);
+    row(f, 53, ['apartment', f % 2 ? 'condo' : 'apartment', 'apartment', 'twin'], R);
   }
-  row(13, 0, ['twin', 'twin', 'twin', 'twin', 'twin', 'twin', 'office']);
-  row(13, 53, ['housekeeping', 'twin', 'twin', 'twin', 'twin', 'twin', 'twin']);
-  row(14, 0, ['suite', 'suite', 'suite', 'twin', 'office']);
-  row(14, 53, ['hotel', 'hotel', 'hotel', 'twin', 'twin', 'twin', 'twin', 'twin']);
+  row(13, 0, ['twin', 'twin', 'twin', 'twin', 'twin', 'twin', 'office'], L);
+  row(13, 53, ['housekeeping', 'twin', 'twin', 'twin', 'twin', 'twin', 'twin'], R);
+  row(14, 0, ['suite', 'suite', 'suite', 'twin', 'office'], L);
+  row(14, 53, ['hotel', 'hotel', 'hotel', 'twin', 'twin', 'twin', 'twin', 'twin'], R);
   row(15, 0, Array(7).fill('solar'));
   row(15, 53, Array(7).fill('solar'));
 
@@ -43,14 +50,11 @@ export function buildDemo(game) {
     b.cars.push({ ...b.cars[0], passengers: [], assigned: [] });
     for (let f = 1; f <= 6; f++) b.served[f] = false;
   }
-  // Decorative floor panels fill the 3-unit gap on the east edge of every floor.
-  const decor = ['decorplants', 'decorart', 'decorwater', 'decorlounge', 'decorwall'];
-  for (let f = 1; f <= 14; f++) place(game, decor[f % decor.length], f, X + 95, 3, f, { free: true });
   // Stairs stand in front of the rooms on the east side, one flight per floor.
   for (let f = 0; f <= 13; f++) put('stairs', f, 54);
   // Two fully staffed housekeeping teams (6 each) for ~90 nightly cleans plus hotel turnovers.
   for (const e of game.entities.values()) if (e.type === 'housekeeping') while (hireStaff(game, e));
-  game.power.gridCap = 400;
+  game.power.gridCap = 520;
 
   refreshVenues(game);
   const hour = (game.tick % TICKS_PER_DAY) / 60;
