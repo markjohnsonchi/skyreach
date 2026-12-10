@@ -1,5 +1,5 @@
 // DOM user interface: top bar, build palette, inspector, side cards, toasts and modals.
-import { ROOMS, CATEGORIES, TIERS, RENT_LEVELS, SPEEDS, POWER, MAX_CARS, SKY_LOBBY_EVERY, SERVICES, MAX_TIER, MAX_SPEED_LV, SPEED_UPGRADE_RATE, LAND, PARKING_FEES, UTILITY_UPGRADE, utilMult, utilLevel, EXTEND_RATE, HOUSEKEEPING, needsNightlyClean, SECURITY, needsPatrol, DECOR_RANGE, DECOR_BONUS, isShaft, stallsOf } from './config.js';
+import { ROOMS, CATEGORIES, TIERS, RENT_LEVELS, SPEEDS, POWER, MAX_CARS, SKY_LOBBY_EVERY, SERVICES, MAX_TIER, MAX_SPEED_LV, SPEED_UPGRADE_RATE, LAND, PARKING_FEES, UTILITY_UPGRADE, utilMult, utilLevel, shuttleLevel, EXTEND_RATE, HOUSEKEEPING, needsNightlyClean, SECURITY, needsPatrol, DECOR_RANGE, DECOR_BONUS, isShaft, stallsOf } from './config.js';
 import { SCENARIOS } from './scenarios.js';
 import { tierProgress, solarExposed, decorNear } from './economy.js';
 import { canDemolish, demolish, canExpandLot, expandLot, landCost } from './world.js';
@@ -351,8 +351,13 @@ export class UI {
         <div class="kv"><span>Upgrades</span><b>${utilLevel(e)} / ${UTILITY_UPGRADE.max}</b></div>
         <div class="row"><button class="btn" data-i="upgrade" ${utilLevel(e) >= UTILITY_UPGRADE.max ? 'disabled' : ''}>${utilLevel(e) >= UTILITY_UPGRADE.max ? 'Fully upgraded (+100% capacity)' : `⬆ Upgrade ${utilLevel(e) + 1}/${UTILITY_UPGRADE.max}: +50% capacity · ${money(cost)}`}</button></div>`;
     }
-    if (k === 'shuttle') html += `<div class="kv"><span>Parking demand cut</span><b>${Math.round((e.upgraded ? def.upgradeCut : def.parkCut) * 100)}%</b></div>
-      <div class="row"><button class="btn" data-i="shuttleup" ${e.upgraded ? 'disabled' : ''}>${e.upgraded ? 'Upgraded: 20% less parking demand' : `⬆ Upgrade to a 20% cut · ${money(def.cost)}`}</button></div>
+    if (k === 'shuttle') {
+      const lv = shuttleLevel(e), max = def.parkCuts.length - 1;
+      html += `<div class="kv"><span>Parking demand cut</span><b>${Math.round(def.parkCuts[lv] * 100)}%</b></div>
+      <div class="kv"><span>Upgrades</span><b>${lv} / ${max}</b></div>
+      <div class="row"><button class="btn" data-i="shuttleup" ${lv >= max ? 'disabled' : ''}>${lv >= max ? `Fully upgraded: ${Math.round(def.parkCuts[max] * 100)}% less parking demand` : `⬆ Upgrade ${lv + 1}/${max}: ${Math.round(def.parkCuts[lv + 1] * 100)}% cut · ${money(def.cost)}`}</button></div>`;
+    }
+    if (k === 'shuttle') html += `
       <div class="sub" style="margin-top:6px">Shuttles bring people in without cars. Several stops don't add up: the best one applies.</div>`;
     if (k === 'restroom') html += `<div class="kv"><span>Uses since last clean</span><b data-i="uses"></b></div><div class="sub" style="margin-top:6px">Workers use a restroom once a day and some visitors stop by. After ${def.uses} uses it closes until housekeeping cleans it.</div>`;
     if (k === 'conference') html += `<div class="sub" style="margin-top:6px">Offices within 5 floors (${e.floor - 5} to ${e.floor + 5}) get +6 satisfaction while it has power, data and a clean room.</div>`;
@@ -384,12 +389,14 @@ export class UI {
     };
     const su = el.querySelector('[data-i=shuttleup]');
     if (su) su.onclick = () => {
-      if (e.upgraded) return;
+      const lv = shuttleLevel(e);
+      if (lv >= def.parkCuts.length - 1) return;
       if (this.game.money < def.cost) return this.toast({ msg: 'Not enough money.', tone: 'bad' });
       this.game.spend('construction', def.cost);
-      e.upgraded = true;
+      e.upgrades = lv + 1;
+      delete e.upgraded;
       this.app.music?.playBuild();
-      this.toast({ msg: 'Shuttle Stop upgraded: parking demand cut to 20% less.', tone: 'good' });
+      this.toast({ msg: `Shuttle Stop upgraded: parking demand cut by ${Math.round(def.parkCuts[e.upgrades] * 100)}%.`, tone: 'good' });
       this.inspect(e);
     };
     const up = el.querySelector('[data-i=upgrade]');
@@ -918,7 +925,7 @@ export class UI {
         <li>Security: every leased space needs a patrol each night. A Security Office starts with 2 officers (hire up to 6); each patrols 20 spaces a night and rushes to fires.</li>
         <li>Restrooms: everyone working in the tower needs one once a day (homes and hotel rooms have their own). Each handles 50 uses, then closes until housekeeping cleans it.</li>
         <li>Parking demand: each Office Suite needs 1 space, Office Suite LG and Co-work Hubs 2, restaurants 2 (cafés none).</li>
-        <li>A Shuttle Stop beside the B1 Parking Ramp cuts parking demand by 10% (20% once upgraded).</li>
+        <li>A Shuttle Stop beside the B1 Parking Ramp cuts parking demand by 10%, and up to 30% with two upgrades.</li>
         <li>Parking: build a Parking Ramp on floor −1, then Parking Spaces touching it or each other. A ramp directly below another opens that level: any ramp there linked by Parking Spaces works too and can lead further down.</li>
         <li>Need more room? Hover just past either edge of the lot and click to buy 12 more units of land: $250,000 the first time, $50,000 more for each purchase after that.</li>
         <li>Office Suite LG, Co-work Hubs and Data Centers need data, produced by a Telecom Room (ground floor or basement); each supplies 60 units.</li>

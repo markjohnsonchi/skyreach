@@ -183,8 +183,8 @@ export const ROOMS = {
   conference:  { name: 'Conference Room', cat: 'Services', w: 18, cost: 90000, tier: 2, kind: 'conference', data: true, upkeep: 300, power: 3, color: '#8fa8c8',
                  desc: 'Shared meeting space. Offices within 5 floors get +6 satisfaction. Needs data (from a Telecom Room) and a nightly clean.' },
   shuttle:     { name: 'Shuttle Stop', cat: 'Services', w: 16, cost: 60000, tier: 2, kind: 'shuttle', placement: 'b1ramp', upkeep: 200, power: 1, color: '#2f9e8f',
-                 parkCut: 0.1, upgradeCut: 0.2,
-                 desc: 'A shuttle bus stop on B1, placed right next to the B1 Parking Ramp. Cuts the tower\'s total parking demand by 10%; upgrade (same price again) for 20%.' },
+                 parkCuts: [0.1, 0.2, 0.3],
+                 desc: 'A shuttle bus stop on B1, placed right next to the B1 Parking Ramp. Cuts the tower\'s total parking demand by 10%; two upgrades (same price again each) raise it to 20%, then 30%.' },
   restroom:    { name: 'Restrooms', cat: 'Services', w: 4, cost: 10000, tier: 1, kind: 'restroom', upkeep: 60, power: 0.3, color: '#bfe3ef',
                  uses: 50, desc: 'Everyone working in the tower needs a restroom once a day. Each restroom handles 50 uses, then closes until housekeeping cleans it. Also raises satisfaction of offices on its floor and the floors next to it. Needs water.' },
   garden:      { name: 'Sky Garden', cat: 'Services', w: 10, cost: 20000, tier: 2, kind: 'garden', upkeep: 80, power: 1, color: '#7cc47f',
@@ -222,6 +222,9 @@ export const needsPatrol = (e) => !!e.leased && ['office', 'residential', 'datac
 export const UTILITY_UPGRADE = { costRate: 0.5, capStep: 0.5, max: 2, kinds: new Set(['substation', 'pump', 'telecom']) };
 export const utilLevel = (e) => e.upgrades ?? (e.upgraded ? 1 : 0);
 export const utilMult = (e) => 1 + UTILITY_UPGRADE.capStep * utilLevel(e);
+
+// Shuttle Stop upgrade level (0–2); stops upgraded once in older saves count as level 1.
+export const shuttleLevel = (e) => e.upgrades ?? (e.upgraded ? 1 : 0);
 
 export const WATER_KINDS = new Set(['residential', 'hotel', 'housekeeping', 'restroom']);
 // Rooms that need the building data network (a Telecom Room).

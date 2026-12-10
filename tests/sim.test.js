@@ -444,7 +444,7 @@ test('utility upgrades: up to two, each +50% capacity for 50% of the price', () 
   assert([...back.entities.values()].filter((e) => e.upgrades === 2).length === 3, 'upgrades survive save/load');
 });
 
-test('shuttle stop: beside the B1 ramp only; cuts parking demand 10%, 20% upgraded', () => {
+test('shuttle stop: beside the B1 ramp only; cuts parking demand 10%, then 20% and 30% upgraded', () => {
   const g = new Game('sandbox', 58);
   place(g, 'lobby', 0, 0, 100);
   utilities(g, 76);
@@ -464,6 +464,9 @@ test('shuttle stop: beside the B1 ramp only; cuts parking demand 10%, 20% upgrad
   stop.upgraded = true;
   computeServices(g);
   assert(g.services.parking.need === Math.round(base * 0.8), `20% cut upgraded: ${g.services.parking.need} of ${base}`);
+  delete stop.upgraded; stop.upgrades = 2;
+  computeServices(g);
+  assert(g.services.parking.need === Math.round(base * 0.7), `30% cut at the second upgrade: ${g.services.parking.need} of ${base}`);
   assert(ROOMS.shuttle.cost === 60000, 'upgrade costs the same as the stop');
 });
 
