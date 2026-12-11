@@ -1778,54 +1778,110 @@ export function drawShuttleBus(ctx, bx, y, bw, line, color, lit) {
 // 'type0'/'type1' puts the forearms on the desk with the hands tapping (offices).
 export function drawSeated(ctx, x, y, kind, id, sip = false, facing = 1) {
   const { skin, hair, top, bottom } = personColors(kind, id);
-  const f = (c, a, b, w, h) => { ctx.fillStyle = c; ctx.fillRect(facing > 0 ? x + a : x - a - w, y + b, w, h); };
-  f('#3a2a20', -1.6, -5.2, 3.6, 0.7); f('#3a2a20', -1.6, -9.5, 0.6, 4.3); f('#2a1e16', -1.2, -4.5, 0.4, 4.5);   // chair
-  f(bottom, -0.6, -5.8, 3.4, 1.2);                       // thighs
-  f(shade(bottom, -0.2), 2.2, -5, 1.1, 4.6); f('#151515', 2.1, -0.45, 1.6, 0.45);   // shins and shoes
-  f(top, -0.8, -10.4, 3, 4.8); f(shade(top, -0.25), 1.8, -10.2, 0.4, 4.4);         // torso
+  const sh = shapes(ctx), F = (a) => (facing > 0 ? x + a : x - a);   // mirror horizontally for facing
+  // Chair: seat, back and a leg.
+  sh.rnd('#3a2a20', Math.min(F(-1.6), F(2)), y - 5.2, 3.6, 0.6, 0.25);
+  sh.rnd('#3a2a20', Math.min(F(-1.6), F(-1)), y - 9.6, 0.6, 4.4, 0.25);
+  sh.rnd('#2a1e16', Math.min(F(-1.2), F(-0.8)), y - 4.6, 0.4, 4.6, 0.1);
+  // Thigh, shin and shoe.
+  sh.limb(bottom, F(-0.3), y - 5.6, F(2.4), y - 5.5, 1.35, 1.15);
+  sh.limb(shade(bottom, -0.2), F(2.6), y - 5.3, F(2.75), y - 0.7, 1.05, 0.85);
+  sh.oval('#141414', F(3.05), y - 0.3, 0.95, 0.35);
+  // Torso, leaning in slightly.
+  sh.poly(top, [[F(-0.9), y - 5.4], [F(-1.05), y - 9.6], [F(-0.6), y - 10.5], [F(1.3), y - 10.5], [F(1.75), y - 9.6], [F(1.9), y - 5.4]]);
+  sh.poly(shade(top, -0.25), [[F(1.2), y - 10.5], [F(1.3), y - 10.5], [F(1.75), y - 9.6], [F(1.9), y - 5.4], [F(1.4), y - 5.4]]);
+  // Arm: typing at a desk, lifting a cup, or resting on the table.
+  const arm = shade(top, -0.3);
   if (sip === 'type0' || sip === 'type1') {
     const up = sip === 'type1' ? 0.4 : 0;
-    f(shade(top, -0.3), 1.8, -8.4, 2.6, 0.7); f(skin, 4.3, -8.6 - up, 0.8, 0.55); f(shade(skin, -0.15), 3.6, -8.4 + up * 0.5 - 0.4, 0.6, 0.5);
-  } else if (sip) { f(shade(top, -0.3), 2.1, -11.2, 0.6, 2.4); f(skin, 2.2, -12.2, 0.6, 0.8); f('#f5f5f5', 2.6, -12.6, 0.8, 1); }
-  else { f(shade(top, -0.3), 2, -9.6, 0.6, 2.8); f(skin, 2.2, -7, 1.2, 0.6); }
-  f(shade(skin, -0.12), 0.3, -11.1, 0.8, 0.8);
-  f(skin, -0.4, -13.8, 2.1, 2.8); f(hair, -0.5, -14.1, 2.3, 0.85); f('#2a1f1a', 1.1, -12.6, 0.3, 0.3);
+    sh.limb(arm, F(1.1), y - 9.8, F(2.4), y - 7.9, 0.7, 0.6); sh.limb(arm, F(2.4), y - 7.9, F(4.3), y - 8.2 - up, 0.6, 0.5);
+    sh.oval(skin, F(4.6), y - 8.3 - up, 0.38, 0.3);
+  } else if (sip) {
+    sh.limb(arm, F(1.2), y - 9.8, F(2.4), y - 7.9, 0.7, 0.6); sh.limb(arm, F(2.4), y - 7.9, F(2.5), y - 11.6, 0.6, 0.5);
+    sh.oval(skin, F(2.55), y - 11.9, 0.38, 0.38); sh.rnd('#f5f5f5', Math.min(F(2.6), F(3.5)), y - 12.8, 0.9, 1, 0.2);
+  } else {
+    sh.limb(arm, F(1.2), y - 9.8, F(2.1), y - 7.2, 0.7, 0.6); sh.limb(arm, F(2.1), y - 7.2, F(3.3), y - 6.9, 0.6, 0.5);
+    sh.oval(skin, F(3.6), y - 6.9, 0.38, 0.32);
+  }
+  sh.rnd(shade(skin, -0.14), Math.min(F(0), F(0.8)), y - 11.5, 0.8, 1.1, 0.25);
+  drawHead(ctx, sh, F(0.45), y - 12.7, skin, hair, id, kind, facing > 0 ? 1 : -1);
+}
+
+// People are drawn with simple rounded shapes (no gradients, so hundreds per frame stay cheap): an oval head with
+// ears and a hairstyle, sloped shoulders, tapered limbs and rounded shoes. 1 unit ≈ 1 world px; feet at y.
+function shapes(ctx) {
+  const poly = (col, pts) => { ctx.fillStyle = col; ctx.beginPath(); pts.forEach(([px, py], i) => (i ? ctx.lineTo(px, py) : ctx.moveTo(px, py))); ctx.closePath(); ctx.fill(); };
+  const oval = (col, cx, cy, rx, ry, rot = 0) => { ctx.fillStyle = col; ctx.beginPath(); ctx.ellipse(cx, cy, rx, ry, rot, 0, Math.PI * 2); ctx.fill(); };
+  const half = (col, cx, cy, rx, ry, a0, a1) => { ctx.fillStyle = col; ctx.beginPath(); ctx.ellipse(cx, cy, rx, ry, 0, a0, a1); ctx.closePath(); ctx.fill(); };
+  const rnd = (col, x, y, w, h, r) => { ctx.fillStyle = col; ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x, y, w, h, r); else ctx.rect(x, y, w, h); ctx.fill(); };
+  const limb = (col, x0, y0, x1, y1, w0, w1) => {   // a tapered limb from (x0,y0) to (x1,y1)
+    const dx = x1 - x0, dy = y1 - y0, L = Math.hypot(dx, dy) || 1, nx = -dy / L, ny = dx / L;
+    poly(col, [[x0 + nx * w0 / 2, y0 + ny * w0 / 2], [x1 + nx * w1 / 2, y1 + ny * w1 / 2], [x1 - nx * w1 / 2, y1 - ny * w1 / 2], [x0 - nx * w0 / 2, y0 - ny * w0 / 2]]);
+    oval(col, x1, y1, w1 / 2, w1 / 2);
+  };
+  return { poly, oval, half, rnd, limb };
+}
+
+function drawHead(ctx, sh, cx, cy, skin, hair, id, kind, facing = 0) {
+  const style = kind === 'worker' && id % 11 === 0 ? 'bald' : ['short', 'long', 'short', 'bun', 'curly', 'short'][(id >> 4) % 6];
+  if (style === 'long') sh.rnd(hair, cx - 1.25, cy - 0.8, 2.5, 1.8, 0.6);                    // hair behind the head
+  if (facing) sh.oval(shade(skin, -0.1), cx - facing * 0.3, cy + 0.1, 0.3, 0.42);           // ear (side view)
+  else { sh.oval(shade(skin, -0.1), cx - 1.05, cy + 0.1, 0.3, 0.42); sh.oval(shade(skin, -0.1), cx + 1.05, cy + 0.1, 0.3, 0.42); }
+  sh.oval(skin, cx + facing * 0.15, cy, 1.05, 1.3);                                          // face
+  sh.half(shade(skin, -0.12), cx + facing * 0.15, cy, 1.05, 1.3, -0.9, 0.9);                 // shading on one side
+  if (style !== 'bald') {
+    sh.half(hair, cx + facing * 0.05, cy - 0.15, 1.15, 1.3, Math.PI, Math.PI * 2);           // crown
+    if (style === 'curly') for (let k = -2; k <= 2; k++) sh.oval(hair, cx + k * 0.5, cy - 1.05 + Math.abs(k) * 0.18, 0.42, 0.38);
+    if (style === 'bun') sh.oval(hair, cx + facing * -0.4, cy - 1.55, 0.55, 0.5);
+    if (style === 'long') { sh.rnd(hair, cx - 1.2, cy - 0.5, 0.45, 2.2, 0.2); sh.rnd(hair, cx + 0.75, cy - 0.5, 0.45, 2.2, 0.2); }
+    else sh.poly(hair, [[cx - 1.15, cy - 0.2], [cx - 1.1, cy + 0.35], [cx - 0.85, cy - 0.45]]);
+    sh.oval('rgba(255,255,255,0.12)', cx - 0.35, cy - 1, 0.45, 0.18, -0.3);                 // sheen
+  }
+  // Eyes, brows and a hint of a smile.
+  const ex = facing ? [cx + facing * 0.55] : [cx - 0.42, cx + 0.42];
+  for (const e of ex) { sh.oval('#2a1f1a', e, cy + 0.05, 0.14, 0.17); sh.oval(shade(hair, 0.1), e, cy - 0.38, 0.24, 0.07); }
+  sh.oval(shade(skin, -0.3), cx + facing * 0.4, cy + 0.72, facing ? 0.2 : 0.3, 0.07);
 }
 
 export function drawPerson(ctx, x, y, kind, id, stress, frame) {
   const { skin, hair, top, bottom, accent } = personColors(kind, id);
+  const sh = shapes(ctx);
   const skirt = (kind === 'resident' || kind === 'guest' || kind === 'visitor') && id % 5 === 0;
-  const X = x - 1.75;
-  const f = (c, a, b, w, h) => { ctx.fillStyle = c; ctx.fillRect(X + a, y + b, w, h); };
-  const topD = shade(top, -0.28), topL = shade(top, 0.12);
-  // legs and shoes
-  const spread = frame ? 0.45 : 0;
-  if (skirt) { f(bottom, 0.45, -7, 2.6, 3.2); f(shade(bottom, -0.25), 2.55, -7, 0.5, 3.2); f(skin, 0.9 - spread, -3.8, 0.75, 3.3); f(skin, 1.85 + spread, -3.8, 0.75, 3.3); }
-  else { f(bottom, 0.55 - spread, -7, 1.15, 6.6); f(shade(bottom, -0.22), 1.85 + spread, -7, 1.15, 6.6); f(shade(bottom, 0.1), 0.55 - spread, -7, 0.3, 6.6); }
-  f('#151515', 0.35 - spread, -0.45, 1.5, 0.45); f('#151515', 1.75 + spread, -0.45, 1.5, 0.45);
-  // torso with shoulders, shading and role details
-  f(top, 0.15, -11.6, 3.2, 4.9); f(topL, 0.15, -11.6, 3.2, 0.3); f(topD, 2.85, -11.4, 0.5, 4.7);
-  f(shade(top, -0.1), 0.45, -7.1, 2.6, 0.45);
-  if (accent === 'shirt') { f('#e9ebee', 1.35, -11.6, 0.8, 1.6); f(kind === 'vip' ? '#b08a2a' : '#7a2a2a', 1.6, -11.3, 0.3, 2.4); }
-  if (kind === 'housekeeper') f('#ffffff', 0.6, -9.5, 2.3, 3);
-  if (accent === 'apron') { f('#c9a77a', 0.5, -10.4, 2.4, 6.5); f('#8a6a4a', 0.5, -10.4, 2.4, 0.3); }
-  if (accent === 'vest') { f('#1c1c20', 0.15, -11.4, 0.9, 4.5); f('#1c1c20', 2.4, -11.4, 0.9, 4.5); f('#7a1f1f', 1.5, -11.5, 0.5, 0.4); }
-  if (kind === 'mechanic') f('#e0b14a', 0.15, -9.2, 3.2, 0.35);
-  if (kind === 'security') { f('#c9a227', 0.7, -10.6, 0.5, 0.4); f('#111', 0.15, -7.4, 3.2, 0.35); }
-  // arms (swing while walking) and hands
-  const sw = frame ? 0.5 : 0;
-  f(topD, -0.4, -11.3 + sw, 0.6, 4.1); f(skin, -0.4, -7.3 + sw, 0.6, 0.7);
-  f(shade(top, -0.38), 3.3, -11.3 - sw, 0.6, 4.1); f(shade(skin, -0.15), 3.3, -7.3 - sw, 0.6, 0.7);
-  // neck, head, hair, eyes
-  f(shade(skin, -0.12), 1.35, -12.3, 0.8, 0.8);
-  f(skin, 0.7, -15, 2.1, 2.8); f(shade(skin, -0.18), 2.5, -14.8, 0.3, 2.5);
-  const longHair = (id >> 4) % 3 === 0, bald = kind === 'worker' && id % 11 === 0;
-  if (!bald) { f(hair, 0.6, -15.3, 2.3, 0.85); f(hair, 0.55, -14.6, 0.35, longHair ? 2.6 : 1.1); f(hair, 2.6, -14.6, 0.35, longHair ? 2.6 : 0.8); }
-  f('#2a1f1a', 1.15, -13.75, 0.3, 0.3); f('#2a1f1a', 2.05, -13.75, 0.3, 0.3);
-  f(shade(skin, -0.25), 1.5, -12.75, 0.6, 0.2);
-  if (kind === 'security') { f('#1b2330', 0.45, -15.6, 2.6, 0.8); f('#1b2330', 0.3, -14.9, 3.1, 0.3); }
-  if (kind === 'vip') { f('#111', 0.95, -13.95, 1.6, 0.5); }
-  if (stress > 60) { f('#e04848', 1.45, -17.6, 0.6, 1.3); f('#e04848', 1.45, -16, 0.6, 0.5); }
+  const sp = frame ? 0.45 : 0, sw = frame ? 0.55 : 0;
+  const topD = shade(top, -0.28);
+  // Shoes and legs (tapered, a little apart when walking).
+  sh.oval('#141414', x - 0.75 - sp, y - 0.3, 0.85, 0.35); sh.oval('#141414', x + 0.75 + sp, y - 0.3, 0.85, 0.35);
+  if (skirt) {
+    sh.limb(skin, x - 0.55, y - 4, x - 0.7 - sp, y - 0.6, 0.62, 0.5); sh.limb(shade(skin, -0.1), x + 0.55, y - 4, x + 0.7 + sp, y - 0.6, 0.62, 0.5);
+    sh.poly(bottom, [[x - 1.25, y - 7.2], [x + 1.25, y - 7.2], [x + 1.7, y - 3.6], [x - 1.7, y - 3.6]]);
+    sh.poly(shade(bottom, -0.22), [[x + 0.4, y - 7.2], [x + 1.25, y - 7.2], [x + 1.7, y - 3.6], [x + 0.7, y - 3.6]]);
+  } else {
+    sh.limb(bottom, x - 0.6, y - 7, x - 0.7 - sp, y - 0.55, 1.2, 0.85);
+    sh.limb(shade(bottom, -0.2), x + 0.6, y - 7, x + 0.7 + sp, y - 0.55, 1.2, 0.85);
+  }
+  // Arms swinging behind the body on the far side.
+  sh.limb(shade(top, -0.38), x + 1.45, y - 10.9, x + 1.75, y - 7.4 - sw, 0.72, 0.55); sh.oval(shade(skin, -0.15), x + 1.78, y - 7.1 - sw, 0.36, 0.38);
+  // Torso: sloped shoulders, slight taper to the waist.
+  sh.poly(top, [[x - 1.55, y - 10.6], [x - 1.1, y - 11.55], [x + 1.1, y - 11.55], [x + 1.55, y - 10.6], [x + 1.35, y - 7], [x - 1.35, y - 7]]);
+  sh.poly(topD, [[x + 0.75, y - 11.55], [x + 1.1, y - 11.55], [x + 1.55, y - 10.6], [x + 1.35, y - 7], [x + 0.9, y - 7]]);
+  sh.rnd(shade(skirt ? top : bottom, -0.15), x - 1.35, y - 7.5, 2.7, 0.5, 0.2);              // belt / waistband
+  if (accent === 'shirt') {
+    sh.poly('#e9ebee', [[x - 0.55, y - 11.55], [x + 0.55, y - 11.55], [x, y - 10.2]]);
+    sh.poly(kind === 'vip' ? '#b08a2a' : '#7a2a2a', [[x - 0.2, y - 11.3], [x + 0.2, y - 11.3], [x + 0.32, y - 8.9], [x, y - 8.5], [x - 0.32, y - 8.9]]);
+  }
+  if (kind === 'housekeeper') sh.rnd('#ffffff', x - 1.05, y - 9.8, 2.1, 3, 0.4);
+  if (accent === 'apron') { sh.rnd('#c9a77a', x - 1.15, y - 10.6, 2.3, 6.6, 0.4); sh.poly('#8a6a4a', [[x - 1.15, y - 10.6], [x - 0.9, y - 11.5], [x - 0.7, y - 11.5], [x - 0.85, y - 10.6]]); }
+  if (accent === 'vest') { sh.poly('#1c1c20', [[x - 1.55, y - 10.6], [x - 1.1, y - 11.55], [x - 0.35, y - 11.55], [x - 0.15, y - 8], [x - 1.35, y - 7.4]]); sh.poly('#1c1c20', [[x + 1.55, y - 10.6], [x + 1.1, y - 11.55], [x + 0.35, y - 11.55], [x + 0.15, y - 8], [x + 1.35, y - 7.4]]); sh.oval('#7a1f1f', x - 0.25, y - 11.35, 0.3, 0.18); sh.oval('#7a1f1f', x + 0.25, y - 11.35, 0.3, 0.18); }
+  if (kind === 'mechanic') { sh.rnd('#e0b14a', x - 1.45, y - 9.4, 2.9, 0.4, 0.1); sh.rnd('#e0b14a', x - 1.4, y - 8.2, 2.8, 0.3, 0.1); }
+  if (kind === 'security') { sh.poly('#c9a227', [[x - 0.95, y - 10.7], [x - 0.45, y - 10.7], [x - 0.45, y - 10.1], [x - 0.7, y - 9.85], [x - 0.95, y - 10.1]]); sh.rnd('#111', x - 1.4, y - 7.6, 2.8, 0.45, 0.1); }
+  // Near arm and hand.
+  sh.limb(topD, x - 1.45, y - 10.9, x - 1.75, y - 7.4 + sw, 0.78, 0.6); sh.oval(skin, x - 1.78, y - 7.1 + sw, 0.38, 0.4);
+  // Neck and head.
+  sh.rnd(shade(skin, -0.14), x - 0.4, y - 12.4, 0.8, 1.1, 0.25);
+  drawHead(ctx, sh, x, y - 13.7, skin, hair, id, kind);
+  if (kind === 'security') { sh.half('#1b2330', x, y - 14.55, 1.25, 0.9, Math.PI, Math.PI * 2); sh.rnd('#1b2330', x - 1.5, y - 14.75, 3, 0.4, 0.2); sh.oval('#c9a227', x, y - 15, 0.25, 0.2); }
+  if (kind === 'vip') sh.rnd('#111', x - 0.95, y - 13.95, 1.9, 0.45, 0.2);
+  if (stress > 60) { sh.rnd('#e04848', x - 0.3, y - 17.9, 0.6, 1.4, 0.3); sh.oval('#e04848', x, y - 16.1, 0.32, 0.32); }
 }
 
 // Dirt texture for the underground (also painted at double density).
