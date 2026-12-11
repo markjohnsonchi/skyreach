@@ -622,41 +622,39 @@ export class Renderer {
         }
         break;
       case 'recycling': {
-        // Garbage bags pile up through the day and the floor is full by evening; a collection truck backs into
-        // the bay at 06:00, the bags are loaded and it leaves by 06:40.
+        // Every morning from 06:00 to 07:00 a big metal recycling truck backs into the truck bay to collect.
         const m = game.minuteOfDay, fl = y + 51.5, bx = w * 0.5, dx = w - 26;
-        let frac;
-        if (m < 360 || m >= 1080) frac = 1;
-        else if (m < 380) frac = 1 - (m - 360) / 20;
-        else if (m < 400) frac = 0;
-        else frac = Math.min(1, (m - 400) / (1080 - 400));
-        const spots = [];
-        for (let row = 0; row < 3; row++) for (let i = 0; i < 16 - row * 2; i++) spots.push([x + 2.5 + row * 1.8 + i * 3.7, fl - 3.2 - row * 2.7]);
-        for (let i = 0; i < 4; i++) spots.push([x + bx + 30 + (i % 2) * 3.4, fl - 3.2 - Math.floor(i / 2) * 2.7]);
-        const n = Math.round(frac * spots.length);
-        for (let i = 0; i < n; i++) {
-          const [bxp, byp] = spots[i], hue = (e.id * 7 + i * 13) % 5;
-          const col = hue === 0 ? '#2f5d3a' : hue === 1 ? '#3a6fa0' : '#1c1d21';
-          ctx.fillStyle = col; ctx.beginPath(); ctx.ellipse(bxp + 2, byp + 1.8, 2.1, 1.75, 0, 0, 7); ctx.fill();
-          ctx.fillStyle = 'rgba(255,255,255,0.18)'; ctx.beginPath(); ctx.ellipse(bxp + 1.3, byp + 1.1, 0.8, 0.5, -0.5, 0, 7); ctx.fill();
-          ctx.fillStyle = col; ctx.fillRect(bxp + 1.6, byp - 0.5, 0.8, 0.8);                    // tied neck
-          ctx.fillStyle = '#e8c22a'; ctx.fillRect(bxp + 1.5, byp - 0.1, 1, 0.25);               // tie
-        }
-        // Collection truck in the bay.
-        if (dx > bx + 30 && m >= 345 && m < 400) {
-          const open = Math.min(1, (m - 345) / 5, (400 - m) / 5);
+        if (dx > bx + 30 && m >= 360 && m < 420) {
+          const open = Math.min(1, (m - 360) / 5, (420 - m) / 5);   // roller door rolls up, then down again
           const top = y + 26, bh = fl - top;
-          ctx.fillStyle = '#121316'; ctx.fillRect(x + dx, top + bh * (1 - open), 22, bh * open);
+          ctx.fillStyle = '#101114'; ctx.fillRect(x + dx, top + bh * (1 - open), 22, bh * open);
           ctx.save(); ctx.beginPath(); ctx.rect(x + dx, top + bh * (1 - open), 22, bh * open); ctx.clip();
-          const tx = x + dx + 2, ty = fl - 21;
-          ctx.fillStyle = '#e9ece8'; ctx.fillRect(tx, ty, 18, 19);                                // box body (rear)
-          ctx.fillStyle = '#2f8a4a'; ctx.fillRect(tx, ty + 6, 18, 3);
-          ctx.fillStyle = '#ffffff'; ctx.font = '700 1.8px Inter, system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.fillText('RECYCLE', tx + 9, ty + 8.2); ctx.textAlign = 'left';
-          ctx.fillStyle = '#b9bdb8'; ctx.fillRect(tx + 8.9, ty + 1, 0.3, 17);                  // rear door split
-          ctx.fillStyle = '#9aa09a'; for (const hx of [tx + 1.5, tx + 15.5]) ctx.fillRect(hx, ty + 11, 1, 4);
-          ctx.fillStyle = '#d23b2e'; ctx.fillRect(tx + 0.5, ty + 15.5, 1.6, 1.6); ctx.fillRect(tx + 15.9, ty + 15.5, 1.6, 1.6);
-          ctx.fillStyle = '#3a3d42'; ctx.fillRect(tx - 0.5, ty + 18.5, 19, 1.4);                 // bumper
-          ctx.fillStyle = '#1a1a1a'; ctx.fillRect(tx + 1, ty + 19.9, 3.2, 1.1); ctx.fillRect(tx + 13.8, ty + 19.9, 3.2, 1.1);
+          const tx = x + dx + 0.6, tw = 20.8, ty = top + 1, th = fl - ty - 1.2;
+          // Brushed-steel rear loader body with ribbed side panels.
+          const steel = ctx.createLinearGradient(tx, 0, tx + tw, 0);
+          steel.addColorStop(0, '#7c838c'); steel.addColorStop(0.25, '#c9cfd6'); steel.addColorStop(0.5, '#a9b0b8'); steel.addColorStop(0.8, '#d3d8de'); steel.addColorStop(1, '#727982');
+          ctx.fillStyle = steel; ctx.fillRect(tx, ty, tw, th);
+          ctx.fillStyle = 'rgba(0,0,0,0.12)'; for (let k = 1; k < 7; k++) ctx.fillRect(tx + k * (tw / 7), ty + 1, 0.35, th * 0.45);
+          ctx.fillStyle = '#5d646d'; ctx.fillRect(tx, ty, tw, 1); ctx.fillRect(tx, ty + th * 0.47, tw, 0.8);
+          // Green recycling band with the chasing-arrows mark.
+          ctx.fillStyle = '#2f8a4a'; ctx.fillRect(tx, ty + th * 0.3, tw, 2.6);
+          const cx = tx + tw / 2, cy = ty + th * 0.3 + 1.3;
+          ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 0.35;
+          for (let k = 0; k < 3; k++) { const a0 = k * 2.09 + 0.3; ctx.beginPath(); ctx.arc(cx, cy, 0.95, a0, a0 + 1.5); ctx.stroke(); }
+          // Rear hopper: a dark loading mouth with the packer blade sweeping while the crew loads.
+          const hy = ty + th * 0.55, hh = th * 0.3;
+          ctx.fillStyle = '#4a5058'; ctx.fillRect(tx + 1.2, hy - 0.6, tw - 2.4, hh + 1.2);
+          ctx.fillStyle = '#16181c'; ctx.fillRect(tx + 2, hy, tw - 4, hh);
+          if (m >= 368 && m < 412) { const sweep = (Math.sin(this.anim * 1.6) + 1) / 2; ctx.fillStyle = '#8a9098'; ctx.fillRect(tx + 2, hy + sweep * (hh - 1.2), tw - 4, 1.2); }
+          ctx.fillStyle = '#e8c22a'; for (let k = 0; k < 6; k++) ctx.fillRect(tx + 2 + k * ((tw - 4) / 6), hy + hh + 0.6, (tw - 4) / 12, 0.7);   // hazard lip
+          // Hydraulic rams, lights, bumper, mud flaps and tyres.
+          ctx.fillStyle = '#3a3f46'; ctx.fillRect(tx + 0.3, ty + th * 0.48, 0.8, th * 0.4); ctx.fillRect(tx + tw - 1.1, ty + th * 0.48, 0.8, th * 0.4);
+          const blink = Math.floor(this.anim * 2) % 2;
+          ctx.fillStyle = '#ffb02e'; ctx.fillRect(tx + 1, ty + 1.6, 1.4, 0.9); ctx.fillRect(tx + tw - 2.4, ty + 1.6, 1.4, 0.9);
+          ctx.fillStyle = blink ? '#ff3b30' : '#8a1d17'; ctx.fillRect(tx + 0.6, fl - 4.8, 1.8, 1.5); ctx.fillRect(tx + tw - 2.4, fl - 4.8, 1.8, 1.5);
+          ctx.fillStyle = '#2c3036'; ctx.fillRect(tx - 0.4, fl - 3.2, tw + 0.8, 1.3);
+          ctx.fillStyle = '#111'; ctx.fillRect(tx + 1.2, fl - 1.9, 3.6, 1.9); ctx.fillRect(tx + tw - 4.8, fl - 1.9, 3.6, 1.9);
+          ctx.fillStyle = '#1d1f23'; ctx.fillRect(tx + 1.6, fl - 1.9, 2.6, 1.6); ctx.fillRect(tx + tw - 4.2, fl - 1.9, 2.6, 1.6);
           ctx.restore();
         }
         break;

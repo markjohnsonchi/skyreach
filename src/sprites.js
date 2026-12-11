@@ -328,123 +328,65 @@ const ROOM_ART = {
   twin(p, W, o) { hotelRoom(p, W, o, 2); },
   suite(p, W, o) { hotelRoom(p, W, o, 3); },
 
-  // ---- Café & quick eats ----
-  cafe(p, W, o) {
-    const { r, box } = p;
-    shell(p, W, '#f6e3c7', { floor: '#3d2b22', wainscot: false });
-    for (let x = 0; x < W; x += 4) r(x, 24.5, 2, 1.5, (x / 4) % 2 ? '#2a1d17' : '#efe5d4');
-    counter(p, 2, 22, '#6d3d26', '#a8693f');
-    box(5, 10.5, 6, 5, '#b0b6bd'); r(6, 11.5, 4, 2, '#3a3a3a'); r(7, 14, 0.5, 1.5, '#555'); r(9, 14, 0.5, 1.5, '#555');
-    r(14, 13.5, 2, 2, '#ffffff'); r(17, 13.5, 2, 2, '#f2d0a4'); r(20, 13, 3, 2.5, '#e9c38a');
-    menuBoard(p, 4, 4, 18, 6);
-    for (let x = 30; x + 8 <= W - 2; x += 14) { table(p, x, 9, '#fff3e4'); chair(p, x - 3, '#a8693f', 1); chair(p, x + 9, '#a8693f', -1); pendant(p, x + 2.5, o.lit, '#e9a07a'); }
-  },
-  bakery(p, W, o) {
-    const { r, box, circ } = p;
-    shell(p, W, '#fbeedd', { floor: '#c9a27a', wainscot: false });
-    for (let x = 0; x < W; x += 4) { r(x, 2.5, 2, 2, '#d94b4b'); r(x + 2, 2.5, 2, 2, '#ffffff'); }
-    box(W - 18, 5, 14, 11, '#8c5a3c'); circ(W - 11, 11, 4, '#3a2418'); if (o.lit) circ(W - 11, 12, 2.5, '#ff9a3c'); r(W - 18, 4.5, 14, 1, '#6b4530');
-    box(3, 15, W - 24, 9.5, '#efe5d4'); r(3.5, 15.5, W - 25, 3.5, 'rgba(200,230,255,0.55)');
-    for (let x = 5; x < W - 24; x += 4) { circ(x + 1.5, 17.5, 1.5, o.rnd.pick(['#d9a066', '#c9853f', '#f2d0a4'])); r(x + 0.5, 17, 2, 0.5, '#f7e3c0'); }
-    shelfWall(p, 3, W - 24, ['#d9a066', '#c9853f', '#b06a2a', '#f2d0a4'], o.rnd, [5]);
-  },
-  juicebar(p, W, o) {
-    const { r, box, circ } = p;
-    shell(p, W, '#dff3d0', { floor: '#2f6f3a', wainscot: false, texture: false });
-    for (let x = 0; x < W; x += 3) for (let y = 3; y < 15; y += 3) r(x + 0.25, y + 0.25, 2.5, 2.5, (x + y) % 6 ? '#c8ebb2' : '#b2e09a');
-    counter(p, 2, W - 4, '#4f9a52', '#f5f5f5');
-    box(5, 11, 3, 4.5, '#dfe7ec'); r(5.5, 12, 2, 2.5, '#ff8c42'); box(10, 11, 3, 4.5, '#dfe7ec'); r(10.5, 12, 2, 2.5, '#9be37d');
-    for (let x = 16; x < W - 4; x += 3) circ(x, 14.5, 1, o.rnd.pick(['#ff8c42', '#ffd166', '#e63946', '#9be37d']));
-    r(3, 4, W - 6, 4, '#ff8c42'); r(4, 5, W - 8, 0.5, '#fff3e4'); r(4, 6.5, (W - 8) * 0.6, 0.5, '#fff3e4');
-  },
-  noodlebar(p, W, o) {
-    const { r, box, circ } = p;
-    shell(p, W, '#3a1f1a', { floor: '#2a1712', wainscot: false });
-    for (let x = 0; x < W; x += 2) r(x, 3, 1, 13, '#43241e');
-    counter(p, 2, W - 4, '#7a3b2a', '#c9a27a');
-    for (let x = 6; x < W - 4; x += 8) { r(x, 20, 3, 1, '#c9a27a'); r(x + 1.25, 21, 0.5, 3.5, '#555'); }
-    for (let x = 8; x < W - 6; x += 14) { r(x + 1.75, 2, 0.5, 2, '#222'); circ(x + 2, 6.5, 2.5, '#d6332a'); r(x + 0.5, 4.5, 3, 0.5, '#ffd166'); r(x + 0.5, 8.5, 3, 0.5, '#ffd166'); if (o.lit) circ(x + 2, 6.5, 1.2, '#ff7a5a'); }
-    box(4, 10, 6, 5, '#888'); r(5, 8.5, 1, 1.5, 'rgba(255,255,255,0.6)'); r(7, 7.5, 1, 2, 'rgba(255,255,255,0.5)');
-    box(12, 10.5, 5, 4.5, '#999');
-    for (let x = 2; x < W - 2; x += 6) r(x, 2.5, 5, 3, '#1d3557');
-  },
-  burger(p, W, o) {
-    const { r, box } = p;
-    shell(p, W, '#fff4dc', { floor: '#c0392b', wainscot: false });
-    for (let x = 0; x < W; x += 4) r(x, 24.5, 2, 1.5, (x / 4) % 2 ? '#ffffff' : '#c0392b');
-    r(0, 2.5, W, 3, '#d62828'); r(0, 5.5, W, 1, '#fcbf49');
-    for (let x = 4; x + 10 <= 40; x += 12) { box(x, 7.5, 10, 5.5, '#2b2b2b'); r(x + 1, 8.5, 4, 3, o.lit ? '#ffd166' : '#a08040'); r(x + 6, 8.5, 3, 0.5, '#eee'); r(x + 6, 10, 2, 0.5, '#eee'); }
-    counter(p, 2, 38, '#d62828', '#eeeeee');
-    r(8, 13.5, 3, 2, '#3a3a3a'); r(26, 13.5, 3, 2, '#3a3a3a');
-    for (let x = 46; x + 16 <= W - 2; x += 20) { box(x, 15, 2, 9.5, '#b02020'); box(x + 14, 15, 2, 9.5, '#b02020'); r(x + 2, 19.5, 12, 1.5, '#e63946'); table(p, x + 4, 8, '#f5f5f5'); }
-  },
-  tearoom(p, W, o) {
-    const { r, box, circ } = p;
-    shell(p, W, '#e9def5', { floor: '#8f7fae' });
-    for (let x = 2; x < W; x += 4) for (let y = 4; y < 16; y += 4) r(x + ((y / 4) % 2) * 2, y, 0.5, 0.5, '#c9b6e4');
-    shelfWall(p, 3, 18, ['#ffffff', '#f6d9e3', '#cde8f6', '#e9c38a'], o.rnd, [5, 9.5]);
-    for (let x = 26; x + 9 <= W - 2; x += 16) {
-      table(p, x, 9, '#ffffff', '#f6d9e3');
-      circ(x + 4.5, 17.2, 1.3, '#ffffff'); r(x + 5.6, 16.6, 1.2, 0.5, '#ffffff'); r(x + 3, 15.8, 3, 0.5, '#e9c38a');
-      chair(p, x - 3, '#c9b6e4', 1); chair(p, x + 9, '#c9b6e4', -1);
-    }
-    box(4, 17, 16, 7.5, '#a77fd0'); r(5, 15, 3, 2, '#f6d9e3'); r(9, 14.5, 3, 2.5, '#fff3e4'); r(13, 15, 3, 2, '#e9c38a');
-    pendant(p, W / 2, o.lit, '#f6d9e3');
-  },
-
   // ---- Shops ----
   shop(p, W, o) {
-    const { r, box, circ } = p;
-    shell(p, W, '#fbe4ec', { floor: '#e9e9ef', wainscot: false });
+    // Fashion boutique: chrome rails of hanging shirts, dresses and coats (shaped, shaded fabric with seams and
+    // folds), shoes beneath, a dressed mannequin and the till.
+    const { r, box, circ, c, S } = p;
+    shell(p, W, '#f6e3e8', { floor: '#ece8e4', wainscot: false });
+    for (let x = 1; x < W; x += 9) { r(x, 4, 7, 0.2, '#e8cdd4'); r(x, 4, 0.2, 18, '#ecd3d9'); }               // wall panel moulding
     lamps(p, W, o.lit, 12);
-    for (let x = 3; x + 12 <= W - 14; x += 15) {
-      r(x, 7, 12, 0.5, '#8c8c8c'); r(x, 7, 0.5, 17.5, '#8c8c8c'); r(x + 11.5, 7, 0.5, 17.5, '#8c8c8c');
-      for (let k = 0; k < 4; k++) { const c = o.rnd.pick(['#ef476f', '#118ab2', '#ffd166', '#06d6a0', '#3d405b', '#f78c6b']); r(x + 1 + k * 2.8, 7.5, 2.2, 9, c); r(x + 1 + k * 2.8, 7.5, 2.2, 0.5, shade(c, 0.35)); r(x + 1.9 + k * 2.8, 7, 0.4, 0.5, '#555'); }
+    const P = (pts, fill) => { c.fillStyle = fill; c.beginPath(); pts.forEach(([x, y], i) => (i ? c.lineTo(x * S, y * S) : c.moveTo(x * S, y * S))); c.closePath(); c.fill(); };
+    const fabric = (x0, x1, col) => { const g = c.createLinearGradient(x0 * S, 0, x1 * S, 0); g.addColorStop(0, shade(col, -0.22)); g.addColorStop(0.35, shade(col, 0.12)); g.addColorStop(0.7, col); g.addColorStop(1, shade(col, -0.3)); return g; };
+    const line = (pts, col, wd = 0.18) => { c.strokeStyle = col; c.lineWidth = wd * S; c.beginPath(); pts.forEach(([x, y], i) => (i ? c.lineTo(x * S, y * S) : c.moveTo(x * S, y * S))); c.stroke(); };
+    const hanger = (cx, y) => { c.strokeStyle = '#9aa0a8'; c.lineWidth = 0.18 * S; c.beginPath(); c.arc(cx * S, (y - 0.55) * S, 0.4 * S, Math.PI, 0.2); c.stroke(); line([[cx - 1.5, y + 0.6], [cx, y], [cx + 1.5, y + 0.6]], '#c7a86a', 0.22); };
+    const shirt = (cx, y, col) => {
+      const g = fabric(cx - 2, cx + 2, col);
+      P([[cx - 1.5, y + 0.6], [cx - 2.3, y + 1.2], [cx - 2.6, y + 4.6], [cx - 1.9, y + 4.7], [cx - 1.6, y + 2.6], [cx - 1.5, y + 7.4], [cx + 1.5, y + 7.4], [cx + 1.6, y + 2.6], [cx + 1.9, y + 4.7], [cx + 2.6, y + 4.6], [cx + 2.3, y + 1.2], [cx + 1.5, y + 0.6]], g);
+      P([[cx - 0.6, y + 0.5], [cx, y + 1.4], [cx + 0.6, y + 0.5]], shade(col, -0.35));                       // collar
+      line([[cx, y + 1.4], [cx, y + 7.3]], shade(col, -0.25), 0.12);                                          // placket
+      for (let k = 0; k < 4; k++) circ(cx + 0.25, y + 2 + k * 1.35, 0.12, shade(col, 0.45));
+      line([[cx - 1.5, y + 7.1], [cx + 1.5, y + 7.1]], shade(col, -0.3), 0.15);                              // hem
+    };
+    const dress = (cx, y, col) => {
+      const g = fabric(cx - 2.4, cx + 2.4, col);
+      P([[cx - 1.1, y + 0.6], [cx - 1.3, y + 3.6], [cx - 2.4, y + 10.2], [cx + 2.4, y + 10.2], [cx + 1.3, y + 3.6], [cx + 1.1, y + 0.6], [cx + 0.4, y + 1.4], [cx - 0.4, y + 1.4]], g);
+      line([[cx - 1.3, y + 3.6], [cx + 1.3, y + 3.6]], shade(col, -0.4), 0.22);                              // waist seam
+      for (const dx of [-1.2, -0.2, 0.9]) line([[cx + dx * 0.5, y + 3.8], [cx + dx, y + 10.1]], shade(col, -0.18), 0.12);   // skirt folds
+      line([[cx - 2.4, y + 10.1], [cx + 2.4, y + 10.1]], shade(col, 0.25), 0.15);
+    };
+    const coat = (cx, y, col) => {
+      const g = fabric(cx - 2.1, cx + 2.1, col);
+      P([[cx - 1.6, y + 0.6], [cx - 2.2, y + 1.3], [cx - 2.4, y + 9.4], [cx + 2.4, y + 9.4], [cx + 2.2, y + 1.3], [cx + 1.6, y + 0.6]], g);
+      P([[cx - 0.7, y + 0.6], [cx - 0.1, y + 4.2], [cx - 1.3, y + 2.2]], shade(col, -0.3));                   // lapels
+      P([[cx + 0.7, y + 0.6], [cx + 0.1, y + 4.2], [cx + 1.3, y + 2.2]], shade(col, -0.3));
+      line([[cx, y + 4.2], [cx, y + 9.3]], shade(col, -0.35), 0.13);
+      for (let k = 0; k < 3; k++) circ(cx + 0.45, y + 5 + k * 1.4, 0.16, '#2b2b2b');
+      for (const sx of [-1.5, 1.5]) line([[cx + sx - 0.7, y + 6.6], [cx + sx + 0.7, y + 6.6]], shade(col, -0.35), 0.15);   // pockets
+      line([[cx - 2.2, y + 1.4], [cx - 2.35, y + 8.5]], shade(col, -0.45), 0.12); line([[cx + 2.2, y + 1.4], [cx + 2.35, y + 8.5]], shade(col, -0.45), 0.12);
+    };
+    const palette = ['#c8385a', '#2f5d8a', '#e7b94c', '#3a8f7a', '#2e2f3a', '#e68a6b', '#8a5bb0', '#f2efe8', '#6b4a3a', '#9cc3d9'];
+    const kinds = [shirt, dress, coat];
+    for (let x = 3, rack = 0; x + 12 <= W - 14; x += 15, rack++) {
+      // Chrome rail on two posts with splayed feet.
+      r(x, 6.6, 12, 0.45, '#b9bfc7'); r(x, 6.6, 12, 0.15, '#eef1f4');
+      for (const px of [x, x + 11.6]) { r(px, 6.6, 0.4, 17.4, '#a3a9b1'); r(px - 1, 24, 2.4, 0.4, '#8d939b'); }
+      for (let k = 0; k < 3; k++) {
+        const cx = x + 2.4 + k * 3.6, col = o.rnd.pick(palette), kind = kinds[(rack + k) % 3];
+        hanger(cx, 7.3); kind(cx, 7.3, col);
+      }
+      // A pair of shoes under each rail.
+      for (const sx of [x + 3, x + 7.5]) { const sc = o.rnd.pick(['#2b2b2b', '#8a3b2b', '#d8c7a8', '#c8385a']); P([[sx, 24.5], [sx, 23.4], [sx + 1, 23.2], [sx + 2.6, 23.9], [sx + 2.6, 24.5]], sc); P([[sx + 0.4, 23.3], [sx + 1, 23.2], [sx + 1.2, 23.6]], shade(sc, 0.3)); }
     }
-    circ(W - 15, 9, 1.2, '#f1c9a5'); r(W - 16.5, 10.5, 3, 6, '#3d405b'); r(W - 15.25, 16.5, 0.5, 8, '#555');
-    box(W - 12, 17, 10, 7.5, '#b85c7a'); r(W - 10, 14, 5, 3, '#2b2f3a');
-  },
-  bookshop(p, W, o) {
-    const { r, box } = p;
-    shell(p, W, '#e9dcc5', { floor: '#6b4a2b', wainscot: false });
-    for (let x = 2; x + 18 <= W - 18; x += 20) { box(x, 3, 18, 21.5, '#7a5236'); shelfWall(p, x + 0.5, 17, ['#c0392b', '#2c3e50', '#27ae60', '#f1c40f', '#8e44ad', '#e67e22', '#ecf0f1'], o.rnd, [3, 7.5, 12, 16.5]); }
-    box(W - 16, 17, 9, 7.5, '#8e3b3b'); box(W - 16, 14, 2.5, 10.5, '#7a3030'); r(W - 6, 9, 0.5, 15.5, '#333'); r(W - 7.5, 7, 3.5, 2, o.lit ? '#ffe08a' : '#cdb58f');
-    r(W - 17, 7, 0.5, 17.5, '#8a6a4a'); for (let y = 9; y < 24; y += 3) r(W - 18.5, y, 2, 0.5, '#8a6a4a');
-  },
-  electronics(p, W, o) {
-    const { r, box } = p;
-    shell(p, W, '#1f2a44', { floor: '#3a4660', wainscot: false, texture: false });
-    const scr = ['#2f6fe4', '#e63946', '#21a36b', '#ffd166', '#9c5ce0'];
-    for (let x = 3, i = 0; x + 10 <= W - 3; x += 12, i++) for (let y = 3.5; y < 14; y += 6) {
-      box(x, y, 10, 5.5, '#111'); r(x + 0.5, y + 0.5, 9, 4.5, o.lit ? scr[(i + y) % 5] : '#26304a');
-      if (o.lit) { r(x + 1, y + 1, 4, 0.5, 'rgba(255,255,255,0.5)'); r(x + 2, y + 3, 5, 1, 'rgba(255,255,255,0.25)'); }
-    }
-    for (let x = 4; x + 16 <= W - 4; x += 22) {
-      box(x, 19, 16, 5.5, '#cfd6dc');
-      r(x + 2, 17, 5, 2, '#2b2f3a'); r(x + 2.5, 17.5, 4, 1, o.lit ? '#8fd1ff' : '#444'); r(x + 9, 17.5, 2, 1.5, '#2b2f3a'); r(x + 12.5, 17.5, 2, 1.5, '#e8e8e8');
-    }
-    r(0, 2.5, W, 0.5, '#7fd1ff');
-  },
-  florist(p, W, o) {
-    const { r, box, circ } = p;
-    shell(p, W, '#e3f2dc', { floor: '#7a9a6a', wainscot: false });
-    for (let x = 4; x < W - 2; x += 8) { r(x + 1.75, 2, 0.5, 3, '#555'); circ(x + 2, 7, 2.5, '#3f8f4a'); r(x + 0.5, 8, 0.5, 3, '#56aa5f'); r(x + 3, 8, 0.5, 4, '#56aa5f'); }
-    for (let x = 2; x + 5 <= W - 1; x += 6) {
-      box(x, 19, 5, 5.5, '#6b7a8c');
-      for (let k = 0; k < 5; k++) { r(x + 0.5 + k, 15, 0.5, 4, '#3f8f4a'); circ(x + 0.75 + k, 14.5 - (k % 2), 1, o.rnd.pick(['#ff6b8b', '#ffd166', '#ffffff', '#c77dff', '#ff8c42'])); }
-    }
-  },
-  toystore(p, W, o) {
-    const { r, box, circ } = p;
-    shell(p, W, '#fff6cf', { floor: '#5bc0eb', wainscot: false });
-    for (let x = 0; x < W; x += 6) r(x, 2.5, 3, 1.5, ['#e63946', '#ffd166', '#06d6a0', '#118ab2'][(x / 6) % 4]);
-    for (const y of [9, 15]) {
-      r(2, y + 0.5, W - 4, 0.5, '#8a6a4a');
-      for (let x = 3; x < W - 4; x += 4) { const c = o.rnd.pick(['#e63946', '#ffd166', '#06d6a0', '#118ab2', '#9c5ce0']); r(x, y - 2.5, 2.5, 3, c); r(x, y - 2.5, 2.5, 0.5, shade(c, 0.4)); }
-    }
-    circ(8, 21.5, 2.5, '#a0522d'); circ(6.3, 18.6, 1, '#a0522d'); circ(9.7, 18.6, 1, '#a0522d'); circ(8, 20, 1.6, '#c27a4a'); r(7.25, 21.5, 0.5, 0.5, '#111'); r(8.5, 21.5, 0.5, 0.5, '#111');
-    circ(W - 8, 22.5, 2, '#e63946'); r(W - 9.5, 22.25, 3, 0.5, '#ffffff');
-    r(W / 2 - 1, 16, 2, 8.5, '#dfe7ec'); r(W / 2 - 1.5, 15, 3, 1.5, '#e63946'); r(W / 2 - 2, 23, 4, 1.5, '#118ab2');
+    // Mannequin in a belted dress, on a stand.
+    const mx = W - 15;
+    circ(mx, 8.6, 1.05, '#efe7dc'); r(mx - 0.3, 9.5, 0.6, 0.8, '#e5dccf');
+    dress(mx, 9.6, '#1f3a5f'); line([[mx - 1.3, 13.3], [mx + 1.3, 13.3]], '#c9a24a', 0.3);
+    r(mx - 0.2, 19.8, 0.4, 4.2, '#7a7f87'); r(mx - 1.6, 24, 3.2, 0.5, '#5d636d');
+    // Counter with the till and a shopping bag.
+    box(W - 12, 17, 10, 7.5, '#b85c7a'); r(W - 12, 17, 10, 0.6, '#f2e6ea');
+    box(W - 10, 14.2, 4.6, 2.8, '#2b2f3a'); r(W - 9.5, 14.6, 3.6, 1.2, o.lit ? '#9ed8ff' : '#3a4558');
+    P([[W - 4.8, 17], [W - 4.5, 13.8], [W - 2.4, 13.8], [W - 2.1, 17]], '#f2c7d3'); c.strokeStyle = '#8a3b55'; c.lineWidth = 0.15 * S; c.beginPath(); c.arc((W - 3.45) * S, 13.8 * S, 0.7 * S, Math.PI, 0); c.stroke();
   },
   sportshop(p, W, o) {
     const { r, box, circ } = p;
@@ -456,80 +398,6 @@ const ROOM_ART = {
     for (let y = 13; y < 23; y += 3.5) { r(3, y + 1.5, 16, 0.5, '#8a6a4a'); for (let x = 3.5; x < 18; x += 3.5) { r(x, y, 2.5, 1.5, o.rnd.pick(['#ffffff', '#222', '#e63946', '#2f6fe4'])); r(x, y + 1, 2.5, 0.5, '#ddd'); } }
     for (let i = 0; i < 4; i++) circ(W - 10 + (i % 2) * 3, 21.5 - Math.floor(i / 2) * 3, 1.4, '#e8732a');
     box(W - 14, 17, 2, 7.5, '#6b7a8c');
-  },
-
-  // ---- Restaurants ----
-  restaurant(p, W, o) {
-    const { r, box } = p;
-    shell(p, W, '#7a2e2e', { floor: '#3b2a20' });
-    for (let x = 0; x < W; x += 3) r(x, 4, 0.5, 13, '#6b2727');
-    box(2, 8, 12, 16.5, '#4a2c1e'); for (let yy = 10; yy < 22; yy += 3) for (let xx = 3; xx < 13; xx += 3) { r(xx, yy, 2, 2, '#5a1e3a'); r(xx + 0.5, yy + 0.5, 0.5, 0.5, '#a3405a'); }
-    for (let x = 20; x + 12 <= W - 2; x += 18) {
-      table(p, x, 12, '#fafafa', '#fafafa'); r(x + 5.5, 15.5, 0.5, 2.5, '#f2f2f2'); if (o.lit) r(x + 5.25, 14.5, 1, 1, '#ffd76a');
-      r(x + 2, 17.3, 1, 1.2, 'rgba(200,220,255,0.8)'); r(x + 9, 17.3, 1, 1.2, 'rgba(200,220,255,0.8)');
-      chair(p, x - 3, '#5a2e1e', 1); chair(p, x + 12.5, '#5a2e1e', -1);
-    }
-    for (let x = 24; x < W - 6; x += 36) chandelier(p, x, o.lit);
-  },
-  steakhouse(p, W, o) {
-    const { r, box } = p;
-    shell(p, W, '#5a3a24', { floor: '#2a1b12' });
-    for (let x = 0; x < W; x += 8) { r(x, 3, 0.5, 14, '#4a2e1c'); r(x + 4, 6, 3, 8, '#6b4630'); }
-    box(2, 6, 22, 18.5, '#7a3b2a'); for (let y = 6.5; y < 24; y += 2) for (let x = 2.5 + ((y * 2) % 4); x < 23.5; x += 4) r(x, y, 3.5, 1.5, '#8c4632');
-    r(5, 14, 16, 8, '#1a1a1a'); if (o.lit) { r(6, 18, 14, 3, '#ff7a1a'); r(8, 16, 2, 2, '#ffd23f'); r(13, 15.5, 2, 2.5, '#ffd23f'); r(17, 16.5, 2, 1.5, '#ffd23f'); }
-    for (let i = 0; i < 4; i++) r(6 + i * 4, 13.5, 2.5, 0.5, '#8a8a8a');
-    for (let x = 30; x + 20 <= W - 2; x += 24) {
-      box(x, 14, 2.5, 10.5, '#3b2418'); box(x + 17.5, 14, 2.5, 10.5, '#3b2418'); r(x + 2.5, 19.5, 15, 2, '#6b2f20');
-      table(p, x + 5, 10, '#5a3a24'); r(x + 7, 17.5, 2.5, 1, '#e8e2d0'); r(x + 11, 17.5, 2.5, 1, '#e8e2d0');
-      pendant(p, x + 8, o.lit, '#caa54a', 5);
-    }
-  },
-  sushibar(p, W, o) {
-    const { r, box, circ } = p;
-    shell(p, W, '#f1e9d6', { floor: '#b89a6a', wainscot: false });
-    for (let x = 0; x < W; x += 5) r(x, 3, 0.5, 13, '#d9cdb0');
-    r(2, 2.5, W - 4, 5, '#1d3557'); for (let x = 4; x < W - 4; x += 6) r(x, 7.5, 4.5, 4, '#1d3557');
-    counter(p, 2, W - 4, '#c9a27a', '#efe2c4');
-    r(3, 15, W - 6, 0.5, '#888');
-    for (let x = 5; x < W - 5; x += 4) { circ(x, 14.5, 1.2, o.rnd.pick(['#e63946', '#ffffff', '#ffd166'])); r(x - 0.8, 14.2, 1.6, 0.6, o.rnd.pick(['#ff8c69', '#f5f5f5', '#2b2b2b'])); }
-    for (let x = 6; x < W - 4; x += 9) { r(x, 20, 3, 1, '#6b4a2b'); r(x + 1.25, 21, 0.5, 3.5, '#6b4a2b'); }
-    for (let x = 10; x < W - 6; x += 20) { r(x + 1.75, 2, 0.5, 1, '#333'); box(x, 3, 4, 4, '#fff6e6'); if (o.lit) r(x - 1, 7, 6, 1.5, 'rgba(255,230,170,0.3)'); }
-  },
-  pizzeria(p, W, o) {
-    const { r, box, circ } = p;
-    shell(p, W, '#f5e6cc', { floor: '#8a5a3c' });
-    circ(12, 15, 9, '#9c4a2a'); r(3, 15, 18, 9.5, '#9c4a2a');
-    for (let y = 8; y < 24; y += 2) for (let x = 4 + (y % 4 ? 0 : 1.5); x < 20; x += 3) r(x, y, 2.5, 1.5, '#b05a34');
-    r(8, 16, 8, 6, '#1a1a1a'); circ(12, 16, 4, '#1a1a1a'); if (o.lit) { r(9, 19, 6, 3, '#ff7a1a'); r(10, 18, 1.5, 1.5, '#ffd23f'); r(13, 17.5, 1.5, 2, '#ffd23f'); }
-    for (let x = 26; x + 10 <= W - 2; x += 16) {
-      table(p, x, 10, '#ffffff', '#e63946');
-      for (let k = 0; k < 10; k += 2) r(x + k, 18.5, 1, 1, '#ffffff');
-      circ(x + 5, 17.6, 2, '#e9b44c'); circ(x + 4, 17.4, 0.5, '#c0392b'); circ(x + 6.2, 17.7, 0.5, '#c0392b');
-      chair(p, x - 3, '#6b4a2b', 1); chair(p, x + 10, '#6b4a2b', -1);
-    }
-    for (let x = 30; x < W - 4; x += 16) pendant(p, x, o.lit, '#2e7d32');
-  },
-  taqueria(p, W, o) {
-    const { r, box } = p;
-    shell(p, W, '#ffe9c7', { floor: '#2bb3a3', wainscot: false });
-    for (let x = 0; x < W; x += 4) for (let y = 17; y < 23; y += 3) r(x + 0.25, y + 0.25, 3.5, 2.5, ['#2bb3a3', '#f2a541', '#e63946', '#ffffff'][((x / 4) + (y / 3)) % 4 | 0]);
-    for (let x = 1; x < W - 1; x += 3) { r(x, 3, 2.5, 2.5, ['#e63946', '#f2a541', '#2bb3a3', '#9c5ce0', '#ffd166'][(x / 3 | 0) % 5]); r(x + 1, 5.5, 0.5, 0.5, '#fff'); }
-    r(0, 3, W, 0.25, '#333');
-    box(4, 9, 3, 8, '#3f8f4a'); box(2, 11, 2, 3, '#3f8f4a'); box(7, 10, 2, 3, '#3f8f4a'); box(3.5, 16.5, 4, 2, '#c8774a');
-    for (let x = 14; x + 9 <= W - 2; x += 15) { table(p, x, 9, '#f2a541'); chair(p, x - 3, '#e63946', 1); chair(p, x + 9, '#2bb3a3', -1); }
-  },
-  finedining(p, W, o) {
-    const { r, box } = p;
-    shell(p, W, '#2e2a3a', { floor: '#1d1a26' });
-    for (let x = 4; x < W; x += 10) { r(x, 4, 6, 12, '#38334a'); r(x + 0.5, 4.5, 5, 11, '#2e2a3a'); }
-    box(W - 24, 14, 18, 10.5, '#111'); r(W - 24, 13, 18, 1, '#222'); for (let k = 0; k < 16; k += 1.5) r(W - 23 + k, 14.5, 1, 2, k % 3 ? '#f5f5f5' : '#222');
-    for (let x = 4; x + 14 <= W - 30; x += 20) {
-      table(p, x, 14, '#ffffff', '#ffffff');
-      for (const g of [2, 5.5, 9, 12]) { r(x + g, 16.5, 1, 1.2, 'rgba(220,235,255,0.9)'); r(x + g + 0.25, 17.7, 0.5, 0.8, 'rgba(220,235,255,0.9)'); }
-      r(x + 6.5, 15, 0.5, 3, '#f2f2f2'); if (o.lit) r(x + 6.25, 14.3, 1, 0.8, '#ffd76a');
-      chair(p, x - 3, '#6b2f4a', 1); chair(p, x + 14, '#6b2f4a', -1);
-    }
-    for (let x = 12; x < W - 26; x += 30) chandelier(p, x, o.lit);
   },
 
   eventhall(p, W, o) {
@@ -1109,6 +977,618 @@ const ROOM_ART = {
 };
 ROOM_ART.officelg = ROOM_ART.office;
 
+// ---------- Rich detail kit: shops, cafés and restaurants ----------
+// Drawn with canvas paths and gradients at full sprite density (curves, shading, highlights), not blocky rects.
+function kit(p) {
+  const { c, S } = p;
+  const path = (pts) => { c.beginPath(); pts.forEach(([x, y], i) => (i ? c.lineTo(x * S, y * S) : c.moveTo(x * S, y * S))); };
+  const P = (pts, fill) => { c.fillStyle = fill; path(pts); c.closePath(); c.fill(); };
+  const lg = (x0, y0, x1, y1, stops) => { const g = c.createLinearGradient(x0 * S, y0 * S, x1 * S, y1 * S); stops.forEach(([k, col]) => g.addColorStop(k, col)); return g; };
+  const F = (x, y, w, h, fill) => { c.fillStyle = fill; c.fillRect(x * S, y * S, w * S, h * S); };
+  const ell = (cx, cy, rx, ry, fill, rot = 0, a0 = 0, a1 = Math.PI * 2) => { c.fillStyle = fill; c.beginPath(); c.ellipse(cx * S, cy * S, Math.max(0.01, rx * S), Math.max(0.01, ry * S), rot, a0, a1); c.fill(); };
+  const rr = (x, y, w, h, rad, fill) => { c.fillStyle = fill; c.beginPath(); if (c.roundRect) c.roundRect(x * S, y * S, w * S, h * S, rad * S); else c.rect(x * S, y * S, w * S, h * S); c.fill(); };
+  const ln = (pts, col, wd = 0.15) => { c.strokeStyle = col; c.lineWidth = wd * S; c.lineCap = 'round'; path(pts); c.stroke(); };
+  const arc = (cx, cy, rad, a0, a1, col, wd = 0.15) => { c.strokeStyle = col; c.lineWidth = wd * S; c.beginPath(); c.arc(cx * S, cy * S, rad * S, a0, a1); c.stroke(); };
+  const glow = (x, y, rad, col) => { const g = c.createRadialGradient(x * S, y * S, 0, x * S, y * S, rad * S); g.addColorStop(0, col); g.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = g; c.fillRect((x - rad) * S, (y - rad) * S, 2 * rad * S, 2 * rad * S); };
+  const text = (s, x, y, size, col, weight = '700', font = 'Inter, system-ui, sans-serif') => { c.fillStyle = col; c.font = `${weight} ${size * S}px ${font}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(s, x * S, y * S); c.textAlign = 'left'; c.textBaseline = 'alphabetic'; };
+  return { P, lg, F, ell, rr, ln, arc, glow, text, c, S };
+}
+
+// Wood planks with soft shading and grain.
+function planks(k, x, y, w, h, col, step = 2.4, rnd = null) {
+  k.F(x, y, w, h, col);
+  for (let px = x, i = 0; px < x + w - 0.01; px += step, i++) {
+    const pw = Math.min(step, x + w - px), tone = ((i * 37) % 5 - 2) * 0.03;
+    k.F(px, y, pw, h, k.lg(px, 0, px + pw, 0, [[0, shade(col, tone + 0.06)], [1, shade(col, tone - 0.06)]]));
+    k.F(px, y, 0.12, h, shade(col, -0.3));
+    for (let g = 0; g < 2; g++) { const gx = px + pw * (0.3 + g * 0.35); k.ln([[gx, y + 0.3], [gx + 0.15, y + h * 0.5], [gx - 0.1, y + h - 0.3]], shade(col, -0.12), 0.06); }
+  }
+}
+
+// Tiles (subway bond by default).
+function tiles(k, x, y, w, h, col, grout, tw = 2, th = 1, bond = true) {
+  k.F(x, y, w, h, grout);
+  for (let ty = y, row = 0; ty < y + h - 0.01; ty += th, row++) {
+    for (let tx = x - (bond && row % 2 ? tw / 2 : 0); tx < x + w; tx += tw) {
+      const x0 = Math.max(x, tx + 0.08), x1 = Math.min(x + w, tx + tw - 0.08);
+      if (x1 <= x0) continue;
+      const hh = Math.min(th - 0.12, y + h - ty - 0.06);
+      k.F(x0, ty + 0.06, x1 - x0, hh, k.lg(0, ty, 0, ty + th, [[0, shade(col, 0.1)], [1, shade(col, -0.06)]]));
+    }
+  }
+}
+
+// A wooden shelf board with a shaded front edge and a shadow beneath.
+function shelfBoard(k, x, y, w, col = '#7a5236') {
+  k.F(x, y, w, 0.55, k.lg(0, y, 0, y + 0.55, [[0, shade(col, 0.25)], [1, shade(col, -0.2)]]));
+  k.F(x, y + 0.55, w, 0.5, 'rgba(0,0,0,0.18)');
+}
+
+// A row of books standing on a shelf at `y` (bottom), up to `h` tall.
+function bookRow(k, x, y, w, h, rnd, pal) {
+  let bx = x + 0.2;
+  while (bx < x + w - 1) {
+    if (rnd.next() < 0.08 && bx < x + w - 4) {           // a small horizontal stack
+      for (let s = 0; s < 3; s++) { const col = rnd.pick(pal), bw = 3.2 - s * 0.3; k.rr(bx, y - 0.75 * (s + 1), bw, 0.7, 0.1, k.lg(0, 0, 0, 1, [[0, col], [1, col]])); k.F(bx + 0.15, y - 0.75 * (s + 1) + 0.25, bw - 0.3, 0.12, shade(col, 0.35)); }
+      bx += 3.6; continue;
+    }
+    const bw = 0.65 + rnd.next() * 0.55, bh = h * (0.72 + rnd.next() * 0.28), col = rnd.pick(pal);
+    k.F(bx, y - bh, bw, bh, k.lg(bx, 0, bx + bw, 0, [[0, shade(col, 0.2)], [0.5, col], [1, shade(col, -0.3)]]));
+    k.F(bx, y - bh + 0.5, bw, 0.14, shade(col, 0.45)); k.F(bx, y - 0.7, bw, 0.14, shade(col, 0.45));    // spine bands
+    if (bw > 0.9) k.F(bx + bw * 0.3, y - bh + 1.2, bw * 0.4, bh * 0.3, shade(col, 0.25));                 // title panel
+    bx += bw + 0.06;
+  }
+}
+
+// Glass bottle: body, shoulder, neck, label and highlight.
+function bottle(k, x, yb, h, col, label = '#efe6d2') {
+  const w = h * 0.3;
+  k.P([[x, yb], [x, yb - h * 0.62], [x + w * 0.28, yb - h * 0.78], [x + w * 0.32, yb - h], [x + w * 0.68, yb - h], [x + w * 0.72, yb - h * 0.78], [x + w, yb - h * 0.62], [x + w, yb]], k.lg(x, 0, x + w, 0, [[0, shade(col, -0.2)], [0.35, shade(col, 0.25)], [1, shade(col, -0.35)]]));
+  k.F(x + 0.05, yb - h * 0.45, w - 0.1, h * 0.22, label);
+  k.F(x + w * 0.2, yb - h * 0.6, 0.12, h * 0.5, 'rgba(255,255,255,0.35)');
+}
+
+// A mug or cup with a handle.
+function mug(k, x, yb, col, h = 1.3) {
+  k.rr(x, yb - h, 1.2, h, 0.2, k.lg(x, 0, x + 1.2, 0, [[0, shade(col, 0.2)], [1, shade(col, -0.25)]]));
+  k.arc(x + 1.25, yb - h / 2, 0.35, -1.4, 1.4, shade(col, -0.15), 0.18);
+}
+
+// A pendant light: cord, domed shade, bulb and a pool of light.
+function pendant2(k, x, drop, col, lit) {
+  k.ln([[x, 2], [x, 2 + drop]], '#3a3a3a', 0.1);
+  const y = 2 + drop;
+  k.P([[x - 0.5, y], [x + 0.5, y], [x + 1.9, y + 1.8], [x - 1.9, y + 1.8]], k.lg(x - 1.9, 0, x + 1.9, 0, [[0, shade(col, -0.25)], [0.4, shade(col, 0.25)], [1, shade(col, -0.3)]]));
+  k.ell(x, y + 1.8, 1.9, 0.3, shade(col, -0.35));
+  if (lit) { k.ell(x, y + 1.9, 0.7, 0.35, '#fff3c4'); k.glow(x, y + 3.5, 6, 'rgba(255,225,150,0.3)'); }
+}
+
+// A gilt frame holding a small landscape painting.
+function painting(k, x, y, w, h, rnd) {
+  k.F(x - 0.5, y - 0.5, w + 1, h + 1, k.lg(x, y, x + w, y + h, [[0, '#e3c27a'], [0.5, '#a8853a'], [1, '#d9b766']]));
+  const sky = rnd.pick([['#9fc6e8', '#f2d9b6'], ['#f0a878', '#f7dcae'], ['#5d7fb0', '#c9b8d8']]);
+  k.F(x, y, w, h, k.lg(0, y, 0, y + h, [[0, sky[0]], [1, sky[1]]]));
+  k.P([[x, y + h], [x, y + h * 0.6], [x + w * 0.3, y + h * 0.4], [x + w * 0.55, y + h * 0.62], [x + w * 0.8, y + h * 0.45], [x + w, y + h * 0.58], [x + w, y + h]], rnd.pick(['#5f7f4a', '#4a6b5a', '#7a6a4a']));
+  k.P([[x, y + h], [x, y + h * 0.78], [x + w * 0.5, y + h * 0.7], [x + w, y + h * 0.82], [x + w, y + h]], rnd.pick(['#3f5f3a', '#5a4a32']));
+}
+
+// A shop counter: shaded front with recessed panels and a polished top.
+function counterRich(k, x, w, front, top, y = 15.6) {
+  k.F(x, y + 0.9, w, 24.5 - y - 0.9, k.lg(0, y, 0, 24.5, [[0, shade(front, 0.08)], [1, shade(front, -0.25)]]));
+  for (let px = x + 1.2; px + 3.2 <= x + w - 0.8; px += 4.4) { k.F(px, y + 2.4, 3.2, 24.5 - y - 4, shade(front, -0.12)); k.F(px, y + 2.4, 3.2, 0.2, shade(front, -0.35)); k.F(px, 24.5 - 1.8, 3.2, 0.2, shade(front, 0.18)); }
+  k.F(x - 0.4, y, w + 0.8, 0.9, k.lg(0, y, 0, y + 0.9, [[0, shade(top, 0.3)], [1, shade(top, -0.15)]]));
+  k.F(x - 0.4, y + 0.9, w + 0.8, 0.3, 'rgba(0,0,0,0.25)');
+}
+
+// A bar stool with a round seat.
+function stool(k, x, seat, legCol = '#3a3a3a') {
+  k.ell(x, 19.6, 1.5, 0.55, k.lg(x - 1.5, 0, x + 1.5, 0, [[0, shade(seat, -0.2)], [0.4, shade(seat, 0.25)], [1, shade(seat, -0.3)]]));
+  k.F(x - 0.15, 20, 0.3, 4.3, legCol); k.ln([[x - 1, 22.6], [x + 1, 22.6]], legCol, 0.15); k.ell(x, 24.4, 1.2, 0.2, legCol);
+}
+
+// Flowers: a bunch in a bucket or vase.
+function flowerBunch(k, cx, yTop, kind, rnd) {
+  for (let i = 0; i < 6; i++) { const sx = cx - 1.6 + i * 0.64; k.ln([[sx, yTop + 4.5], [sx + (rnd.next() - 0.5) * 0.8, yTop + 0.8]], '#3f7f3a', 0.12); }
+  for (let i = 0; i < 6; i++) {
+    const fx = cx - 1.9 + rnd.next() * 3.8, fy = yTop + rnd.next() * 1.6;
+    if (kind === 'rose') { const col = rnd.pick(['#c8243c', '#e85d75', '#f2a7b8']); k.ell(fx, fy, 0.75, 0.65, col); k.arc(fx, fy, 0.35, 0, 4.5, shade(col, -0.35), 0.1); }
+    else if (kind === 'tulip') { const col = rnd.pick(['#ff6b6b', '#ffd166', '#c77dff', '#ff9f43']); k.P([[fx - 0.6, fy - 0.7], [fx - 0.2, fy - 0.3], [fx, fy - 0.8], [fx + 0.2, fy - 0.3], [fx + 0.6, fy - 0.7], [fx + 0.55, fy + 0.4], [fx - 0.55, fy + 0.4]], col); }
+    else if (kind === 'sunflower') { for (let a = 0; a < 8; a++) k.ell(fx + Math.cos(a * 0.785) * 0.6, fy + Math.sin(a * 0.785) * 0.6, 0.38, 0.2, '#f5c518', a * 0.785); k.ell(fx, fy, 0.42, 0.42, '#6b3e1e'); }
+    else if (kind === 'daisy') { for (let a = 0; a < 8; a++) k.ell(fx + Math.cos(a * 0.785) * 0.5, fy + Math.sin(a * 0.785) * 0.5, 0.32, 0.14, '#ffffff', a * 0.785); k.ell(fx, fy, 0.25, 0.25, '#f5c518'); }
+    else { for (let d = 0; d < 5; d++) k.ell(fx, fy - d * 0.35, 0.22, 0.2, d % 2 ? '#9b7fd1' : '#b49be0'); }   // lavender
+  }
+}
+
+const COMMERCE_ART = {
+  // ---- Shops ----
+  bookshop(p, W, o) {
+    const k = kit(p), rnd = o.rnd;
+    shell(p, W, '#efe2c9', { floor: '#6b4a2b', wainscot: false });
+    const pal = ['#7a2e2e', '#2e4a6b', '#3f6b3a', '#b8862f', '#5a3d6b', '#8a5a3a', '#c9b48a', '#2b2b2b', '#a33b3b', '#2f6b6b', '#d9c7a0'];
+    for (let cx = 2; cx + 22 <= 50; cx += 24) {
+      k.F(cx, 3, 22, 21.5, k.lg(cx, 0, cx + 22, 0, [[0, '#4a2e1c'], [0.5, '#6b4630'], [1, '#4a2e1c']]));
+      k.F(cx + 1, 3.8, 20, 20.2, '#2e1c12');
+      for (const sy of [8.4, 13.4, 18.4, 23.4]) { bookRow(k, cx + 1, sy, 20, 4.2, rnd, pal); shelfBoard(k, cx + 1, sy, 20, '#6b4630'); }
+      k.F(cx, 3, 22, 0.8, '#7a5236'); k.F(cx, 3.6, 22, 0.2, 'rgba(0,0,0,0.3)');
+    }
+    // Rolling library ladder on a brass rail.
+    k.ln([[2, 4.5], [48, 4.5]], '#c9a24a', 0.25);
+    for (const dx of [0, 2.4]) k.ln([[40 + dx, 4.5], [44 + dx, 24.3]], '#8a5a3a', 0.35);
+    for (let t = 0.12; t < 1; t += 0.13) k.ln([[40 + t * 4, 4.5 + t * 19.8], [42.4 + t * 4, 4.5 + t * 19.8]], '#a87a4a', 0.22);
+    // Reading nook: wing chair, side table with books, standing lamp and a rug.
+    k.ell(64, 24.4, 13, 0.7, '#7a2e3a'); k.ell(64, 24.4, 11.5, 0.45, '#9a3e4a');
+    k.rr(57.5, 15.5, 9, 7.2, 1.6, k.lg(57.5, 0, 66.5, 0, [[0, '#5a6b3a'], [0.5, '#7a8f4a'], [1, '#4a5a30']]));
+    k.rr(56.5, 18.5, 2.6, 4.5, 1, '#5a6b3a'); k.rr(65, 18.5, 2.6, 4.5, 1, '#4a5a30'); k.rr(58.5, 20.2, 7, 2.6, 0.8, '#8a9f5a');
+    k.F(58, 23, 0.5, 1.5, '#3a2a1a'); k.F(66, 23, 0.5, 1.5, '#3a2a1a');
+    k.rr(69, 19.5, 5, 0.6, 0.2, '#6b4630'); k.F(71.2, 20.1, 0.5, 4.3, '#5a3a24');
+    bookRow(k, 69.3, 19.5, 4.5, 2, rnd, pal);
+    k.ln([[76.5, 24.3], [76.5, 9]], '#2b2b2b', 0.25); k.P([[74.6, 9], [78.4, 9], [77.6, 6.6], [75.4, 6.6]], '#e8d8b0');
+    if (o.lit) k.glow(76.5, 10, 6, 'rgba(255,220,150,0.35)');
+    k.rr(56, 5, 14, 4, 0.3, '#2b2b2b'); k.text('NEW BOOKS', 63, 7, 1.7, '#f2e6c8', '800');
+    pendant2(k, 14, 1.2, '#2e4a3a', o.lit); pendant2(k, 38, 1.2, '#2e4a3a', o.lit);
+  },
+
+  electronics(p, W, o) {
+    const k = kit(p);
+    shell(p, W, '#1c2234', { floor: '#2a3142', wainscot: false, texture: false });
+    k.F(0, 2.6, W, 0.5, k.lg(0, 0, W, 0, [[0, '#4fd1ff'], [0.5, '#9c6bff'], [1, '#4fd1ff']]));
+    if (o.lit) k.F(0, 3.1, W, 1.5, 'rgba(120,160,255,0.12)');
+    // A wall of TVs showing different pictures.
+    const scenes = [
+      (x, y, w, h) => { k.F(x, y, w, h, k.lg(0, y, 0, y + h, [[0, '#5aa0e6'], [1, '#cfe7f7']])); k.P([[x, y + h], [x, y + h * 0.55], [x + w * 0.3, y + h * 0.25], [x + w * 0.55, y + h * 0.6], [x + w * 0.75, y + h * 0.35], [x + w, y + h * 0.65], [x + w, y + h]], '#3f6b5a'); k.P([[x + w * 0.25, y + h * 0.35], [x + w * 0.3, y + h * 0.25], [x + w * 0.35, y + h * 0.35]], '#ffffff'); },
+      (x, y, w, h) => { k.F(x, y, w, h, '#2f8a3a'); for (let i = 0; i < 5; i++) k.F(x + i * w / 5, y, w / 10, h, 'rgba(255,255,255,0.06)'); k.ln([[x + w / 2, y], [x + w / 2, y + h]], '#e8f5e8', 0.12); k.arc(x + w / 2, y + h / 2, h * 0.25, 0, 6.3, '#e8f5e8', 0.12); k.ell(x + w * 0.62, y + h * 0.55, 0.35, 0.35, '#ffffff'); },
+      (x, y, w, h) => { k.F(x, y, w, h, k.lg(0, y, 0, y + h, [[0, '#f28f5a'], [0.55, '#f7d08a'], [0.56, '#3a6fa8'], [1, '#1f3f6b']])); k.ell(x + w * 0.5, y + h * 0.55, h * 0.18, h * 0.18, '#fff1c4', 0, Math.PI, 0); for (let i = 0; i < 4; i++) k.F(x + w * 0.3, y + h * (0.62 + i * 0.08), w * 0.4 - i, 0.12, 'rgba(255,230,180,0.6)'); },
+      (x, y, w, h) => { k.F(x, y, w, h, '#120d2a'); for (let i = 0; i < 4; i++) { const col = ['#ff4fa3', '#4fd1ff', '#ffd23f', '#9c6bff'][i]; k.c.globalAlpha = 0.8; k.ell(x + w * (0.2 + i * 0.2), y + h * (0.4 + (i % 2) * 0.2), w * 0.18, h * 0.3, col, i); k.c.globalAlpha = 1; } },
+      (x, y, w, h) => { k.F(x, y, w, h, k.lg(0, y, 0, y + h, [[0, '#0c1630'], [1, '#283a6b']])); for (let i = 0; i < 7; i++) { const bx = x + i * w / 7, bh = h * (0.3 + ((i * 37) % 5) / 10); k.F(bx, y + h - bh, w / 7 - 0.2, bh, '#0a1020'); for (let wy = y + h - bh + 0.5; wy < y + h - 0.4; wy += 0.9) if ((i + wy * 3) % 3 > 1) k.F(bx + 0.4, wy, 0.4, 0.4, '#ffd98a'); } },
+    ];
+    let si = 0;
+    for (let x = 4; x + 14 <= W - 4; x += 18, si++) {
+      k.rr(x - 0.5, 4.3, 15, 8.4, 0.35, '#0b0c10');
+      if (o.lit) scenes[si % scenes.length](x, 4.8, 14, 7.4); else k.F(x, 4.8, 14, 7.4, '#161a24');
+      k.P([[x, 4.8], [x + 5, 4.8], [x, 9]], 'rgba(255,255,255,0.07)');
+      k.F(x + 6.5, 12.7, 1, 0.5, '#2a2e38');
+    }
+    // Display tables with an LED edge: laptops, tablets and phones.
+    for (const [tx, tw] of [[4, 38], [48, 30]]) {
+      k.F(tx, 18.6, tw, 0.9, '#eef1f5'); k.F(tx, 19.5, tw, 0.25, o.lit ? '#6fd6ff' : '#4a5a70');
+      if (o.lit) k.F(tx, 19.75, tw, 0.8, 'rgba(111,214,255,0.18)');
+      k.F(tx + 1, 19.75, tw - 2, 4.7, k.lg(0, 19.75, 0, 24.5, [[0, '#d8dde4'], [1, '#9aa3ae']]));
+      for (let lx = tx + 1.5; lx + 6 <= tx + tw - 1; lx += 9) {
+        k.P([[lx, 18.6], [lx + 6, 18.6], [lx + 5.6, 18.2], [lx + 0.4, 18.2]], '#b8bec8');
+        k.P([[lx + 0.6, 18.2], [lx + 5.4, 18.2], [lx + 5.9, 14.6], [lx + 0.1, 14.6]], '#20242c');
+        k.P([[lx + 0.9, 17.9], [lx + 5.1, 17.9], [lx + 5.5, 14.9], [lx + 0.5, 14.9]], o.lit ? k.lg(lx, 14.9, lx + 6, 17.9, [[0, '#4f7fd8'], [1, '#9c6bff']]) : '#1c2230');
+        k.rr(lx + 7, 16, 1.2, 2.6, 0.25, '#111'); k.F(lx + 7.15, 16.2, 0.9, 2.1, o.lit ? '#79c7ff' : '#202836');
+      }
+    }
+    // Headphones on a stand and a tall speaker.
+    k.F(W - 12, 14, 0.4, 4.6, '#8a93a0'); k.ell(W - 11.8, 18.6, 1.5, 0.3, '#5a6370');
+    k.arc(W - 11.8, 14.6, 1.6, Math.PI, 0, '#1a1a1a', 0.45); k.rr(W - 13.9, 14.4, 0.9, 1.8, 0.3, '#e63946'); k.rr(W - 10.7, 14.4, 0.9, 1.8, 0.3, '#e63946');
+    k.rr(W - 7, 12, 4.5, 12.5, 0.5, k.lg(W - 7, 0, W - 2.5, 0, [[0, '#2a2e38'], [0.5, '#3a404c'], [1, '#1c2028']]));
+    for (const [cy, rad] of [[15, 1.4], [20, 1.9]]) { k.ell(W - 4.75, cy, rad, rad, '#111'); k.ell(W - 4.75, cy, rad * 0.45, rad * 0.45, '#3a404c'); }
+  },
+
+  florist(p, W, o) {
+    const k = kit(p), rnd = o.rnd;
+    shell(p, W, '#e3ecdc', { floor: '#8a7560', wainscot: false });
+    planks(k, 0, 16, W, 8.5, '#d9e3d0', 3);
+    // Macramé hanging planters with trailing vines.
+    for (const hx of [8, 24, 40]) {
+      if (hx > W - 4) continue;
+      k.ln([[hx, 2], [hx - 1.3, 6.5]], '#c9b48a', 0.1); k.ln([[hx, 2], [hx + 1.3, 6.5]], '#c9b48a', 0.1); k.ln([[hx, 2], [hx, 6.5]], '#c9b48a', 0.1);
+      k.P([[hx - 1.6, 6.5], [hx + 1.6, 6.5], [hx + 1.2, 8.6], [hx - 1.2, 8.6]], k.lg(hx - 1.6, 0, hx + 1.6, 0, [[0, '#a85a3a'], [0.4, '#d07a4f'], [1, '#8a4a2e']]));
+      for (const [dx, dy, r0] of [[-1.2, 6.3, 1.2], [0.6, 5.9, 1.3], [1.7, 6.6, 0.9]]) k.ell(hx + dx, dy, r0, r0 * 0.8, '#4f9a52');
+      for (const vx of [-1.4, 0.2, 1.4]) { k.ln([[hx + vx, 8.4], [hx + vx - 0.4, 10.8], [hx + vx + 0.2, 13]], '#3f8a42', 0.1); for (let t = 0; t < 3; t++) k.ell(hx + vx - 0.2 + (t % 2) * 0.4, 9.2 + t * 1.3, 0.45, 0.3, '#56aa5f', 0.5); }
+    }
+    // A shelf of small potted succulents.
+    shelfBoard(k, 2, 13.6, W - 18, '#a87a4a');
+    for (let sx = 3; sx + 2.4 <= W - 16; sx += 3.6) {
+      k.P([[sx, 13.6], [sx + 2.4, 13.6], [sx + 2.1, 11.9], [sx + 0.3, 11.9]], k.lg(sx, 0, sx + 2.4, 0, [[0, '#f2ede3'], [1, '#c9c2b4']]));
+      for (let l = 0; l < 5; l++) k.ell(sx + 1.2 + Math.cos(l * 1.26 + 1.6) * 0.5, 11.6 + Math.sin(l * 1.26 + 1.6) * 0.3 - 0.3, 0.45, 0.28, rnd.pick(['#6fa87a', '#8fbf9a', '#5a8f6a']), l * 1.26);
+    }
+    // Galvanised buckets of cut flowers.
+    const kinds = ['rose', 'tulip', 'sunflower', 'daisy', 'lavender'];
+    for (let bx = 2.5, i = 0; bx + 5 <= W - 15; bx += 6, i++) {
+      flowerBunch(k, bx + 2.5, 14.2, kinds[(i + (o.look || 0)) % kinds.length], rnd);
+      k.P([[bx, 19], [bx + 5, 19], [bx + 4.5, 24.5], [bx + 0.5, 24.5]], k.lg(bx, 0, bx + 5, 0, [[0, '#8a939e'], [0.35, '#d4dae0'], [0.7, '#a7b0ba'], [1, '#79828c']]));
+      k.F(bx - 0.2, 19, 5.4, 0.45, '#c4cbd3'); k.F(bx + 0.3, 21.6, 4.4, 0.2, 'rgba(0,0,0,0.15)');
+    }
+    // Wrapping counter with kraft paper and a ready bouquet.
+    counterRich(k, W - 14, 12.5, '#8a6a4a', '#d9c7a0');
+    k.ell(W - 11.5, 14.7, 1.2, 0.9, '#c9a87a'); k.F(W - 12.7, 14, 2.4, 1.6, '#c9a87a');
+    k.P([[W - 7.2, 15.6], [W - 4.2, 15.6], [W - 3.2, 11.6], [W - 8.2, 11.6]], '#d8b98a');
+    flowerBunch(k, W - 5.7, 10.2, 'rose', rnd);
+  },
+
+  toystore(p, W, o) {
+    const k = kit(p), rnd = o.rnd;
+    shell(p, W, '#fff1d6', { floor: '#7fc8e8', wainscot: false });
+    for (let x = 0; x < W; x += 4) k.F(x, 3, 2, 21.5, 'rgba(255,190,200,0.18)');
+    // Bunting.
+    k.ln([[0, 3.2], [W / 2, 4.4], [W, 3.2]], '#888', 0.08);
+    for (let x = 1, i = 0; x < W - 1; x += 3, i++) { const y = 3.2 + 1.2 * (1 - Math.abs(x - W / 2) / (W / 2)); k.P([[x, y], [x + 2.2, y], [x + 1.1, y + 1.8]], ['#e63946', '#ffd166', '#06d6a0', '#118ab2', '#9c5ce0'][i % 5]); }
+    // Shelves of toys: boxed toys, teddies, cars, rockets, ducks and blocks.
+    const toys = [
+      (x, y) => { const col = rnd.pick(['#e63946', '#118ab2', '#9c5ce0', '#06d6a0']); k.rr(x, y - 4, 3.4, 4, 0.2, k.lg(x, 0, x + 3.4, 0, [[0, shade(col, 0.15)], [1, shade(col, -0.25)]])); k.rr(x + 0.5, y - 3.4, 2.4, 2.6, 0.2, 'rgba(220,240,255,0.7)'); k.ell(x + 1.7, y - 2.6, 0.5, 0.5, '#f1c9a5'); k.F(x + 1.3, y - 2.1, 0.8, 1.2, rnd.pick(['#ffd166', '#2f6fe4'])); },
+      (x, y) => { const col = rnd.pick(['#a0522d', '#c9a27a', '#e8d8c0']); k.ell(x + 1.7, y - 1.2, 1.5, 1.2, col); k.ell(x + 1.7, y - 3, 1.1, 1, col); k.ell(x + 0.8, y - 3.8, 0.45, 0.45, col); k.ell(x + 2.6, y - 3.8, 0.45, 0.45, col); k.ell(x + 1.7, y - 2.7, 0.5, 0.35, shade(col, 0.3)); k.ell(x + 1.35, y - 3.2, 0.12, 0.12, '#111'); k.ell(x + 2.05, y - 3.2, 0.12, 0.12, '#111'); },
+      (x, y) => { const col = rnd.pick(['#e63946', '#2f6fe4', '#ffd166']); k.rr(x, y - 1.6, 3.4, 1.1, 0.4, col); k.rr(x + 0.7, y - 2.4, 1.8, 0.9, 0.3, shade(col, 0.2)); k.F(x + 1, y - 2.2, 1.2, 0.5, '#bfe6ff'); k.ell(x + 0.8, y - 0.45, 0.45, 0.45, '#222'); k.ell(x + 2.6, y - 0.45, 0.45, 0.45, '#222'); },
+      (x, y) => { k.P([[x + 1.7, y - 4.4], [x + 2.6, y - 2.8], [x + 2.6, y - 0.8], [x + 0.8, y - 0.8], [x + 0.8, y - 2.8]], '#eef1f5'); k.P([[x + 1.7, y - 4.4], [x + 2.4, y - 3.2], [x + 1, y - 3.2]], '#e63946'); k.ell(x + 1.7, y - 2.4, 0.4, 0.4, '#4fd1ff'); k.P([[x + 0.8, y - 1.8], [x + 0.2, y], [x + 0.8, y - 0.8]], '#e63946'); k.P([[x + 2.6, y - 1.8], [x + 3.2, y], [x + 2.6, y - 0.8]], '#e63946'); },
+      (x, y) => { k.ell(x + 1.6, y - 0.9, 1.4, 0.9, '#ffd23f'); k.ell(x + 2.3, y - 2.2, 0.8, 0.75, '#ffd23f'); k.P([[x + 3, y - 2.3], [x + 3.7, y - 2.1], [x + 3, y - 1.9]], '#f28c28'); k.ell(x + 2.45, y - 2.45, 0.12, 0.12, '#111'); },
+      (x, y) => { for (const [bx, by, col, ch] of [[0, -1.6, '#e63946', 'A'], [1.7, -1.6, '#118ab2', 'B'], [0.85, -3.2, '#06d6a0', 'C']]) { k.rr(x + bx, y + by, 1.6, 1.6, 0.15, col); k.text(ch, x + bx + 0.8, y + by + 0.85, 1.1, '#ffffff', '800'); } },
+    ];
+    for (const sy of [10.6, 16.4]) {
+      shelfBoard(k, 2, sy, W - 28, '#e8a24a');
+      for (let x = 3, i = 0; x + 3.4 <= W - 27; x += 4.2, i++) toys[(i + (sy > 12 ? 3 : 0) + (o.look || 0)) % toys.length](x, sy);
+    }
+    // Balloons.
+    for (const [bx, by, col] of [[W - 20, 6, '#e63946'], [W - 16.5, 5, '#ffd166'], [W - 13, 6.5, '#118ab2']]) {
+      k.ln([[bx, by + 1.8], [bx + 0.3, by + 5], [W - 16.5, 13]], '#666', 0.06);
+      k.ell(bx, by, 1.5, 1.8, k.lg(bx - 1.5, by - 1.8, bx + 1.5, by + 1.8, [[0, shade(col, 0.4)], [0.5, col], [1, shade(col, -0.3)]]));
+    }
+    // Rocking horse and a giant teddy bear.
+    const hx = W - 22;
+    k.arc(hx + 4, 13.5, 10.6, 1.22, 1.92, '#8a4a2e', 0.6);                                   // curved rocker
+    for (const lx of [hx + 1.6, hx + 2.6, hx + 5.4, hx + 6.4]) k.ln([[lx, 19.4], [lx + (lx < hx + 4 ? -0.4 : 0.4), 23.6]], '#f2efe8', 0.45);
+    k.ell(hx + 4, 18.8, 3.4, 1.5, k.lg(0, 17.3, 0, 20.3, [[0, '#ffffff'], [1, '#d9d4c8']]));       // body
+    k.P([[hx + 6.2, 18.4], [hx + 7.2, 15.4], [hx + 8.2, 15.2], [hx + 7.6, 18.6]], '#f2efe8');         // neck
+    k.ell(hx + 8.4, 15.4, 1.3, 0.75, '#f2efe8', 0.35); k.ell(hx + 8.9, 15.1, 0.12, 0.12, '#222');      // head and eye
+    k.P([[hx + 6.6, 17.6], [hx + 7.2, 15], [hx + 7.8, 14.6], [hx + 7.2, 17.8]], '#c8385a');            // mane
+    k.P([[hx + 0.8, 18.2], [hx - 0.6, 19.6], [hx + 0.2, 20.2], [hx + 1, 18.9]], '#c8385a');            // tail
+    k.ell(hx + 3.8, 17.6, 1.4, 0.5, '#c8385a'); k.F(hx + 3.6, 18, 0.4, 1.4, '#e8c22a');                 // saddle and stirrup
+    const tx = W - 7.5;
+    k.ell(tx, 21.5, 3.4, 3, '#b07a4a'); k.ell(tx, 16.6, 2.6, 2.4, '#b07a4a'); k.ell(tx - 2, 14.6, 0.9, 0.9, '#b07a4a'); k.ell(tx + 2, 14.6, 0.9, 0.9, '#b07a4a');
+    k.ell(tx, 17.4, 1.1, 0.8, '#e0b88a'); k.ell(tx, 21.8, 2, 1.8, '#e0b88a'); k.ell(tx - 0.9, 16.2, 0.25, 0.25, '#111'); k.ell(tx + 0.9, 16.2, 0.25, 0.25, '#111'); k.ell(tx, 17.1, 0.35, 0.25, '#111');
+    k.P([[tx - 1.2, 18.8], [tx + 1.2, 18.8], [tx, 19.8]], '#e63946');
+    // A toy train on a loop of track along the floor.
+    k.F(3, 23.9, W - 30, 0.25, '#6b4a2b'); for (let x = 3; x < W - 27; x += 1.2) k.F(x, 23.7, 0.6, 0.7, '#8a6a4a');
+    k.rr(6, 21.6, 3.4, 2.2, 0.3, '#e63946'); k.F(8.2, 20.4, 1, 1.4, '#222'); k.rr(6.4, 20.8, 1.6, 1, 0.2, '#ffd166');
+    k.rr(10, 22, 3, 1.8, 0.3, '#118ab2'); k.rr(13.4, 22, 3, 1.8, 0.3, '#06d6a0');
+    for (const wx of [6.8, 8.8, 10.8, 12.4, 14.2, 15.8]) k.ell(wx, 23.9, 0.4, 0.4, '#222');
+  },
+
+  // ---- Café & quick eats ----
+  cafe(p, W, o) {
+    const k = kit(p), rnd = o.rnd;
+    shell(p, W, '#f1e2c8', { floor: '#3d2b22', wainscot: false });
+    for (let x = 0; x < W; x += 2) k.F(x, 24.5, 1, 1.5, (x / 2) % 2 ? '#2a1d17' : '#efe5d4');
+    planks(k, 0, 17.5, 38, 7, '#6b4630', 2.4);
+    // Chalk menu, framed prints and pendant lamps over the seating.
+    k.F(3, 7, 18, 8, '#5a3a24'); k.F(3.5, 7.5, 17, 7, '#262a28');
+    k.text('MENU', 12, 8.6, 1.4, '#f2efe8', '800');
+    for (let i = 0; i < 4; i++) { k.ln([[4.5, 10 + i * 1.1], [4.5 + 8 + ((i * 3) % 4), 10 + i * 1.1]], 'rgba(240,240,235,0.75)', 0.14); k.ln([[17, 10 + i * 1.1], [19, 10 + i * 1.1]], 'rgba(255,214,140,0.85)', 0.14); }
+    painting(k, 24, 7.5, 5, 4, rnd); painting(k, 31, 8.5, 4, 3, rnd);
+    for (const px of [8, 20, 32]) pendant2(k, px, 0.8, '#2f4a3a', o.lit);
+    // Coffee bar: tiled backsplash, open shelves of mugs and beans, espresso machine and grinder.
+    tiles(k, 38, 3, W - 38, 12.6, '#f4f1ea', '#cfc6b8', 2, 1);
+    shelfBoard(k, 40, 7.2, W - 42, '#6b4630');
+    for (let x = 41; x < W - 3; x += 2.2) { if ((x | 0) % 3) mug(k, x, 7.2, rnd.pick(['#f5f5f5', '#2f4a3a', '#c8774a', '#e9e2d3'])); else { k.rr(x, 4.6, 1.6, 2.6, 0.2, rnd.pick(['#8a5a3a', '#3a2418', '#c9a27a'])); k.F(x + 0.2, 5.6, 1.2, 0.6, '#efe6d2'); } }
+    counterRich(k, 38, W - 40, '#6d3d26', '#d9cfc0');
+    // Grinder.
+    k.P([[38.6, 11.2], [41, 11.2], [40.3, 13.2], [39.3, 13.2]], 'rgba(120,80,50,0.85)'); k.rr(39, 13.2, 1.7, 2.4, 0.2, '#2b2b2b');
+    // Espresso machine.
+    k.rr(42, 11, 9.5, 4.6, 0.4, k.lg(42, 0, 51.5, 0, [[0, '#8f969e'], [0.3, '#e9edf1'], [0.6, '#b8bfc7'], [1, '#7c838b']]));
+    k.F(42, 11, 9.5, 0.4, '#5d646d'); k.ell(46.75, 12.2, 0.6, 0.6, '#f5f5f5'); k.arc(46.75, 12.2, 0.6, 0, 6.3, '#444', 0.08);
+    for (const gx of [44, 49.5]) { k.F(gx - 0.6, 13.6, 1.2, 0.6, '#3a3a3a'); k.F(gx - 1.4, 14.2, 2.8, 0.3, '#222'); mug(k, gx - 0.5, 15.6, '#f5f5f5', 0.9); }
+    for (let x = 42.6; x < 51; x += 1.6) mug(k, x, 11, '#f5f5f5', 0.7);
+    // Tip jar and cake dome on the counter's far end.
+    k.rr(W - 5.5, 13.4, 1.8, 2.2, 0.3, 'rgba(210,235,250,0.55)');
+    plant(p, 34.5, 24.5);
+  },
+
+  bakery(p, W, o) {
+    const k = kit(p), rnd = o.rnd;
+    shell(p, W, '#fbeedd', { floor: '#c9a27a', wainscot: false });
+    // Striped awning with a scalloped edge.
+    for (let x = 0, i = 0; x < W; x += 3, i++) { k.F(x, 2.4, 3, 2, i % 2 ? '#ffffff' : '#d94b4b'); k.ell(x + 1.5, 4.4, 1.5, 0.8, i % 2 ? '#ffffff' : '#d94b4b', 0, 0, Math.PI); }
+    // Bread racks: boules, baguettes in baskets, croissants and braided loaves.
+    const rackW = W - 26;
+    k.F(2, 5.5, rackW, 9.6, '#8a5a3c'); k.F(2.5, 6, rackW - 1, 8.6, '#5a3a24');
+    for (const sy of [10.2, 14.6]) shelfBoard(k, 2.5, sy, rackW - 1, '#a87a4a');
+    const crust = ['#c9853f', '#b06a2a', '#d9a066', '#a8642a'];
+    for (let x = 3.5; x + 2.6 < rackW + 1; x += 3.2) {
+      const col = rnd.pick(crust);
+      k.ell(x + 1.3, 9.2, 1.4, 1, k.lg(x, 8.2, x, 10.2, [[0, shade(col, 0.25)], [1, shade(col, -0.2)]])); k.arc(x + 1.3, 9.6, 0.9, 3.6, 5.8, shade(col, 0.4), 0.12);
+    }
+    for (let x = 3.5, i = 0; x + 2.6 < rackW + 1; x += 3.2, i++) {
+      if (i % 2) { k.P([[x, 14.6], [x + 0.6, 13.5], [x + 1.4, 13.2], [x + 2.2, 13.5], [x + 2.8, 14.6], [x + 2.1, 14.1], [x + 1.4, 13.9], [x + 0.7, 14.1]], '#d99a4f'); }
+      else { k.rr(x, 13.2, 2.8, 1.4, 0.6, '#c9853f'); for (let b = 0; b < 3; b++) k.ell(x + 0.6 + b * 0.8, 13.7, 0.45, 0.4, '#d9a066'); }
+    }
+    // Baguettes standing in a wicker basket.
+    const bkx = rackW + 3.5;
+    for (let b = 0; b < 4; b++) k.rr(bkx + b * 0.9, 6 + (b % 2), 0.8, 8, 0.4, k.lg(bkx, 0, bkx + 4, 0, [[0, '#c9853f'], [1, '#e2ac62']]));
+    k.P([[bkx - 0.4, 11.5], [bkx + 4.2, 11.5], [bkx + 3.8, 15.1], [bkx, 15.1]], '#a87a4a'); for (let y = 12; y < 15; y += 0.8) k.ln([[bkx - 0.2, y], [bkx + 4, y]], '#8a5a3a', 0.1);
+    // Brick bread oven with glowing mouth.
+    const ox = W - 19;
+    tiles(k, ox, 5.5, 16, 10, '#b05a34', '#7a3b22', 2, 1);
+    k.ell(ox + 8, 11.5, 4, 3, '#1a1010', 0, Math.PI, 0); k.F(ox + 4, 11.5, 8, 2.6, '#1a1010');
+    if (o.lit) { k.F(ox + 4.5, 12.4, 7, 1.7, k.lg(0, 12.4, 0, 14.1, [[0, '#ff9a3c'], [1, '#ffd23f']])); k.glow(ox + 8, 12.6, 6, 'rgba(255,150,60,0.35)'); }
+    k.F(ox + 3.4, 14.1, 9.2, 0.6, '#6b3a22');
+    // Glass display case of pastries.
+    const cw = W - 22;
+    k.F(3, 19.6, cw, 4.9, k.lg(0, 19.6, 0, 24.5, [[0, '#efe5d4'], [1, '#c9b89a']]));
+    k.F(3, 15.6, cw, 4, 'rgba(210,235,250,0.35)'); k.F(3, 15.4, cw, 0.3, '#e8eef2'); k.P([[4, 15.7], [8, 15.7], [5, 19.4], [4, 19.4]], 'rgba(255,255,255,0.35)');
+    for (let x = 5, i = 0; x + 2 < cw + 2; x += 3.4, i++) {
+      if (i % 3 === 0) { k.P([[x, 19.5], [x + 2.4, 19.5], [x + 2.1, 18.2], [x + 0.3, 18.2]], '#f2f2f2'); k.ell(x + 1.2, 17.8, 1.2, 0.8, rnd.pick(['#f6c1d0', '#fff3e4', '#c8e6f5'])); k.ell(x + 1.2, 17, 0.25, 0.25, '#e63946'); }
+      else if (i % 3 === 1) { k.ell(x + 1.2, 18.8, 1.2, 0.7, '#d99a4f'); k.ell(x + 1.2, 18.6, 0.4, 0.25, '#7a4a22'); k.ell(x + 1.2, 18.6, 1.1, 0.5, rnd.pick(['rgba(255,190,210,0.8)', 'rgba(110,70,40,0.8)']), 0, Math.PI, 0); }
+      else { k.ell(x + 1.2, 19, 1.3, 0.6, '#e2b46a'); k.ell(x + 0.6, 18.8, 0.3, 0.25, '#c8243c'); k.ell(x + 1.5, 18.7, 0.3, 0.25, '#4a2a6b'); }
+    }
+    counterRich(k, W - 18, 16, '#8a5a3c', '#efe5d4');
+    k.P([[W - 9, 15.6], [W - 6.5, 15.6], [W - 6.8, 12.8], [W - 8.7, 12.8]], '#d8b98a'); k.ln([[W - 8.7, 13.3], [W - 6.8, 13.3]], '#a87a4a', 0.1);
+  },
+
+  juicebar(p, W, o) {
+    const k = kit(p), rnd = o.rnd;
+    shell(p, W, '#e6f5d8', { floor: '#2f6f3a', wainscot: false, texture: false });
+    tiles(k, 0, 3, W, 12.6, '#d6efc0', '#b8dca0', 1.5, 1.5, false);
+    // Bright menu board with fruit icons.
+    k.rr(3, 3.6, W - 6, 4.6, 0.5, '#ff8c42'); k.text('FRESH JUICE', W / 2, 5, 1.3, '#ffffff', '800');
+    for (let i = 0; i < 4; i++) { const fx = 6 + i * ((W - 12) / 3.4); k.ell(fx, 7, 0.6, 0.6, ['#ffd23f', '#e63946', '#9be37d', '#ff8c42'][i]); k.ln([[fx + 1, 7], [fx + 4, 7]], '#fff3e4', 0.15); }
+    // Fruit crates on a shelf: oranges, lemons, apples and limes.
+    shelfBoard(k, 2, 12.2, W - 4, '#a87a4a');
+    for (let cx = 2.5, i = 0; cx + 6 <= W - 2; cx += 7, i++) {
+      const col = ['#ff8c42', '#ffd23f', '#d62828', '#7fc04a'][i % 4];
+      for (let f = 0; f < 5; f++) { const fx = cx + 0.9 + (f % 3) * 1.8 + (f > 2 ? 0.9 : 0), fy = f > 2 ? 9.4 : 10.7; k.ell(fx, fy, 0.9, 0.9, k.lg(fx - 0.9, fy - 0.9, fx + 0.9, fy + 0.9, [[0, shade(col, 0.35)], [1, shade(col, -0.2)]])); }
+      k.F(cx, 10.7, 6, 1.5, '#c9a27a'); for (let s = 0; s < 3; s++) k.F(cx, 10.9 + s * 0.45, 6, 0.12, '#a87a4a');
+    }
+    counterRich(k, 2, W - 4, '#4f9a52', '#f5f5f5');
+    // Blenders and cups with straws.
+    for (const [bx, col] of [[4.5, '#ff8c42'], [9, '#9be37d']]) {
+      k.rr(bx - 1, 14.2, 2.4, 1.4, 0.2, '#2b2f3a');
+      k.P([[bx - 1, 14.2], [bx + 1.4, 14.2], [bx + 1.7, 10], [bx - 1.3, 10]], 'rgba(220,240,250,0.55)');
+      k.P([[bx - 0.9, 14], [bx + 1.3, 14], [bx + 1.5, 11.6], [bx - 1.1, 11.6]], col); k.F(bx - 1.4, 9.6, 3.2, 0.5, '#2b2f3a');
+    }
+    for (let x = 14; x + 1.6 <= W - 4; x += 3) {
+      const col = rnd.pick(['#ff8c42', '#e63946', '#9be37d', '#ffd23f', '#c77dff']);
+      k.P([[x, 15.6], [x + 1.6, 15.6], [x + 1.9, 12.8], [x - 0.3, 12.8]], 'rgba(230,245,255,0.6)'); k.P([[x + 0.05, 15.4], [x + 1.55, 15.4], [x + 1.75, 13.4], [x - 0.15, 13.4]], col);
+      k.ln([[x + 1, 13], [x + 1.6, 11.4]], rnd.pick(['#e63946', '#118ab2', '#ffffff']), 0.14);
+    }
+  },
+
+  noodlebar(p, W, o) {
+    const k = kit(p), rnd = o.rnd;
+    shell(p, W, '#3a1f1a', { floor: '#2a1712', wainscot: false });
+    planks(k, 0, 3, W, 21.5, '#4a2a20', 2);
+    // Noren curtain at the kitchen pass.
+    for (let x = W - 30, i = 0; x < W - 2; x += 5.6, i++) { k.F(x, 2.6, 5.3, 5.5, k.lg(x, 0, x + 5.3, 0, [[0, '#1d3557'], [0.5, '#2a4a75'], [1, '#1d3557']])); if (i % 2 === 0) k.ell(x + 2.65, 5.3, 1.3, 1.3, '#f2efe8'); }
+    k.F(W - 30, 2.4, 28.5, 0.4, '#8a6a4a');
+    // Shelves of bowls and sake bottles; vertical wooden menu tags.
+    shelfBoard(k, 3, 8.4, 36, '#8a5a3a');
+    for (let x = 4; x < 38; x += 3) { if ((x | 0) % 2) { k.ell(x + 1, 7.6, 1.2, 0.8, '#f2efe8', 0, 0, Math.PI); k.ell(x + 1, 7.4, 1.2, 0.3, '#b03a2e'); } else bottle(k, x + 0.3, 8.4, 3.2, rnd.pick(['#f2efe8', '#2f5d3a', '#6b4a2b'])); }
+    for (let x = 4, i = 0; x < 38; x += 2.4, i++) { k.F(x, 10.2, 1.8, 4.4, '#d9c39a'); for (let m = 0; m < 4; m++) k.F(x + 0.6, 10.7 + m * 0.95, 0.6, 0.5, '#2b1a12'); }
+    // Paper lanterns.
+    for (const lx of [10, 26, 42]) {
+      k.ln([[lx, 2], [lx, 9.5]], '#222', 0.1);
+      k.ell(lx, 12, 2.2, 2.6, k.lg(lx - 2.2, 0, lx + 2.2, 0, [[0, '#9c1f1a'], [0.45, o.lit ? '#ff5a3c' : '#d6332a'], [1, '#8a1a16']]));
+      for (const dy of [-1.6, -0.5, 0.6, 1.7]) k.ln([[lx - 2.1 * Math.cos(dy / 2.6), 12 + dy], [lx + 2.1 * Math.cos(dy / 2.6), 12 + dy]], 'rgba(60,10,10,0.5)', 0.08);
+      k.rr(lx - 1, 9.3, 2, 0.6, 0.2, '#e8b84a'); k.rr(lx - 1, 14.4, 2, 0.6, 0.2, '#e8b84a');
+      if (o.lit) k.glow(lx, 12, 6, 'rgba(255,90,60,0.25)');
+    }
+    // Kitchen pass: stock pots steaming on the range.
+    for (const [px, ph] of [[W - 26, 3], [W - 19, 3.8], [W - 12, 2.6]]) {
+      k.rr(px, 15.6 - ph, 5, ph, 0.3, k.lg(px, 0, px + 5, 0, [[0, '#8f969e'], [0.35, '#e1e5ea'], [1, '#6f767e']])); k.F(px - 0.4, 15.6 - ph, 5.8, 0.4, '#5d646d');
+      for (let s = 0; s < 3; s++) k.ell(px + 1.5 + s, 15.6 - ph - 1.2 - s * 0.8, 0.8, 0.6, 'rgba(255,255,255,0.25)');
+    }
+    counterRich(k, 2, W - 4, '#7a3b2a', '#c9a27a');
+    for (let x = 6; x < W - 32; x += 8) { k.ell(x + 1.5, 15.4, 1.6, 0.9, '#f2efe8', 0, 0, Math.PI); k.ell(x + 1.5, 15.3, 1.5, 0.3, '#d9a04a'); k.ln([[x + 2.4, 13.6], [x + 3.6, 15.4]], '#c9a27a', 0.12); k.ln([[x + 2.8, 13.6], [x + 3.9, 15.4]], '#c9a27a', 0.12); }
+    for (let x = 6; x < W - 4; x += 9) stool(k, x + 1.5, '#8a5a3a');
+  },
+
+  burger(p, W, o) {
+    const k = kit(p);
+    shell(p, W, '#fff4dc', { floor: '#e9e2d3', wainscot: false });
+    for (let x = 0; x < W; x += 2) k.F(x, 24.5, 1, 1.5, (x / 2) % 2 ? '#1c1c1c' : '#f5f5f5');
+    k.F(0, 2.5, W, 2.4, '#d62828'); k.F(0, 4.9, W, 0.6, '#fcbf49'); k.F(0, 5.5, W, 0.25, '#c9ced6');
+    // Backlit menu boards with burger illustrations.
+    for (let x = 4, i = 0; x + 14 <= 54; x += 16, i++) {
+      k.rr(x, 6.6, 14, 6.4, 0.3, '#1c1c1c'); k.F(x + 0.4, 7, 13.2, 5.6, o.lit ? '#fff3cf' : '#c9b88a');
+      const bx = x + 3.6, by = 10.2;
+      k.ell(bx, by - 1, 2.4, 1.3, '#e2a24a', 0, Math.PI, 0); for (const sx of [-1, 0, 1]) k.ell(bx + sx, by - 1.6, 0.15, 0.1, '#fff3cf');
+      k.F(bx - 2.5, by - 1, 5, 0.4, '#5fae3a'); k.F(bx - 2.3, by - 0.6, 4.6, 0.3, '#ffd23f'); k.rr(bx - 2.3, by - 0.3, 4.6, 0.8, 0.3, '#6b3a22'); k.rr(bx - 2.4, by + 0.5, 4.8, 0.8, 0.3, '#d99a4f');
+      for (let l = 0; l < 3; l++) { k.ln([[x + 7.5, 8 + l * 1.4], [x + 11.3, 8 + l * 1.4]], '#5a3a24', 0.18); k.ln([[x + 12, 8 + l * 1.4], [x + 13, 8 + l * 1.4]], '#d62828', 0.18); }
+    }
+    counterRich(k, 2, 52, '#d62828', '#eeeeee');
+    k.F(2, 17, 52, 0.35, '#e9edf1'); k.F(2, 22.6, 52, 0.35, '#e9edf1');
+    // Soda fountain and milkshake mixer on the counter.
+    k.rr(34, 11.4, 6, 4.2, 0.4, k.lg(34, 0, 40, 0, [[0, '#a9b0b8'], [0.4, '#eef1f4'], [1, '#8f969e']])); for (const t of [35.4, 37, 38.6]) k.F(t, 14.2, 0.4, 0.8, '#3a3a3a');
+    k.F(42, 12, 1, 3.6, '#c8385a'); k.rr(41.4, 11.4, 2.2, 1, 0.3, '#c8385a'); k.P([[41.6, 15.6], [43.4, 15.6], [43.7, 13.4], [41.3, 13.4]], '#e8eef2');
+    for (let x = 6; x < 52; x += 8) stool(k, x + 1, '#d62828', '#b8bec8');
+    // Booths with tables, ketchup and mustard.
+    for (let bx = 58; bx + 18 <= W - 1; bx += 20) {
+      for (const sx of [bx, bx + 14]) { k.rr(sx, 13.6, 3.6, 10.9, 0.8, k.lg(sx, 0, sx + 3.6, 0, [[0, '#a81e1e'], [0.4, '#e63946'], [1, '#8a1818']])); for (let ty = 15; ty < 20; ty += 1.8) k.ell(sx + 1.8, ty, 0.18, 0.18, '#7a1414'); }
+      k.F(bx + 3.6, 19.6, 10.4, 1.6, '#b02020');
+      k.F(bx + 4, 17.6, 9.6, 0.7, '#f5f5f5'); k.F(bx + 4, 18.3, 9.6, 0.25, '#b8bec8'); k.F(bx + 8.5, 18.55, 0.6, 5.8, '#9aa1ab');
+      k.rr(bx + 5, 16, 0.8, 1.6, 0.3, '#d62828'); k.rr(bx + 6.1, 16, 0.8, 1.6, 0.3, '#f2c230');
+    }
+    // OPEN neon.
+    k.rr(W - 18, 6.4, 12, 4.4, 0.6, '#151515'); k.text('OPEN', W - 12, 8.7, 2.4, o.lit ? '#ff5ab4' : '#7a3a5a', '800');
+    if (o.lit) k.glow(W - 12, 8.6, 7, 'rgba(255,90,180,0.25)');
+  },
+
+  tearoom(p, W, o) {
+    const k = kit(p), rnd = o.rnd;
+    shell(p, W, '#e7dcf2', { floor: '#8f7fae' });
+    for (let y = 4.5, row = 0; y < 15.5; y += 3, row++) for (let x = 1.5 + (row % 2) * 2; x < W; x += 4) { k.ell(x, y, 0.55, 0.9, 'rgba(160,130,200,0.35)'); k.ell(x, y, 0.2, 0.3, 'rgba(255,255,255,0.4)'); }
+    k.F(0, 16, W, 8.5, '#f6f2fa'); for (let x = 1; x < W - 3; x += 6) { k.F(x, 17, 5, 6.5, '#ede6f5'); k.F(x, 17, 5, 0.2, '#ffffff'); k.F(x, 23.3, 5, 0.2, '#c9bfd9'); }
+    k.F(0, 15.6, W, 0.5, '#c9bfd9');
+    // Shelf of teapots and tea tins.
+    shelfBoard(k, 2, 9.5, 22, '#8a6a9a');
+    for (let x = 3, i = 0; x < 23; x += 4.2, i++) {
+      if (i % 2 === 0) { const col = rnd.pick(['#ffffff', '#f6d9e3', '#cde8f6']); k.ell(x + 1.5, 8.1, 1.5, 1.3, col); k.P([[x + 2.8, 7.6], [x + 4, 6.6], [x + 3.2, 8.4]], col); k.arc(x - 0.1, 8, 0.7, 1.6, 4.7, col, 0.25); k.ell(x + 1.5, 6.8, 0.4, 0.3, shade(col, -0.2)); k.F(x + 0.5, 8.4, 2, 0.2, '#c9a24a'); }
+      else { const col = rnd.pick(['#2f5d8a', '#c8385a', '#3a8f7a', '#e7b94c']); k.rr(x + 0.4, 6.6, 2.2, 2.9, 0.2, col); k.F(x + 0.4, 7.4, 2.2, 1, '#f2e6c8'); }
+    }
+    painting(k, 28, 5.5, 6, 4.5, rnd);
+    chandelier(p, W / 2 + 4, o.lit);
+    // Counter with a tiered cake stand and a teapot.
+    counterRich(k, W - 24, 22, '#a77fd0', '#f6f2fa');
+    const cx = W - 17;
+    k.F(cx - 0.15, 10.4, 0.3, 5.2, '#c9a24a');
+    for (const [ty, tw] of [[15.2, 3.4], [13, 2.6], [11, 1.8]]) { k.ell(cx, ty, tw, 0.35, '#f5f5f5'); for (let i = -1; i <= 1; i++) k.ell(cx + i * tw * 0.5, ty - 0.55, 0.45, 0.4, rnd.pick(['#f6c1d0', '#fff3e4', '#c9a27a', '#b8e0c8'])); }
+    k.ell(W - 8, 14.4, 1.6, 1.3, '#ffffff'); k.P([[W - 6.6, 14], [W - 5.4, 13], [W - 6.2, 14.8]], '#ffffff'); k.ell(W - 8, 13, 0.4, 0.3, '#c9a24a');
+  },
+
+  // ---- Restaurants ----
+  restaurant(p, W, o) {
+    const k = kit(p), rnd = o.rnd;
+    shell(p, W, '#7a2e34', { floor: '#3b2a20' });
+    for (let x = 0; x < W; x += 3) k.F(x, 3, 1.5, 12, 'rgba(0,0,0,0.06)');
+    planks(k, 0, 15.5, W, 9, '#4a2c1e', 3);
+    k.F(0, 15.2, W, 0.5, '#c9a24a');
+    // Wine wall: a lattice of bottle ends.
+    k.F(2, 3.6, 13, 20.9, '#3a2418');
+    for (let y = 4.6; y < 23.5; y += 1.6) for (let x = 3.2 + ((y * 10 | 0) % 2 ? 0.8 : 0); x < 14.3; x += 1.6) { const col = rnd.pick(['#2f5d3a', '#5a1e2a', '#1f3a2a', '#8a6a2a']); k.ell(x, y, 0.6, 0.6, col); k.ell(x - 0.15, y - 0.15, 0.2, 0.2, 'rgba(255,255,255,0.4)'); }
+    // Gilt-framed paintings and wall sconces.
+    painting(k, 22, 5.5, 9, 6, rnd); painting(k, 58, 5.5, 9, 6, rnd);
+    for (const sx of [40, 76]) { k.F(sx - 0.3, 8, 0.6, 2, '#c9a24a'); k.P([[sx - 1.2, 6.8], [sx + 1.2, 6.8], [sx + 0.8, 8.2], [sx - 0.8, 8.2]], '#f2e6c8'); if (o.lit) k.glow(sx, 7.5, 4.5, 'rgba(255,214,140,0.35)'); }
+    for (let x = 30; x < W - 8; x += 36) chandelier(p, x, o.lit);
+    // Tufted leather banquette along the wall.
+    k.rr(18, 16.4, W - 20, 5, 0.8, k.lg(0, 16.4, 0, 21.4, [[0, '#8a2430'], [1, '#5a141e']]));
+    for (let x = 20; x < W - 3; x += 2.4) for (const y of [17.6, 19.6]) k.ell(x + (y > 18 ? 1.2 : 0), y, 0.15, 0.15, '#3a0a10');
+    k.F(18, 21.4, W - 20, 3.1, '#4a1018');
+  },
+
+  steakhouse(p, W, o) {
+    const k = kit(p), rnd = o.rnd;
+    shell(p, W, '#4a2e1c', { floor: '#2a1b12' });
+    planks(k, 0, 3, W, 21.5, '#5a3a24', 3);
+    // Open grill in a brick surround, under a steel hood.
+    tiles(k, 2, 3.5, 24, 21, '#8c4632', '#5a2a1a', 2.4, 1.1);
+    k.P([[4, 3.5], [24, 3.5], [22, 9], [6, 9]], k.lg(4, 0, 24, 0, [[0, '#6f767e'], [0.4, '#c4cad1'], [1, '#5d646d']]));
+    k.F(6, 9, 16, 0.5, '#3a3f46');
+    k.F(5, 13, 18, 8, '#1a1210');
+    if (o.lit) { k.F(5.5, 17.5, 17, 3.2, k.lg(0, 17.5, 0, 20.7, [[0, '#ff7a1a'], [1, '#ffd23f']])); for (let i = 0; i < 7; i++) k.P([[6 + i * 2.4, 17.8], [7.2 + i * 2.4, 14.6 + (i % 3)], [8.4 + i * 2.4, 17.8]], i % 2 ? '#ff9a3c' : '#ffd23f'); k.glow(14, 16, 10, 'rgba(255,140,50,0.3)'); }
+    for (let x = 5.5; x < 23; x += 1.2) k.F(x, 15.6, 0.2, 1.6, '#555');
+    k.F(5, 15.5, 18, 0.3, '#666');
+    for (const sx of [7.5, 13, 18.5]) { k.ell(sx, 15.3, 2.2, 0.9, k.lg(sx - 2, 0, sx + 2, 0, [[0, '#5a2a1a'], [0.5, '#8a3a22'], [1, '#4a1e12']])); for (let m = -1; m <= 1; m++) k.ln([[sx + m - 0.6, 14.8], [sx + m + 0.4, 15.8]], '#2a1008', 0.14); }
+    // Whiskey shelf and leather booths under Edison bulbs.
+    shelfBoard(k, 30, 7.8, W - 34, '#3a2418');
+    for (let x = 31; x < W - 5; x += 2.6) bottle(k, x, 7.8, 3.8, rnd.pick(['#b8862f', '#8a5a22', '#5a3a1a', '#c9a24a']), '#efe6d2');
+    for (let bx = 30; bx + 22 <= W - 2; bx += 24) {
+      for (const sx of [bx, bx + 18]) { k.rr(sx, 13.4, 4, 11.1, 0.8, k.lg(sx, 0, sx + 4, 0, [[0, '#3a2014'], [0.45, '#6b3a22'], [1, '#2e180e']])); for (let ty = 15; ty < 21; ty += 1.6) k.ell(sx + 2, ty, 0.16, 0.16, '#1e0e06'); }
+      k.F(bx + 4, 17.8, 14, 0.8, '#3a2418'); k.F(bx + 10.6, 18.6, 0.8, 5.9, '#2a180e');
+      k.ln([[bx + 11, 2], [bx + 11, 9.5]], '#222', 0.1); k.ell(bx + 11, 10.4, 0.8, 1.1, o.lit ? '#ffcf7a' : '#8a7050');
+      if (o.lit) { k.glow(bx + 11, 10.4, 5, 'rgba(255,190,100,0.35)'); k.ln([[bx + 10.7, 10.8], [bx + 11, 9.8], [bx + 11.3, 10.8]], '#ff8a2a', 0.08); }
+    }
+  },
+
+  sushibar(p, W, o) {
+    const k = kit(p), rnd = o.rnd;
+    shell(p, W, '#efe5cf', { floor: '#b89a6a', wainscot: false });
+    planks(k, 0, 3, W, 12.5, '#e4d4b0', 3.2);
+    // Noren with a wave motif.
+    for (let x = 2, i = 0; x < W - 2; x += 6.2, i++) { k.F(x, 2.6, 5.9, 5, '#1d3557'); k.arc(x + 3, 6.8, 2, Math.PI, 0, '#f2efe8', 0.25); k.arc(x + 3, 6.8, 1.2, Math.PI, 0, '#f2efe8', 0.2); }
+    k.F(2, 2.4, W - 4, 0.4, '#6b4a2b');
+    // Shelf of sake bottles and stacked bowls; paper lanterns.
+    shelfBoard(k, 4, 11.6, W - 8, '#8a6a4a');
+    for (let x = 5, i = 0; x < W - 6; x += 3.4, i++) { if (i % 3 === 2) { for (let b = 0; b < 3; b++) k.ell(x + 1.2, 11.2 - b * 0.6, 1.3 - b * 0.1, 0.35, '#f2efe8'); } else bottle(k, x, 11.6, 3.4, rnd.pick(['#f2efe8', '#2f5d3a', '#1d3557', '#c9a27a']), '#e8d8b0'); }
+    for (const lx of [W * 0.25, W * 0.75]) { k.ln([[lx, 7.6], [lx, 8.4]], '#333', 0.1); k.rr(lx - 1.4, 8.4, 2.8, 2.6, 0.9, o.lit ? '#fff3d6' : '#e8dcc0'); k.F(lx - 1.4, 8.4, 2.8, 0.3, '#2b2b2b'); k.F(lx - 1.4, 10.7, 2.8, 0.3, '#2b2b2b'); if (o.lit) k.glow(lx, 9.7, 4, 'rgba(255,230,170,0.35)'); }
+    // Refrigerated neta case on the counter: salmon, tuna, white fish and tamago.
+    counterRich(k, 2, W - 4, '#c9a27a', '#f2e6cc');
+    k.F(4, 12.6, W - 8, 3, 'rgba(210,235,250,0.45)'); k.F(4, 12.4, W - 8, 0.25, '#e8eef2');
+    for (let x = 5, i = 0; x + 4 < W - 4; x += 5, i++) {
+      const col = ['#f28c5a', '#c8243c', '#f2efe8', '#f2c230'][i % 4];
+      k.rr(x, 14, 4, 1.4, 0.3, k.lg(0, 14, 0, 15.4, [[0, shade(col, 0.2)], [1, shade(col, -0.15)]]));
+      if (i % 4 === 0) for (let s = 0; s < 4; s++) k.ln([[x + 0.6 + s * 0.9, 14.1], [x + 0.2 + s * 0.9, 15.3]], '#ffe8d8', 0.1);
+    }
+    // Plates of nigiri along the counter edge.
+    for (let x = 6, i = 0; x < W - 6; x += 7, i++) {
+      k.ell(x, 16.2, 2, 0.35, ['#e63946', '#2f6fe4', '#f2efe8'][i % 3]);
+      for (const dx of [-0.8, 0.8]) { k.ell(x + dx, 15.85, 0.7, 0.4, '#fbfbf6'); k.ell(x + dx, 15.6, 0.75, 0.3, rnd.pick(['#f28c5a', '#c8243c', '#f2c230'])); }
+    }
+    for (let x = 6; x < W - 4; x += 9) stool(k, x + 1.5, '#6b4a2b', '#4a3220');
+    // Bamboo in the corner.
+    for (const bx of [W - 3, W - 1.8]) { k.F(bx, 3, 0.6, 12.5, '#7fae5a'); for (let y = 5; y < 15; y += 2.4) k.F(bx - 0.05, y, 0.7, 0.2, '#5a8a3a'); }
+  },
+
+  pizzeria(p, W, o) {
+    const k = kit(p), rnd = o.rnd;
+    shell(p, W, '#f5e6cc', { floor: '#8a5a3c' });
+    tiles(k, 0, 16, W, 8.5, '#f2f2ea', '#c9c2b4', 1.6, 1.6, false);
+    for (let x = 0; x < W; x += 3.2) for (let y = 16; y < 24.5; y += 3.2) k.F(x, y, 1.6, 1.6, '#2e7d32');
+    k.F(0, 15.6, W, 0.5, '#8a5a3c');
+    // Brick dome oven with fire and logs; a pizza peel leaning beside it.
+    k.ell(13, 15.6, 11, 11.5, '#9c4a2a', 0, Math.PI, 0);
+    for (let ring = 0; ring < 5; ring++) { const rad = 11 - ring * 2; for (let a = Math.PI; a < Math.PI * 2; a += 0.38 - ring * 0.02) k.arc(13, 15.6, rad, a, a + 0.32 - ring * 0.02, ring % 2 ? '#b05a34' : '#c06a3e', 1.6); }
+    k.ell(13, 15.6, 4.6, 4.4, '#1a1010', 0, Math.PI, 0); k.F(8.4, 15.6, 9.2, 0.3, '#1a1010');
+    if (o.lit) { k.ell(13, 15.6, 3.8, 2.6, k.lg(0, 13, 0, 15.6, [[0, '#ffd23f'], [1, '#ff7a1a']]), 0, Math.PI, 0); k.glow(13, 13.5, 8, 'rgba(255,150,60,0.3)'); }
+    k.F(2, 15.6, 22, 0.8, '#6b3a22');
+    for (let l = 0; l < 6; l++) k.ell(4 + (l % 3) * 1.6 + (l > 2 ? 0.8 : 0), l > 2 ? 21.4 : 22.6, 0.8, 0.6, '#7a4a2a');
+    k.ln([[25, 24.3], [27.5, 9]], '#c9a27a', 0.3); k.ell(27.8, 8, 1.6, 1.9, '#d9b98a');
+    // Hanging garlic and chillies.
+    for (const [gx, col] of [[30, '#f2efe8'], [32.2, '#d62828']]) { k.ln([[gx, 2], [gx, 12]], '#a87a4a', 0.1); for (let y = 4; y < 12; y += 1.3) k.ell(gx, y, col === '#d62828' ? 0.35 : 0.6, col === '#d62828' ? 0.6 : 0.55, col); }
+    // Shelf of olive oil, tomato cans and herbs; green pendant shades.
+    shelfBoard(k, 62, 9.8, W - 64, '#8a5a3c');
+    for (let x = 63, i = 0; x < W - 3; x += 2.6, i++) { if (i % 3 === 1) { k.rr(x, 7.8, 1.8, 2, 0.2, '#d62828'); k.F(x, 8.4, 1.8, 0.8, '#f2efe8'); } else bottle(k, x, 9.8, 3.6, i % 3 ? '#6b7a2a' : '#8a9a3a', '#f2e6c8'); }
+    for (const px of [40, 56, 72, 88]) if (px < W - 3) pendant2(k, px, 1.5, '#2e7d32', o.lit);
+  },
+
+  taqueria(p, W, o) {
+    const k = kit(p), rnd = o.rnd;
+    shell(p, W, '#f6d9b0', { floor: '#2bb3a3', wainscot: false });
+    for (let i = 0; i < 40; i++) k.ell((i * 37) % W, 4 + ((i * 13) % 11), 1.5, 0.8, 'rgba(200,140,80,0.08)');   // adobe texture
+    // Talavera tiles on the lower wall.
+    for (let x = 0; x < W; x += 2.8) for (let y = 16; y < 24.5; y += 2.8) {
+      k.F(x + 0.1, y + 0.1, 2.6, 2.6, '#f7f3ea');
+      const col = ((x / 2.8 + y / 2.8) | 0) % 2 ? '#1f5fae' : '#e8a020';
+      k.ell(x + 1.4, y + 1.4, 0.8, 0.8, col); for (let a = 0; a < 4; a++) k.ell(x + 1.4 + Math.cos(a * 1.57) * 1, y + 1.4 + Math.sin(a * 1.57) * 1, 0.3, 0.3, '#1f5fae');
+    }
+    k.F(0, 15.6, W, 0.5, '#c8774a');
+    // Papel picado banners and a string of lights.
+    k.ln([[0, 3], [W, 3]], '#666', 0.08);
+    for (let x = 0.5, i = 0; x < W - 2; x += 3.2, i++) {
+      const col = ['#e63946', '#f2a541', '#2bb3a3', '#9c5ce0', '#ffd166', '#ff5ab4'][i % 6];
+      k.P([[x, 3], [x + 2.8, 3], [x + 2.8, 5.6], [x + 2.45, 6], [x + 2.1, 5.6], [x + 1.75, 6], [x + 1.4, 5.6], [x + 1.05, 6], [x + 0.7, 5.6], [x + 0.35, 6], [x, 5.6]], col);
+      k.ell(x + 1.4, 4.2, 0.4, 0.4, 'rgba(255,255,255,0.75)'); k.ell(x + 0.7, 5, 0.18, 0.18, 'rgba(255,255,255,0.6)'); k.ell(x + 2.1, 5, 0.18, 0.18, 'rgba(255,255,255,0.6)');
+    }
+    k.ln([[0, 13.6], [W * 0.25, 14.4], [W * 0.5, 13.6], [W * 0.75, 14.4], [W, 13.6]], '#444', 0.08);
+    for (let x = 2; x < W; x += 4) { const y = 13.6 + 0.8 * Math.abs(Math.sin((x / W) * Math.PI * 2)); k.ell(x, y + 0.5, 0.35, 0.45, o.lit ? '#ffe08a' : '#c9b06a'); if (o.lit) k.glow(x, y + 0.5, 1.6, 'rgba(255,224,138,0.4)'); }
+    // Cacti in clay pots and a shelf of hot sauces.
+    const cactus = (x, h) => {
+      k.rr(x - 0.9, 24.5 - h, 1.8, h - 2, 0.9, '#3f8f4a'); k.rr(x - 2.4, 24.5 - h * 0.6, 1.2, h * 0.3, 0.6, '#3f8f4a'); k.rr(x + 1.2, 24.5 - h * 0.75, 1.2, h * 0.35, 0.6, '#3f8f4a');
+      k.F(x - 2.4, 24.5 - h * 0.35, 1.5, 0.8, '#3f8f4a'); k.F(x + 0.9, 24.5 - h * 0.45, 1.5, 0.8, '#3f8f4a');
+      k.P([[x - 1.6, 22.4], [x + 1.6, 22.4], [x + 1.2, 24.5], [x - 1.2, 24.5]], '#c8774a');
+    };
+    cactus(3.5, 10);
+    shelfBoard(k, W - 18, 9.6, 15, '#8a5a3c');
+    for (let x = W - 17; x < W - 3.5; x += 2.2) bottle(k, x, 9.6, 3.2, rnd.pick(['#d62828', '#f28c28', '#5a8f3a', '#8a1a16']), '#f7f3ea');
+    plant(p, W - 5, 24.5);
+  },
+
+  finedining(p, W, o) {
+    const k = kit(p), rnd = o.rnd;
+    shell(p, W, '#2b2636', { floor: '#1d1a26' });
+    // Gold-trimmed wall panels.
+    const wins = [16, 52].filter((wx) => wx + 10 <= W - 34);
+    for (let x = 3; x + 9 <= W - 32; x += 12) {
+      if (wins.some((wx) => x + 9 > wx - 3.5 && x < wx + 13.5)) continue;                           // no panel behind the drapes
+      k.F(x, 4, 9, 11, 'rgba(255,255,255,0.03)'); k.ln([[x, 4], [x + 9, 4], [x + 9, 15], [x, 15], [x, 4]], '#b8954a', 0.12);
+    }
+    k.F(0, 16, W, 0.3, '#b8954a'); k.F(0, 16.3, W, 8.2, '#24202e');
+    // Tall windows onto the night city, framed by velvet drapes.
+    for (const wx of wins) {
+      k.F(wx, 3.6, 10, 12, k.lg(0, 3.6, 0, 15.6, [[0, '#0e1430'], [1, '#2a3666']]));
+      for (let i = 0; i < 16; i++) k.F(wx + 0.5 + (i * 2.3) % 9, 9 + (i * 1.7) % 6, 0.35, 0.35, i % 3 ? '#ffd98a' : '#bfe0ff');
+      k.F(wx + 4.85, 3.6, 0.3, 12, '#3a3448');
+      for (const [dx, dir] of [[-2.6, 1], [10, -1]]) {
+        k.P([[wx + dx, 3], [wx + dx + 3.2, 3], [wx + dx + 3.2 - (dir > 0 ? 0 : 1.2), 16], [wx + dx + (dir > 0 ? 1.2 : 0), 16]], k.lg(wx + dx, 0, wx + dx + 3.2, 0, [[0, '#4a1428'], [0.3, '#7a2440'], [0.6, '#5a1a30'], [1, '#3a0e20']]));
+      }
+      k.F(wx - 3, 2.6, 16.2, 0.6, '#b8954a');
+    }
+    for (let x = 30; x < W - 36; x += 36) chandelier(p, x, o.lit);
+    // Grand piano.
+    const px = W - 32;
+    k.P([[px, 16.5], [px + 18, 16.5], [px + 24, 15.4], [px + 28, 16.5], [px + 28, 18.8], [px, 18.8]], k.lg(0, 15, 0, 19, [[0, '#2e2e34'], [1, '#08080a']]));
+    k.P([[px + 3, 16.4], [px + 26, 11.2], [px + 27.6, 15.6], [px + 20, 16.4]], k.lg(px + 3, 0, px + 27, 0, [[0, '#121216'], [0.6, '#2a2a32'], [1, '#141418']]));   // lid, propped open
+    k.ln([[px + 3, 16.4], [px + 26, 11.2]], '#5a5a66', 0.15); k.ln([[px + 18, 16.4], [px + 19, 13]], '#8a8a96', 0.1);
+    k.F(px, 18.8, 9, 0.9, '#f2f2f2'); for (let i = 0; i < 9; i += 0.9) if (((i / 0.9) | 0) % 7 !== 2 && ((i / 0.9) | 0) % 7 !== 6) k.F(px + i + 0.55, 18.8, 0.4, 0.55, '#111');
+    for (const lx of [px + 1.5, px + 25.5]) { k.F(lx, 19.7, 0.9, 4.6, '#111'); k.ell(lx + 0.45, 24.3, 0.7, 0.25, '#b8954a'); }
+    k.F(px + 13, 18.8, 0.7, 5.5, '#111');
+    // Candle sconces.
+    for (let x = 9; x < W - 34; x += 24) { k.F(x - 0.2, 9, 0.4, 2, '#b8954a'); k.F(x - 0.3, 7.4, 0.6, 1.6, '#f2efe8'); if (o.lit) { k.ell(x, 7, 0.25, 0.45, '#ffcf6a'); k.glow(x, 7.2, 4, 'rgba(255,200,110,0.3)'); } }
+  },
+};
+
+Object.assign(ROOM_ART, COMMERCE_ART);
+
+
 function chandelier2(p, x, lit) {
   const { r } = p;
   r(x, 2, 0.5, 7, '#caa54a');
@@ -1364,8 +1844,42 @@ export function dirtPattern(ctx) {
 }
 
 // A parked car seen from behind (rear bumper view): body, rear glass, tail lights, plate, tyres.
-const CAR_COLORS = ['#b8bcc2', '#2b2f36', '#7a1f24', '#f2f2f0', '#1f3a5f', '#5a5f66', '#8a6a3a', '#2f4a3a', '#c9c3b5'];
+const CAR_COLORS = ['#b8bcc2', '#2b2f36', '#7a1f24', '#f2f2f0', '#1f3a5f', '#5a5f66', '#8a6a3a', '#2f4a3a', '#c9c3b5', '#2f6fe4', '#3d7fc4', '#d9dde2'];
+const EV_COLORS = ['#f4f4f2', '#16171a', '#b3121f', '#2a5bd7', '#9aa1a9'];
+// A sleek electric fastback seen from behind: low smooth roofline, glass roof, full-width light bar, no exhaust.
+function drawEVRear(ctx, cx, yb, seed, night) {
+  const body = EV_COLORS[(seed >> 3) % EV_COLORS.length], w = 17, h = 11, x = cx - w / 2;
+  ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fillRect(x - 0.5, yb - 0.6, w + 1, 0.8);
+  ctx.fillStyle = '#0d0d0f'; ctx.fillRect(x + 0.8, yb - 2.4, 2.8, 2.4); ctx.fillRect(x + w - 3.6, yb - 2.4, 2.8, 2.4);
+  const g = ctx.createLinearGradient(0, yb - h, 0, yb);
+  g.addColorStop(0, shade(body, 0.28)); g.addColorStop(0.45, body); g.addColorStop(1, shade(body, -0.4));
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.moveTo(x, yb - 2.2); ctx.lineTo(x, yb - 5.6);
+  ctx.quadraticCurveTo(x + 0.2, yb - 7.4, x + 2.6, yb - 8.4);
+  ctx.quadraticCurveTo(x + w / 2, yb - h - 0.6, x + w - 2.6, yb - 8.4);
+  ctx.quadraticCurveTo(x + w - 0.2, yb - 7.4, x + w, yb - 5.6);
+  ctx.lineTo(x + w, yb - 2.2); ctx.closePath(); ctx.fill();
+  // Tinted rear glass flowing into the glass roof.
+  const glass = ctx.createLinearGradient(0, yb - h, 0, yb - 6.4);
+  glass.addColorStop(0, '#1a2028'); glass.addColorStop(1, '#3b4856');
+  ctx.fillStyle = glass;
+  ctx.beginPath(); ctx.moveTo(x + 3.2, yb - 8.2); ctx.quadraticCurveTo(x + w / 2, yb - h + 0.1, x + w - 3.2, yb - 8.2); ctx.lineTo(x + w - 2.2, yb - 6.5); ctx.lineTo(x + 2.2, yb - 6.5); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.22)'; ctx.fillRect(x + 4.2, yb - 9.2, 3, 0.35);
+  // Ducktail spoiler lip and the full-width light bar.
+  ctx.fillStyle = shade(body, 0.35); ctx.fillRect(x + 2.2, yb - 6.5, w - 4.4, 0.3);
+  ctx.fillStyle = night ? '#ff3b30' : '#b0202a'; ctx.fillRect(x + 0.6, yb - 5.7, w - 1.2, 0.7);
+  ctx.fillStyle = night ? '#ff8a80' : '#d0404a'; ctx.fillRect(x + 0.6, yb - 5.7, 2.6, 1.2); ctx.fillRect(x + w - 3.2, yb - 5.7, 2.6, 1.2);
+  if (night) { ctx.fillStyle = 'rgba(255,60,50,0.16)'; ctx.fillRect(x - 1, yb - 6.8, w + 2, 2.8); }
+  // Minimal badge, plate recess, smooth diffuser.
+  ctx.fillStyle = '#d0d4da'; ctx.fillRect(cx - 0.6, yb - 4.6, 1.2, 0.35);
+  ctx.fillStyle = shade(body, -0.25); ctx.fillRect(cx - 2.6, yb - 4, 5.2, 2.1);
+  ctx.fillStyle = '#f1f1ea'; ctx.fillRect(cx - 2.2, yb - 3.7, 4.4, 1.5); ctx.fillStyle = '#2b2f3a'; ctx.fillRect(cx - 1.6, yb - 3.1, 3.2, 0.4);
+  ctx.fillStyle = '#1c1d21'; ctx.fillRect(x + 1.2, yb - 2.2, w - 2.4, 0.9);
+}
+
 export function drawCarRear(ctx, cx, floorY, seed, night) {
+  if (seed % 7 === 3) return drawEVRear(ctx, cx, floorY, seed, night);   // now and then, a sleek electric fastback
   const kind = seed % 4;                       // 0 sedan, 1 SUV, 2 hatchback, 3 van
   const body = CAR_COLORS[(seed >> 2) % CAR_COLORS.length];
   const w = kind === 1 || kind === 3 ? 17.5 : 16.5;
