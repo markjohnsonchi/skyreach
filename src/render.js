@@ -1039,8 +1039,10 @@ export class Renderer {
           const fyy = -a.floor * H - 2;
           if (idx % 2 === 0) {   // a small table between each pair of seats, with a cup or plate on it
             const tx = sx + 2.2;
-            ctx.fillStyle = g2 === 'cafe' ? '#8a6a4a' : '#f2ede3'; ctx.fillRect(tx, fyy - 6.4, 3.6, 0.7);
-            ctx.fillStyle = '#4a3a2a'; ctx.fillRect(tx + 1.55, fyy - 5.7, 0.5, 5.7); ctx.fillRect(tx + 0.6, fyy - 0.4, 2.4, 0.4);
+            if (g2 === 'cafe') {   // restaurant tables are part of the room art; café tables appear with their customers
+              ctx.fillStyle = '#8a6a4a'; ctx.fillRect(tx, fyy - 6.4, 3.6, 0.7);
+              ctx.fillStyle = '#4a3a2a'; ctx.fillRect(tx + 1.55, fyy - 5.7, 0.5, 5.7); ctx.fillRect(tx + 0.6, fyy - 0.4, 2.4, 0.4);
+            }
             ctx.fillStyle = g2 === 'cafe' ? '#f5f5f5' : '#e8d9b0'; ctx.fillRect(tx + 1, fyy - 7.1, g2 === 'cafe' ? 0.9 : 1.6, 0.7);
           }
           drawSeated(ctx, sx, fyy, a.look || a.kind, a.id, (this.anim * 0.7 + a.id * 0.13) % 4 < 0.6, idx % 2 ? -1 : 1);
