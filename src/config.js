@@ -39,8 +39,8 @@ export const WAIT_WARN = 12 * 8, WAIT_BAD = 24 * 8;
 export const TIERS = [
   null,
   { name: 'Walk-up', maxFloor: 20, minFloor: -3 },
-  { name: 'Mid-rise', maxFloor: 35, minFloor: -5, req: { pop: 300 } },
-  { name: 'High-rise', maxFloor: 60, minFloor: -7, req: { pop: 1000, sat: 55, has: { security: 1 } } },
+  { name: 'Mid-rise', maxFloor: 35, minFloor: -5, req: { pop: 250, points: 200 } },
+  { name: 'High-rise', maxFloor: 60, minFloor: -7, req: { pop: 1000, points: 10000 } },
   { name: 'Skyscraper', maxFloor: 85, minFloor: -9, req: { pop: 2500, sat: 58, has: { suite: 2 }, services: ['medical', 'recycling'], vip: true } },
   { name: 'Supertall', maxFloor: 100, minFloor: -10, req: { pop: 5000, sat: 60, has: { metro: 1 }, services: ['medical', 'recycling', 'parking'], vip: true, cleanDays: 2 } },
   { name: 'Landmark', maxFloor: 100, minFloor: -10, req: { pop: 8000, has: { spire: 1 } } },
@@ -185,8 +185,8 @@ export const ROOMS = {
                  desc: 'Driveway down from the street. The first ramp goes on floor −1. A ramp directly under another ramp opens its whole level: other ramps there, linked by Parking Spaces, give access too and can lead further down. Parking Spaces only work when linked into this network.' },
   parking:     { name: 'Parking Space', cat: 'Services', w: 15, drag: 'h', step: 3, cost: 1000, tier: 2, kind: 'parking', placement: 'basement', upkeep: 60, power: 0.3, color: '#8d939b',
                  desc: 'Basement only. Drag to size in square stalls (3 units, $3,000 each); each stall is one parking space. Only works when it touches a Parking Ramp on its floor, directly or through other Parking Spaces.' },
-  metro:       { name: 'Metro Station', cat: 'Services', w: 30, cost: 1000000, tier: 4, kind: 'metro', placement: 'deep', unique: true, upkeep: 2000, power: 8, color: '#6b7fa8',
-                 desc: 'Floor −3 or deeper, one per tower. Floods the lower levels with shoppers. Needed for Tier 5.' },
+  metro:       { name: 'Metro Station', cat: 'Services', w: 34, floors: 2, cost: 1000000, tier: 4, kind: 'metro', placement: 'deep', unique: true, upkeep: 2000, power: 8, color: '#6b7fa8',
+                 desc: 'Two floors, both at −3 or deeper (a concourse over the platform), one per tower. A train calls every 3 hours. Floods the lower levels with shoppers. Needed for Tier 5.' },
   maintenance: { name: 'Maintenance Hub', cat: 'Services', w: 8, cost: 30000, tier: 1, kind: 'maintenance', staff: 1, maxStaff: 4, hireCost: 8000, staffWage: 90, upkeep: 150, power: 2, color: '#e0b14a',
                  desc: 'Starts with 1 mechanic (hire up to 4). Every rented unit needs a maintenance visit once every 7 days; each mechanic services up to 10 units a day (08:00–18:00). Units left overdue lose satisfaction.' },
   housekeeping:{ name: 'Housekeeping', cat: 'Services', w: 10, cost: 25000, tier: 1, kind: 'housekeeping', staff: 2, maxStaff: 6, hireCost: 8000, staffWage: 90, upkeep: 120, power: 1, color: '#9fd3c7',
@@ -199,7 +199,7 @@ export const ROOMS = {
                  desc: 'Basement only, 2 floors tall. Must sit next to a Parking Ramp or Parking Space so trucks can reach it through the parking network. Handles waste for 900 people. Demand appears past 800 population. Upgrade once (half the build cost) for +50% capacity and a second truck bay.' },
   conference:  { name: 'Conference Room', cat: 'Services', w: 8, cost: 90000, tier: 2, kind: 'conference', data: true, upkeep: 300, power: 3, color: '#8fa8c8',
                  desc: 'Shared meeting space. Offices within 5 floors get +6 satisfaction. Needs data (from a Telecom Room) and a nightly clean.' },
-  shuttle:     { name: 'Shuttle Stop', cat: 'Services', w: 16, cost: 60000, tier: 2, kind: 'shuttle', placement: 'b1ramp', upkeep: 200, power: 1, color: '#2f9e8f',
+  shuttle:     { name: 'Shuttle Stop', cat: 'Services', w: 18, cost: 60000, tier: 2, kind: 'shuttle', placement: 'b1ramp', upkeep: 200, power: 1, color: '#2f9e8f',
                  parkCut: 0.15, maxUpgrades: 5,
                  desc: 'A shuttle bus stop on B1, placed right next to the B1 Parking Ramp. Cuts the tower\'s total parking demand by 15%. Each of up to 5 upgrades (same price again) adds a shuttle line and cuts another 15% of what is left.' },
   mailroom:    { name: 'Mailroom & Shipping', cat: 'Services', w: 12, cost: 30000, tier: 1, kind: 'mailroom', maxUpgrades: 5, upkeep: 120, power: 1.5, color: '#c8a06a',
@@ -278,3 +278,8 @@ export const COMMERCE_GROUPS = ['cafe', 'shop', 'restaurant'];
 export const groupOf = (type) => ROOMS[type]?.group || type;
 
 export const LEASABLE = new Set(['office', 'residential', 'datacenter']);
+// Skill points: 1 per $1,000 earned, 1 per hour with satisfaction above 75%, 1 per rentable space placed.
+export const POINTS = { perDollars: 1000, satAbove: 75 };
+export const RENTABLE_KINDS = new Set(['office', 'residential', 'datacenter', 'hotel']);
+// Build-menu sections that only open once the tower reaches Tier 2.
+export const TIER2_CATEGORIES = new Set(['Residences', 'Hotel', 'Landmark']);

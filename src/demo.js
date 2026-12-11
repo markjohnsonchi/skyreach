@@ -25,7 +25,8 @@ export function buildDemo(game) {
   
 
   // Parking: a Shuttle Stop beside the B1 ramp, a second ramp straight below, and spaces off both ramps.
-  put('ramp', -1, 16); put('shuttle', -1, 0); place(game, 'parking', -1, X + 32, 12, -1, { free: true });
+  put('ramp', -1, 16); place(game, 'floorpanel', -1, X, 1, -1, { free: true }); place(game, 'parking', -1, X + 1, 15, -1, { free: true });
+  put('shuttle', -1, 32);   // the Shuttle Stop sits on the ramp's right-hand side
   place(game, 'floorpanel', -1, X + 44, 1, -1, { free: true });
   put('ramp', -2, 16); place(game, 'floorpanel', -2, X, 1, -2, { free: true }); place(game, 'parking', -2, X + 1, 15, -2, { free: true }); place(game, 'parking', -2, X + 32, 12, -2, { free: true });
   place(game, 'floorpanel', -2, X + 44, 1, -2, { free: true });

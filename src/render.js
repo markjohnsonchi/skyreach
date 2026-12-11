@@ -628,12 +628,31 @@ export class Renderer {
         break;
       }
       case 'metro': {
-        const tx = ((t * 6) % (w + 400)) - 200;
-        if (tx > -180 && tx < w) {
-          ctx.save(); ctx.beginPath(); ctx.rect(x, y, w, H); ctx.clip();
-          ctx.fillStyle = '#c0c8d8'; ctx.fillRect(x + tx, y + 15, 180, 8);
-          ctx.fillStyle = '#3d5a80'; ctx.fillRect(x + tx, y + 19, 180, 1);
-          ctx.fillStyle = '#9fd0f5'; for (let i = 6; i < 176; i += 10) ctx.fillRect(x + tx + i, y + 16, 6, 2);
+        // A train calls every 3 hours: it glides in, stands with its doors open, then pulls away.
+        const m = game.minuteOfDay + (this.lastAlpha || 0), cyc = 180, ph = ((m % cyc) + cyc) % cyc;
+        const tl = Math.max(w + 40, 240), stopX = x + (w - tl) / 2, ty = y + H + 12.2;   // wheels on the rails
+        let tx = null, doors = 0;
+        if (ph < 8) { const u = ph / 8; tx = x - tl - 20 + (stopX - (x - tl - 20)) * (1 - (1 - u) * (1 - u)); }       // braking in
+        else if (ph < 20) { tx = stopX; doors = Math.min(1, (ph - 8) / 1.5, (20 - ph) / 1.5); }                       // at the platform
+        else if (ph < 28) { const u = (ph - 20) / 8; tx = stopX + (x + w + 20 - stopX) * u * u; }                       // pulling away
+        if (tx != null) {
+          ctx.save(); ctx.beginPath(); ctx.rect(x, y + H, w, H); ctx.clip();
+          const cars = Math.ceil(tl / 60), cl = tl / cars;
+          for (let c = 0; c < cars; c++) {
+            const cx = tx + c * cl;
+            const g = ctx.createLinearGradient(0, ty, 0, ty + 11); g.addColorStop(0, '#eef1f4'); g.addColorStop(0.5, '#c9ced6'); g.addColorStop(1, '#8f969f');
+            ctx.fillStyle = g; ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(cx + 0.6, ty, cl - 1.2, 11, 1.4); else ctx.rect(cx + 0.6, ty, cl - 1.2, 11); ctx.fill();
+            ctx.fillStyle = '#e63946'; ctx.fillRect(cx + 0.6, ty + 7, cl - 1.2, 1.1);
+            ctx.fillStyle = night ? '#ffe9b0' : '#9fd0f5';
+            for (let wx = cx + 4; wx < cx + cl - 6; wx += 7.5) ctx.fillRect(wx, ty + 2, 5, 3.4);
+            for (const dx of [cx + cl * 0.3, cx + cl * 0.7]) {                                                         // doors slide open
+              ctx.fillStyle = '#6f767e'; ctx.fillRect(dx - 2.6, ty + 1.4, 5.2, 8.6);
+              const gap = 2.2 * doors;
+              ctx.fillStyle = '#1d2230'; ctx.fillRect(dx - gap, ty + 1.6, gap * 2, 8.2);
+              ctx.fillStyle = '#b8bec6'; ctx.fillRect(dx - 2.5 - gap, ty + 1.6, 2.5, 8.2); ctx.fillRect(dx + gap, ty + 1.6, 2.5, 8.2);
+            }
+          }
+          ctx.fillStyle = '#fff3c4'; ctx.fillRect(tx + tl - 2, ty + 8, 1.2, 1.2); ctx.fillStyle = '#ff4d4d'; ctx.fillRect(tx + 0.8, ty + 8, 1.2, 1.2);
           ctx.restore();
         }
         break;

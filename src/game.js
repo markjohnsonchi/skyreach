@@ -1,5 +1,5 @@
 // Game state and the per-tick simulation pipeline. No DOM access here, so it runs headless in tests.
-import { TICKS_PER_DAY, START_MINUTE, POWER, DAY_NAMES } from './config.js';
+import { POINTS, TICKS_PER_DAY, START_MINUTE, POWER, DAY_NAMES } from './config.js';
 import { Rng } from './rng.js';
 import { scenarioById } from './scenarios.js';
 import { tickAgents } from './agents.js';
@@ -36,6 +36,7 @@ export class Game {
     this.stats = { today: this.freshDay(), yesterday: this.freshDay() };
     // Monthly ledger (a month is MONTH_DAYS game days): this month live, plus the two before it.
     this.ledger = { month: 0, cur: {}, prev: [] };
+    this.points = 0; this.pointsFrac = 0;   // skill points (see POINTS)
     this.avgSat = 70;
     this.cleanDays = 0;
     this.bestDayProfit = 0;
@@ -64,6 +65,9 @@ export class Game {
     t.income += amt;
     t.byCat[cat] = (t.byCat[cat] || 0) + amt;
     this.ledger.cur[cat] = (this.ledger.cur[cat] || 0) + amt;
+    // Skill points: one for every $1,000 earned.
+    this.pointsFrac += amt / POINTS.perDollars;
+    if (this.pointsFrac >= 1) { const n = Math.floor(this.pointsFrac); this.points += n; this.pointsFrac -= n; }
   }
 
   spend(cat, amt) {

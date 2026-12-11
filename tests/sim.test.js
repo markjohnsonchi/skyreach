@@ -7,7 +7,7 @@ import { serialize, deserialize } from '../src/save.js';
 import { TICKS_PER_DAY, ROOMS, UTILITY_UPGRADE, shuttleCutAt } from '../src/config.js';
 import { ignite, startBombThreat, respondToThreat, disasterGap, BOMB } from '../src/events.js';
 import { staffCount, hireStaff, dismissStaff, useRestroom, spawnTenants, planDay, spawnGuests, CHECKIN_TICKS } from '../src/agents.js';
-import { computeServices, refreshVenues, parkCars, decorNear, hourly, mailStatus } from '../src/economy.js';
+import { computeServices, refreshVenues, parkCars, decorNear, hourly, mailStatus, tierProgress, checkTier } from '../src/economy.js';
 
 const log = globalThis.print || console.log;
 let failures = 0;
@@ -497,12 +497,12 @@ test('shuttle stop: beside the B1 ramp only; cuts parking demand 15%, compoundin
   const g = new Game('sandbox', 58);
   place(g, 'lobby', 0, 0, 100);
   utilities(g, 76);
-  assert(!checkPlacement(g, 'shuttle', -1, 0, 16).ok, 'needs the B1 ramp');
+  assert(!checkPlacement(g, 'shuttle', -1, 0, 18).ok, 'needs the B1 ramp');
   place(g, 'ramp', -1, 16, 16);
-  assert(!checkPlacement(g, 'shuttle', -1, 40, 16).ok, 'must touch the ramp');
-  assert(!checkPlacement(g, 'shuttle', 0, 32, 16).ok, 'B1 only');
-  const stop = place(g, 'shuttle', -1, 0, 16);
-  assert(stop && stop.w === 16, 'placed right beside the ramp, 16 wide');
+  assert(!checkPlacement(g, 'shuttle', -1, 52, 18).ok, 'must touch the ramp');
+  assert(!checkPlacement(g, 'shuttle', 0, 32, 18).ok, 'B1 only');
+  const stop = place(g, 'shuttle', -1, 32, 18);   // right-hand side of the ramp
+  assert(stop && stop.w === 18, 'placed right beside the ramp, 18 wide');
   for (let x = 0; x + 12 <= 72; x += 12) { const o = place(g, 'officelg', 1, x, 12); o.leased = true; }   // 6 × 2 = 12 spaces
   for (let x = 0; x + 12 <= 96; x += 12) place(g, 'restaurant', 2, x, 12);                                // 8 × 2 = 16 spaces
   run(g, 20);
@@ -874,6 +874,25 @@ test('bomb threat: security finds it, the squad clears it, or it detonates and s
   d.difficulty = 'easy'; assert(disasterGap(d) === null, 'easy: no disasters');
   d.difficulty = 'hard'; assert(disasterGap(d) === 720, 'hard: two years');
   d.difficulty = 'standard'; assert(disasterGap(d) === 1080, 'standard: three years');
+});
+
+test('skill points: $1,000 earned, satisfied hours, new rentable spaces; tier 2 needs 250 people and 200 points', () => {
+  const g = new Game('climb', 72);
+  const p0 = g.points;
+  g.earn('rent', 2500);
+  assert(g.points - p0 === 2, `$2,500 earned: 2 points (${g.points - p0})`);
+  g.earn('rent', 500);
+  assert(g.points - p0 === 3, 'the remainder carries over: $3,000 in total is 3 points');
+  place(g, 'lobby', 0, 0, 40);
+  const before = g.points;
+  place(g, 'office', 1, 0, 9);
+  assert(g.points === before + 1, 'a new rentable space: +1 point');
+  g.avgSat = 80; g._pop = 10; g._popKey = g.tick * 1e6 + g.agents.length;
+  const b2 = g.points; hourly(g);
+  assert(g.points >= b2 + 1, 'an hour above 75% satisfaction: +1 point');
+  const prog = tierProgress(g, 2);
+  assert(prog.items.some((i) => i.label === '200 skill points') && prog.items.some((i) => i.label === 'Population 250'), 'tier 2 asks for 250 people and 200 points');
+  assert(tierProgress(g, 3).items.some((i) => i.label === '10,000 skill points'), 'tier 3 asks for 10,000 points');
 });
 
 test('condos sell once; unhappy owners force a buyback', () => {

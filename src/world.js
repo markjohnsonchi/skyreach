@@ -1,5 +1,5 @@
 // The building grid: occupancy, placement rules, construction and demolition.
-import { ROOMS, TIERS, SKY_LOBBY_EVERY, LEASABLE, isShaft, SHAFT_TYPES, PEDESTRIAN, EXTEND_RATE, LAND, isLobbyType, isCarvable } from './config.js';
+import { RENTABLE_KINDS, ROOMS, TIERS, SKY_LOBBY_EVERY, LEASABLE, isShaft, SHAFT_TYPES, PEDESTRIAN, EXTEND_RATE, LAND, isLobbyType, isCarvable } from './config.js';
 import { newCar, invalidateRoutes, ejectShaft, defaultServed } from './transit.js';
 import { evictRoom, spawnStaff } from './agents.js';
 
@@ -179,7 +179,7 @@ export function checkPlacement(game, type, floor, x, w, top = floor) {
     if (floor < 0) return fail('Needs open sky');
     if (!spanEmpty(game, floor + 1, x, w)) return fail('Needs open sky above');
   }
-  if (def.placement === 'deep' && floor > -3) return fail('Floor −3 or deeper');
+  if (def.placement === 'deep' && hi > -3) return fail(def.floors > 1 ? `Floor −3 or deeper (all ${def.floors} floors)` : 'Floor −3 or deeper');
   if (def.placement === 'top' && floor !== TIERS[TIERS.length - 1].maxFloor) return fail(`Must crown the tower on floor ${TIERS[TIERS.length - 1].maxFloor}`);
   if (def.unique && [...game.entities.values()].some((e) => e.type === type)) return fail('Only one per tower');
   if (ext) {
@@ -260,6 +260,7 @@ export function place(game, type, floor, x, w, top = floor, { free = false } = {
   if (SHAFT_TYPES.has(type)) floorBehindShaft(game, ent);
   else if (!PEDESTRIAN.has(type)) for (let f = lo; f <= hi; f++) bridgeGaps(game, f, merged.x, merged.w);
   if (!free) game.spend('construction', check.cost);
+  if (RENTABLE_KINDS.has(def.kind)) game.points = (game.points || 0) + 1;   // a skill point for each new rentable space
   invalidateRoutes(game);   // any new space can join or split the walkable stretches
   if (def.staff) spawnStaff(game, ent);
   game.dirty = true;

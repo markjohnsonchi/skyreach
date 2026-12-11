@@ -1,5 +1,5 @@
 // DOM user interface: top bar, build palette, inspector, side cards, toasts and modals.
-import { DIFFICULTY, MAIL, MONTH_DAYS, ROOMS, CATEGORIES, TIERS, RENT_LEVELS, SPEEDS, POWER, MAX_CARS, SKY_LOBBY_EVERY, SERVICES, MAX_TIER, MAX_SPEED_LV, SPEED_UPGRADE_RATE, LAND, PARKING_FEES, UTILITY_UPGRADE, utilMult, utilLevel, shuttleLevel, shuttleCutAt, EXTEND_RATE, HOUSEKEEPING, needsNightlyClean, SECURITY, needsPatrol, MAINTENANCE, needsMaintenance, RECEPTION, DECOR_RANGE, DECOR_BONUS, isShaft, stallsOf } from './config.js';
+import { TIER2_CATEGORIES, DIFFICULTY, MAIL, MONTH_DAYS, ROOMS, CATEGORIES, TIERS, RENT_LEVELS, SPEEDS, POWER, MAX_CARS, SKY_LOBBY_EVERY, SERVICES, MAX_TIER, MAX_SPEED_LV, SPEED_UPGRADE_RATE, LAND, PARKING_FEES, UTILITY_UPGRADE, utilMult, utilLevel, shuttleLevel, shuttleCutAt, EXTEND_RATE, HOUSEKEEPING, needsNightlyClean, SECURITY, needsPatrol, MAINTENANCE, needsMaintenance, RECEPTION, DECOR_RANGE, DECOR_BONUS, isShaft, stallsOf } from './config.js';
 import { SCENARIOS } from './scenarios.js';
 import { tierProgress, solarExposed, decorNear, receptionStatus, mailStatus } from './economy.js';
 import { canDemolish, demolish, demolishTile, canExpandLot, expandLot, landCost } from './world.js';
@@ -104,7 +104,9 @@ export class UI {
       <button class="tool icon-tool" data-t="inspect" title="Inspect (I)" aria-label="Inspect"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="10" cy="10" r="6" fill="none" stroke="currentColor" stroke-width="2.2"/><circle cx="10" cy="10" r="3.2" fill="currentColor" opacity="0.15"/><path d="M14.6 14.6 20.5 20.5" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg></button>
       <button class="tool icon-tool" data-t="demolish" title="Demolish (X)" aria-label="Demolish"><svg viewBox="0 0 30 22" width="26" height="20" aria-hidden="true"><path d="M2 7h3.2l1.6 2v8.5H2.6A1.6 1.6 0 0 1 1 15.9V8a1 1 0 0 1 1-1Z" fill="currentColor"/><path d="M6.8 12.5H9" stroke="currentColor" stroke-width="1.6"/><rect x="9" y="9" width="13" height="6" rx="1" fill="currentColor"/><path d="M15 9V3.8a.8.8 0 0 1 .8-.8h5.4a.8.8 0 0 1 .8.8V9" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="16.4" y="4.4" width="4.2" height="3.2" fill="currentColor" opacity="0.35"/><path d="M11 9V5.5" stroke="currentColor" stroke-width="1.4"/><rect x="8" y="15.5" width="17.5" height="5.5" rx="2.75" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="10.8" cy="18.25" r="1.2" fill="currentColor"/><circle cx="16.75" cy="18.25" r="1.2" fill="currentColor"/><circle cx="22.7" cy="18.25" r="1.2" fill="currentColor"/></svg></button></div>`;
     // Category tiles; the chosen category's rooms open in a panel to the right.
-    html += `<div class="cats">` + CATEGORIES.map((cat) => `<button class="cat-tile" data-cat="${cat}" title="${cat}" aria-label="${cat}">${CAT_ICONS[cat] || ''}<span>${cat}</span></button>`).join('') + `</div>`;
+    const cats = CATEGORIES.filter((cat) => g.tier >= 2 || !TIER2_CATEGORIES.has(cat));   // Residences, Hotel and Landmark open at Tier 2
+    if (this.openCat && !cats.includes(this.openCat)) this.openCat = null;
+    html += `<div class="cats">` + cats.map((cat) => `<button class="cat-tile" data-cat="${cat}" title="${cat}" aria-label="${cat}">${CAT_ICONS[cat] || ''}<span>${cat}</span></button>`).join('') + `</div>`;
     const el = $('#palette');
     el.innerHTML = html;
     let panel = $('#buildpanel');
@@ -237,6 +239,7 @@ export class UI {
     $('#s-pop').textContent = g.population().toLocaleString('en-US');
     $('#s-tier').textContent = `${'★'.repeat(Math.min(5, g.tier))}${'☆'.repeat(Math.max(0, 5 - g.tier))}${g.tier >= MAX_TIER ? ' ✦' : ''}`;
     $('#s-tier').title = `Tier ${g.tier}: ${TIERS[g.tier].name}`;
+    const sp = $('#s-points'); if (sp) sp.textContent = (g.points || 0).toLocaleString('en-US');
     $('#s-sat').textContent = Math.round(g.avgSat) + '%';
     const p = g.power;
     const supply = p.gridCapNow + p.solar + (p.batteryCap ? POWER.batteryRate : 0);

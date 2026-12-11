@@ -274,15 +274,6 @@ const ROOM_ART = {
     for (let x = 3; x < W; x += 3.5) { r(x, 20, 0.5, 1, '#3f8f4a'); circ(x + 0.25, 19.7, 0.7, o.rnd.pick(['#ff6b8b', '#ffd166', '#ffffff', '#c77dff'])); }
     if (W > 40) { r(W / 2 - 6, 18, 12, 1, '#8a6a4a'); r(W / 2 - 6, 16, 12, 0.5, '#8a6a4a'); r(W / 2 - 5, 19, 0.5, 2, '#555'); r(W / 2 + 4.5, 19, 0.5, 2, '#555'); }
   },
-  metro(p, W) {
-    const { r, box } = p;
-    shell(p, W, '#e8e3d3', { floor: '#3c3c3c', wainscot: false, texture: false });
-    for (let x = 0; x < W; x += 4) for (let y = 3.5; y < 14; y += 3) { r(x + 0.25, y + 0.25, 3.5, 2.5, (x + y) % 7 ? '#f2eee2' : '#d8d2bf'); }
-    r(0, 14, W, 2, '#3d5a80'); r(0, 14, W, 0.5, '#5a7fb5');
-    box(6, 4.5, 36, 6, '#1d3557'); r(8, 6.5, 22, 2, '#ffd166'); r(32, 6.5, 8, 2, '#ffffff');
-    r(0, 16, W, 8.5, '#24282f'); r(0, 22, W, 0.5, '#999'); r(0, 23, W, 0.5, '#777');
-    for (let x = 60; x < W - 10; x += 50) box(x, 3, 3, 13, '#9aa3ad');
-  },
   spire(p, W, o) {
     const { r } = p;
     r(0, 0, W, 2, '#5a5f69');
@@ -1363,6 +1354,44 @@ function officeChair(k, x, col, facing = -1) {
 function keyboard(k, x, y, w = 4.2) { k.rr(x, y, w, 0.45, 0.12, '#e6e8ec'); k.F(x + 0.2, y + 0.08, w - 0.4, 0.12, '#c4c8cf'); k.ell(x + w + 0.8, y + 0.25, 0.38, 0.22, '#e6e8ec'); }
 
 const WORK_ART = {
+  metro(p, W, o) {
+    // Two levels: the ticket concourse above (gates, machines, departures board, map, station sign, stairs down)
+    // and the platform below (columns, benches, the yellow edge and the track). The renderer runs the trains.
+    const k = kit(p), HH = 56, mid = 28, fl = HH - 3.5;
+    k.F(0, 0, W, 2, '#5a5f69'); k.F(0, 0, W, 0.5, '#757b86');
+    // Upper concourse: white subway tiles with a blue band, terrazzo floor.
+    tiles(k, 0, 2, W, mid - 6, '#f4f2ec', '#d2cdc0', 2, 1);
+    k.F(0, 8.6, W, 1.6, '#1f5fae'); k.F(0, 8.6, W, 0.3, '#5a8fd8');
+    k.rr(W / 2 - 22, 3.2, 44, 4.4, 0.4, '#1d2a44'); k.text('SKYREACH  ·  LINE 1', W / 2, 5.5, 2.2, '#ffffff', '800');
+    k.ell(W / 2 - 26, 5.4, 2.2, 2.2, '#e63946'); k.text('M', W / 2 - 26, 5.5, 2.4, '#ffffff', '900');
+    // Departures board.
+    k.rr(16, 11, 22, 6.4, 0.4, '#111418'); for (let i = 0; i < 3; i++) { k.F(17.4, 12.2 + i * 1.8, 11, 0.9, '#ffb02e'); k.F(31, 12.2 + i * 1.8, 5.6, 0.9, '#ffb02e'); }
+    // Network map.
+    k.rr(W - 44, 11, 18, 9, 0.3, '#ffffff');
+    for (const [col, pts] of [['#e63946', [[W - 42, 18], [W - 36, 14], [W - 30, 14], [W - 28, 12.5]]], ['#1f5fae', [[W - 42, 13], [W - 37, 16], [W - 29, 18.5]]], ['#21a36b', [[W - 35, 11.8], [W - 35, 19.4]]]]) { k.ln(pts, col, 0.45); for (const [px, py] of pts) k.ell(px, py, 0.45, 0.45, '#ffffff'); }
+    // Ticket machines and fare gates on the concourse floor.
+    for (const tx of [44, 51]) { k.rr(tx, 14, 5, 10, 0.4, k.lg(tx, 0, tx + 5, 0, [[0, '#c9ced6'], [1, '#8f969f']])); k.F(tx + 0.8, 15.2, 3.4, 2.4, o.lit ? '#6fb3ff' : '#2a3a52'); k.F(tx + 1.2, 19, 2.6, 0.6, '#2b2b2b'); }
+    for (let g2 = 0; g2 < 5; g2++) { const gx = 66 + g2 * 7; k.rr(gx, 18, 2.2, 6, 0.4, '#5d646d'); k.F(gx + 0.4, 18.4, 1.4, 0.8, g2 % 2 ? '#59e37d' : '#e04848'); k.P([[gx + 2.2, 19.6], [gx + 5, 19.2], [gx + 5, 20.2], [gx + 2.2, 20.4]], 'rgba(200,225,245,0.6)'); }
+    k.F(0, mid - 4, W, 1.2, '#b8b0a0'); for (let x = 0; x < W; x += 6) k.F(x, mid - 4, 3, 1.2, '#cfc8b8');   // terrazzo floor
+    // Stairs down to the platform.
+    const sx = W - 22;
+    k.P([[sx, mid - 2.8], [sx + 4, mid - 2.8], [sx + 16, fl - 0.2], [sx + 12, fl - 0.2]], '#8a8f97');
+    for (let i = 0; i < 9; i++) { const t2 = i / 9; k.F(sx + t2 * 12, mid - 2.8 + t2 * (fl - mid + 2.6), 4, 0.35, '#b8bec6'); }
+    k.ln([[sx - 0.5, mid - 6], [sx + 11.5, fl - 4]], '#c9a24a', 0.35);
+    // Slab between the levels.
+    k.F(0, mid - 2.8, sx, 2.8, k.lg(0, mid - 2.8, 0, mid, [[0, '#6f747c'], [1, '#3a3f46']]));
+    // Platform level: dark curved wall with ad panels, columns, benches, the yellow edge and the track bed.
+    k.F(0, mid, W, fl - mid, k.lg(0, mid, 0, fl, [[0, '#2c323c'], [1, '#3a414c']]));
+    for (let x = 6; x < W - 26; x += 30) { k.rr(x, mid + 4, 16, 8, 0.3, '#d9dee4'); k.F(x + 0.6, mid + 4.6, 14.8, 6.8, ['#f5a623', '#2bb3a3', '#e85d75', '#7a6fd0'][(x / 30 | 0) % 4]); k.F(x + 2, mid + 6, 8, 1, '#ffffff'); k.F(x + 2, mid + 8, 5, 0.6, 'rgba(255,255,255,0.7)'); }
+    for (let x = 2; x < W - 24; x += 24) { k.F(x, mid, 2.4, fl - mid, k.lg(x, 0, x + 2.4, 0, [[0, '#7a828c'], [0.5, '#c9ced6'], [1, '#6a7078']])); }
+    for (let x = 12; x < W - 30; x += 48) { k.rr(x, fl - 6.5, 9, 1, 0.3, '#8a5a3a'); k.F(x + 1, fl - 5.5, 0.5, 2.5, '#3a3a3a'); k.F(x + 7.5, fl - 5.5, 0.5, 2.5, '#3a3a3a'); }
+    k.F(0, fl - 3, W, 0.8, '#f2c230'); for (let x = 0.5; x < W; x += 1.5) k.ell(x, fl - 2.6, 0.2, 0.2, '#c9a227');   // tactile edge
+    k.F(0, fl - 2.2, W, 2.2, '#1a1d22');                                                                         // track bed
+    k.F(0, fl - 1.2, W, 0.35, '#9aa1ab'); k.F(0, fl - 0.4, W, 0.35, '#9aa1ab');
+    for (let x = 0; x < W; x += 2.5) k.F(x, fl - 1.4, 1.2, 1.4, '#3a2a1e');
+    k.F(0, fl, W, 1.5, '#24282f'); k.F(0, HH - 2, W, 2, '#2d3038');
+    if (o.lit) for (let x = 10; x < W; x += 20) { k.F(x - 3, mid + 0.4, 6, 0.5, '#fff6d8'); k.glow(x, mid + 2, 6, 'rgba(255,245,210,0.18)'); }
+  },
   mailroom(p, W, o) {
     // Mailroom & shipping: rows of brass-numbered mailboxes on the left (four, plus one per upgrade), a parcel
     // counter with a scale, shelves of packages, a cart and a SHIPPING sign.

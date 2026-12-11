@@ -1,5 +1,5 @@
 // Power grid, market demand, leasing, satisfaction, daily accounting and tier progression.
-import { MAIL, needsMail, MONTH_DAYS, ROOMS, POWER, TICKS_PER_DAY, RENT_LEVELS, TIERS, SERVICES, MAX_TIER, isShaft, PEDESTRIAN, groupOf, stallsOf, needsWater, needsData, HOUSEKEEPING, needsNightlyClean, SECURITY, needsPatrol, MAINTENANCE, needsMaintenance, RECEPTION, DECOR_RANGE, DECOR_BONUS, PARKING_FEES, utilMult, parkSpacesOf, shuttleLevel, shuttleCutAt } from './config.js';
+import { POINTS, MAIL, needsMail, MONTH_DAYS, ROOMS, POWER, TICKS_PER_DAY, RENT_LEVELS, TIERS, SERVICES, MAX_TIER, isShaft, PEDESTRIAN, groupOf, stallsOf, needsWater, needsData, HOUSEKEEPING, needsNightlyClean, SECURITY, needsPatrol, MAINTENANCE, needsMaintenance, RECEPTION, DECOR_RANGE, DECOR_BONUS, PARKING_FEES, utilMult, parkSpacesOf, shuttleLevel, shuttleCutAt } from './config.js';
 import { findRoute, speedOf } from './transit.js';
 import { lobbyExtent, cellAt } from './world.js';
 import { spawnTenants, spawnGuests, spawnVisitor, spawnVip, evictRoom, isOpen, planDay, staffCount } from './agents.js';
@@ -416,6 +416,7 @@ export function hourly(game) {
   const r = game.rng;
   const ap = appeal(game);
   updateMail(game);
+  if (game.population() > 0 && game.avgSat > POINTS.satAbove) game.points = (game.points || 0) + 1;   // a skill point for every satisfied hour
   const day = Math.floor(game.tick / TICKS_PER_DAY);
 
   const byHome = new Map();
@@ -719,6 +720,7 @@ export function tierProgress(game, tier = game.tier + 1) {
   const req = next.req;
   const items = [];
   if (req.pop) items.push({ label: `Population ${req.pop.toLocaleString('en-US')}`, now: game.population(), ok: game.population() >= req.pop });
+  if (req.points) items.push({ label: `${req.points.toLocaleString('en-US')} skill points`, now: (game.points || 0).toLocaleString('en-US'), ok: (game.points || 0) >= req.points });
   if (req.sat) items.push({ label: `Avg satisfaction ${req.sat}%`, now: Math.round(game.avgSat) + '%', ok: game.avgSat >= req.sat });
   for (const [type, n] of Object.entries(req.has || {})) {
     items.push({ label: `${n}× ${ROOMS[type].name}`, now: game.counts[type], ok: game.counts[type] >= n });
