@@ -1,5 +1,5 @@
 // DOM user interface: top bar, build palette, inspector, side cards, toasts and modals.
-import { ROOMS, CATEGORIES, TIERS, RENT_LEVELS, SPEEDS, POWER, MAX_CARS, SKY_LOBBY_EVERY, SERVICES, MAX_TIER, MAX_SPEED_LV, SPEED_UPGRADE_RATE, LAND, PARKING_FEES, UTILITY_UPGRADE, utilMult, utilLevel, shuttleLevel, shuttleCutAt, EXTEND_RATE, HOUSEKEEPING, needsNightlyClean, SECURITY, needsPatrol, MAINTENANCE, needsMaintenance, RECEPTION, DECOR_RANGE, DECOR_BONUS, isShaft, stallsOf } from './config.js';
+import { MONTH_DAYS, ROOMS, CATEGORIES, TIERS, RENT_LEVELS, SPEEDS, POWER, MAX_CARS, SKY_LOBBY_EVERY, SERVICES, MAX_TIER, MAX_SPEED_LV, SPEED_UPGRADE_RATE, LAND, PARKING_FEES, UTILITY_UPGRADE, utilMult, utilLevel, shuttleLevel, shuttleCutAt, EXTEND_RATE, HOUSEKEEPING, needsNightlyClean, SECURITY, needsPatrol, MAINTENANCE, needsMaintenance, RECEPTION, DECOR_RANGE, DECOR_BONUS, isShaft, stallsOf } from './config.js';
 import { SCENARIOS } from './scenarios.js';
 import { tierProgress, solarExposed, decorNear, receptionStatus } from './economy.js';
 import { canDemolish, demolish, demolishTile, canExpandLot, expandLot, landCost } from './world.js';
@@ -27,6 +27,29 @@ const CAT_ICONS = {
   Utilities: svg('<path d="M13.5 2.5 5 13.5h6l-1 8 8.5-11h-6z"/>'),
   Landmark: svg('<path d="M12 2.5v4M9 21V10l3-3.5 3 3.5v11M6 21h12M10.5 13h3M10.5 16.5h3"/>'),
 };
+
+// Build-menu tile pictures: the room's own art fitted into the tile; elevators get a small shaft drawing.
+function drawTilePreview(c, k) {
+  const ctx = c.getContext('2d'), d = ROOMS[k], W = c.width, H = c.height;
+  ctx.fillStyle = '#1a1e27'; ctx.fillRect(0, 0, W, H);
+  if (isShaft({ type: k }) || d.kind === 'elevator') {
+    const col = d.etype === 'express' ? '#c9a24a' : d.etype === 'service' ? '#8a7a66' : '#b8bec8';
+    const sx = W / 2 - 16, sw = 32;
+    ctx.fillStyle = '#262a33'; ctx.fillRect(sx, 4, sw, H - 8);
+    ctx.fillStyle = '#4a505c'; ctx.fillRect(sx + 3, 4, 2, H - 8); ctx.fillRect(sx + sw - 5, 4, 2, H - 8);
+    for (const fy of [8, 40]) { ctx.fillStyle = '#3f444d'; ctx.fillRect(sx + 6, fy, sw - 12, 26); ctx.fillStyle = '#15171c'; ctx.fillRect(W / 2 - 0.5, fy, 1, 26); }
+    ctx.fillStyle = col; ctx.fillRect(sx + 5, 22, sw - 10, 22);                 // the car, between floors
+    ctx.fillStyle = '#fff3d0'; ctx.fillRect(sx + 8, 25, sw - 16, 16);
+    ctx.fillStyle = '#2b2f3a'; for (const px of [W / 2 - 4, W / 2 + 2]) { ctx.beginPath(); ctx.arc(px + 1, 30, 1.6, 0, 7); ctx.fill(); ctx.fillRect(px, 32, 2, 8); }
+    ctx.fillStyle = d.etype === 'express' ? '#ffb347' : '#7fe08a'; ctx.beginPath(); ctx.moveTo(W / 2, 14); ctx.lineTo(W / 2 - 3, 18); ctx.lineTo(W / 2 + 3, 18); ctx.fill();
+    return;
+  }
+  const w = d.drag === 'h' ? Math.max(d.step ? d.step * 2 : 6, d.w) : d.w, floors = d.floors || 1;
+  const spr = previewSprite(k, w, floors);
+  const sw = spr.width, sh = spr.height, sc = Math.min(W / sw, H / sh);
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(spr, (W - sw * sc) / 2, (H - sh * sc) / 2, sw * sc, sh * sc);
+}
 
 export class UI {
   constructor(app) {
@@ -117,17 +140,20 @@ export class UI {
     if (!panel || !g) return;
     for (const t of document.querySelectorAll('#palette .cat-tile')) t.classList.toggle('open', t.dataset.cat === this.openCat);
     if (!this.openCat) { panel.classList.add('hidden'); panel.innerHTML = ''; this._stylesGroup = null; return; }
-    let html = `<h4>${this.openCat}</h4>`;
+    // Tiles, three across: a picture of the room with its name and price below.
+    let html = `<h4>${this.openCat}</h4><div class="room-tiles">`;
     for (const [k, d] of Object.entries(ROOMS)) {
       if (d.cat !== this.openCat || d.variantOf || d.hidden) continue;
       const locked = d.tier > g.tier;
       const styles = d.group ? Object.values(ROOMS).filter((r) => r.group === d.group).length : 0;
-      const cost = styles ? `${styles} styles` : d.drag === 'h' ? `${money(d.cost)}/u` : money(d.cost);
-      html += `<button class="tool ${locked ? 'locked' : ''}" data-t="${k}" title="${esc(d.groupName ? d.groupName : d.desc)}">
-        <span class="sw" style="background:${d.color}"></span><span class="nm">${d.groupName || d.name}</span><span class="cost">${locked ? 'T' + d.tier : cost}</span></button>`;
+      const cost = locked ? `Tier ${d.tier}` : styles ? `${styles} styles` : d.drag === 'h' ? `${money(d.cost)}/u` : money(d.cost);
+      html += `<button class="tool room-tile ${locked ? 'locked' : ''}" data-t="${k}" title="${esc(d.groupName ? d.groupName : d.desc)}">
+        <canvas width="120" height="72" data-tile="${k}"></canvas><span class="nm">${d.groupName || d.name}</span><span class="cost">${cost}</span></button>`;
     }
+    html += `</div>`;
     html += `<div id="styles" class="styles hidden"></div><div class="desc" id="tool-desc"></div>`;
     panel.innerHTML = html;
+    for (const c of panel.querySelectorAll('canvas[data-tile]')) drawTilePreview(c, c.dataset.tile);
     panel.classList.remove('hidden');
     this._stylesGroup = null;
     this.setTool(this.tool);
@@ -1024,21 +1050,44 @@ export class UI {
     $('#modal .modal-body').onclick = (e) => { if (e.target.closest('[data-a=back]')) this.app.game ? this.showPauseMenu() : this.showStart(); };
   }
 
+  // The monthly statement: revenues, expenses and totals for this month (live) and the two before it.
+  financeTable() {
+    const g = this.game;
+    const L = g.ledger || { month: 0, cur: {}, prev: [] };
+    const cols = [L.cur, L.prev[0]?.byCat, L.prev[1]?.byCat];
+    const label = { rent: 'Rent', hotel: 'Hotel nights', condo: 'Condo sales', sales: 'Shop, café & restaurant sales', parking: 'Parking fees', export: 'Solar export', grants: 'Grants',
+      construction: 'Construction', upkeep: 'Upkeep & staff', power: 'Electricity', contractors: 'Contractors', penalties: 'SLA penalties', buyback: 'Condo buybacks' };
+    const REV = ['rent', 'hotel', 'condo', 'sales', 'parking', 'export', 'grants'];
+    const EXP = ['construction', 'upkeep', 'power', 'contractors', 'penalties', 'buyback'];
+    // Any other category: classify by sign over the three months.
+    for (const c of new Set(cols.flatMap((m) => Object.keys(m || {})))) {
+      if (REV.includes(c) || EXP.includes(c)) continue;
+      (cols.reduce((n, m) => n + (m?.[c] || 0), 0) >= 0 ? REV : EXP).push(c);
+    }
+    const cell = (v, cls = '') => (v ? `<span class="${cls || (v >= 0 ? 'pos' : 'neg')}">${money(Math.abs(v))}</span>` : '—');
+    const val = (m, c) => (m ? m[c] || 0 : null);
+    const line = (c) => `<tr><td>${label[c] || c}</td>${cols.map((m) => `<td>${m ? cell(val(m, c)) : '<span class="na">n/a</span>'}</td>`).join('')}</tr>`;
+    const sum = (m, list) => (m ? list.reduce((n, c) => n + (m[c] || 0), 0) : null);
+    const total = (name, list, cls) => `<tr class="sub"><td>${name}</td>${cols.map((m) => `<td>${m ? `<b class="${cls}">${money(Math.abs(sum(m, list)))}</b>` : '<span class="na">n/a</span>'}</td>`).join('')}</tr>`;
+    const dayOfMonth = (g.day % MONTH_DAYS) + 1;
+    const mName = (k) => `Month ${k + 1}`;
+    const head = `<tr><th></th><th>This month<small>${mName(L.month)} · day ${dayOfMonth}/${MONTH_DAYS} · live</small></th><th>Last month<small>${L.prev[0] ? mName(L.prev[0].month) : '—'}</small></th><th>Month before<small>${L.prev[1] ? mName(L.prev[1].month) : '—'}</small></th></tr>`;
+    let rows = `<tr class="sec"><td colspan="4">Revenues</td></tr>` + REV.map(line).join('') + total('Total revenues', REV, 'pos');
+    rows += `<tr class="sec"><td colspan="4">Expenses</td></tr>` + EXP.map(line).join('') + total('Total expenses', EXP, 'neg');
+    rows += `<tr class="sec"><td colspan="4">Totals</td></tr>`;
+    rows += `<tr class="net"><td>Net profit</td>${cols.map((m) => { if (!m) return '<td><span class="na">n/a</span></td>'; const n = sum(m, REV) + sum(m, EXP); return `<td><b class="${n >= 0 ? 'pos' : 'neg'}">${n < 0 ? '−' : ''}${money(Math.abs(n))}</b></td>`; }).join('')}</tr>`;
+    rows += `<tr><td>Cash in the bank</td><td><b>${money(g.money)}</b></td><td colspan="2"></td></tr>`;
+    return `<table class="fin fin3">${head}${rows}</table>`;
+  }
+
   showFinance() {
     const g = this.game;
-    const cats = new Set([...Object.keys(g.stats.today.byCat), ...Object.keys(g.stats.yesterday.byCat)]);
-    const label = { condo: 'Condo sales', buyback: 'Condo buybacks', rent: 'Rent', hotel: 'Hotel nights', sales: 'Shop & café sales', parking: 'Parking fees', export: 'Solar export', grants: 'Grants', construction: 'Construction', power: 'Electricity', upkeep: 'Upkeep & staff', contractors: 'Contractors', penalties: 'SLA penalties' };
-    const cell = (v) => (v ? `<span class="${v >= 0 ? 'pos' : 'neg'}">${money(v)}</span>` : '—');
-    let rows = '';
-    for (const c of cats) rows += `<tr><td>${label[c] || c}</td><td>${cell(g.stats.today.byCat[c])}</td><td>${cell(g.stats.yesterday.byCat[c])}</td></tr>`;
-    const tN = g.stats.today.income - g.stats.today.expense, yN = g.stats.yesterday.income - g.stats.yesterday.expense;
-    rows += `<tr><td><b>Net</b></td><td><b>${cell(tN)}</b></td><td><b>${cell(yN)}</b></td></tr>`;
     const hist = g.history.slice(-30);
     const max = Math.max(1, ...hist.map((h) => Math.abs(h.profit)));
     const spark = hist.map((h) => `<i class="${h.profit < 0 ? 'n' : ''}" style="height:${(Math.abs(h.profit) / max) * 100}%" title="Day ${h.day + 1}: ${money(h.profit)}"></i>`).join('');
     const y = g.stats.yesterday;
     this.openModal(`<h2>Finances</h2>
-      <table class="fin"><tr><th></th><th>Today so far</th><th>Yesterday</th></tr>${rows}</table>
+      <div id="fin-live">${this.financeTable()}</div>
       <h5 style="margin-top:18px;color:var(--muted);text-transform:uppercase;font-size:10px;letter-spacing:.1em">Daily profit, last ${hist.length || 0} days</h5>
       <div class="spark">${spark || '<span style="color:var(--muted)">No full days yet.</span>'}</div>
       <div class="kv"><span>Yesterday: avg elevator wait</span><b>${g.avgWaitYesterday().toFixed(1)} min</b></div>
@@ -1047,6 +1096,12 @@ export class UI {
       <div class="kv"><span>Market demand: office / residential / hotel / retail</span><b>${['office', 'residential', 'hotel', 'retail'].map((k) => Math.round(g.market[k] * 100) + '%').join(' / ')}</b></div>
       <div class="row" style="margin-top:16px"><button class="btn primary" data-a="close">Close</button></div>`);
     $('#modal .modal-body').onclick = (e) => { if (e.target.closest('[data-a=close]')) this.closeModal(); };
+    clearInterval(this._finTimer);
+    this._finTimer = setInterval(() => {                       // keep this month's column live while open
+      const el = document.getElementById('fin-live');
+      if (!el || !this.game) { clearInterval(this._finTimer); return; }
+      el.innerHTML = this.financeTable();
+    }, 1000);
   }
 
   showLog() {

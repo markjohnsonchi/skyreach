@@ -793,7 +793,7 @@ const COMMERCE_ART = {
     k.rr(1.2, 2.6, 3.2, 3.2, 0.4, '#2b3a4a'); k.ell(2.8, 3.4, 0.4, 0.4, '#fff'); k.P([[2.2, 5.4], [2.4, 4], [3.2, 4], [3.4, 5.4]], '#fff');
   },
 
-  housekeeping(p, W) {
+  housekeeping(p, W, o) {
     const k = kit(p);
     shell(p, W, '#a3865f', { floor: '#5e4632' });
     tiles(k, 0, 15, 32, 9.5, '#efe9df', '#c9bfa8', 2, 1);
@@ -819,10 +819,12 @@ const COMMERCE_ART = {
       shelfBoard(k, tx, 9.8, tw, '#8a6a4a');
       for (let x = tx + 1, i = 0; x + 3 <= tx + tw; x += 4, i++) { const col = towels[i % 3]; k.rr(x, 6.8, 3, 3, 0.6, col); k.F(x + 0.2, 8.3, 2.6, 0.12, shade(col, -0.15)); }
     }
-    const cx = W - 10;
-    k.rr(cx, 15, 8, 7.6, 0.6, '#5d6f7c'); k.F(cx - 0.3, 14.6, 8.6, 0.6, '#8a9aa6');
-    for (let i = 0; i < 3; i++) k.ell(cx + 2 + i * 2, 14.4, 1.3, 0.9, ['#ffffff', '#cde8f6', '#f6d9e3'][i]);
-    for (const wx of [cx + 1.2, cx + 6.8]) k.ell(wx, 23.6, 0.8, 0.8, '#222');
+    // Laundry carts: one, plus a second once the team grows past its first two housekeepers.
+    for (const cx of o.look2 ? [W - 20, W - 10] : [W - 10]) {
+      k.rr(cx, 15, 8, 7.6, 0.6, '#5d6f7c'); k.F(cx - 0.3, 14.6, 8.6, 0.6, '#8a9aa6');
+      for (let i = 0; i < 3; i++) k.ell(cx + 2 + i * 2, 14.4, 1.3, 0.9, ['#ffffff', '#cde8f6', '#f6d9e3'][i]);
+      for (const wx of [cx + 1.2, cx + 6.8]) k.ell(wx, 23.6, 0.8, 0.8, '#222');
+    }
   },
 
   maintenance(p, W) {
@@ -2043,7 +2045,7 @@ export function roomSprite(e, night, lit) {
   const turn = e.type === 'ramp' && Math.abs(e.floor) % 2 === 0;   // stacked ramps alternate their curve, forming a spiral
   // Level 2+ shuttle stops get a second shelter; an upgraded telecom room a third server rack.
   const look2 = ((e.type === 'shuttle' || e.type === 'telecom' || e.type === 'recycling' || e.type === 'clinic') && (e.upgrades ?? (e.upgraded ? 1 : 0)) >= 1)
-    || (e.type === 'security' && (e.staffCount ?? 2) > 2);   // security: two more monitors after the first extra hire
+    || ((e.type === 'security' || e.type === 'housekeeping') && (e.staffCount ?? 2) > 2);   // after the first extra hire   // security: two more monitors after the first extra hire
   const key = `${e.type}|${e.w}|${night ? 1 : 0}|${lit ? 1 : 0}|${leased ? 1 : 0}|${variant}${gate ? '|gate' : ''}${flip ? '|flip' : ''}${turn ? '|turn' : ''}${look2 ? '|l2' : ''}`;
   let c = cache.get(key);
   if (c) return c;

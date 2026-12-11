@@ -73,6 +73,7 @@ export function buildDemo(game) {
     if (e.type === 'housekeeping') while (hireStaff(game, e));
     if (e.type === 'security') for (let k = 0; k < 4; k++) hireStaff(game, e);
     if (e.type === 'maintenance') hireStaff(game, e);
+    if (e.type === 'reception') for (let k = 0; k < 3; k++) hireStaff(game, e);   // four receptionists keep the evening line moving
   }
 
   refreshVenues(game);

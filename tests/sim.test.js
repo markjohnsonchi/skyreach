@@ -6,7 +6,7 @@ import { findRoute } from '../src/transit.js';
 import { serialize, deserialize } from '../src/save.js';
 import { TICKS_PER_DAY, ROOMS, UTILITY_UPGRADE, shuttleCutAt } from '../src/config.js';
 import { ignite } from '../src/events.js';
-import { staffCount, hireStaff, dismissStaff, useRestroom, spawnTenants, planDay } from '../src/agents.js';
+import { staffCount, hireStaff, dismissStaff, useRestroom, spawnTenants, planDay, spawnGuests, CHECKIN_TICKS } from '../src/agents.js';
 import { computeServices, refreshVenues, parkCars, decorNear, hourly } from '../src/economy.js';
 
 const log = globalThis.print || console.log;
@@ -771,6 +771,32 @@ test('reception: hotel rooms need one; 40 rooms a night per receptionist, up to 
   assert(!hireStaff(g, desk) && staffCount(desk) === 5, 'level 5 is the top');
   assert(!g.agents.some((a) => a.homeId === desk.id), 'receptionists stay at the desk');
   assert(dismissStaff(g, desk) && staffCount(desk) === 4, 'downgrade');
+});
+
+test('hotel guests check in at reception first: 3 s each per receptionist; the line waits and gets stressed', () => {
+  const g = new Game('sandbox', 67);
+  place(g, 'lobby', 0, 0, 60);
+  utilities(g, 0);
+  const rec = place(g, 'reception', 1, 0, 20);                             // front desk on floor 1, rooms beside it
+  const rooms = [1, 2, 3].map((i) => place(g, 'hotel', 1, 20 + i * 4, 4));
+  corridor(g, 1, 20, 40); place(g, 'stairs', 0, 36, 4);
+  assert(rec && rooms.every(Boolean), 'a reception and three rooms');
+  refreshVenues(g);
+  for (const r of rooms) { r.leased = true; spawnGuests(g, r); }
+  const guests = g.agents.filter((a) => a.kind === 'guest');
+  for (const a of guests) a.plan[0].at = g.tick;                       // all arrive together
+  const done = new Map();
+  for (let t = 0; t < 400 && done.size < guests.length; t++) {
+    g.step();
+    for (const a of guests) if (a.checkedIn && !done.has(a.id)) done.set(a.id, g.tick);
+    const atDesk = guests.filter((a) => a.awaitingCheckin && a.checkinUntil != null && a.checkinUntil > g.tick).length;
+    assert(atDesk <= 1, 'one receptionist serves one guest at a time');
+  }
+  assert(done.size === 3, `all three guests checked in (${done.size})`);
+  const times = [...done.values()].sort((a, b) => a - b);
+  assert(times[1] - times[0] >= CHECKIN_TICKS && times[2] - times[1] >= CHECKIN_TICKS, `each check-in takes ${CHECKIN_TICKS} ticks (${times})`);
+  const order = [...done.entries()].sort((a, b) => a[1] - b[1]).map(([id]) => guests.find((x) => x.id === id));
+  assert(order[2].stress > order[0].stress, `the guest who waited longest in line is the most stressed (${order.map((x) => x.stress.toFixed(1))})`);
 });
 
 test('condos sell once; unhappy owners force a buyback', () => {

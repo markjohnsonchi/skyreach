@@ -1,5 +1,5 @@
 // Power grid, market demand, leasing, satisfaction, daily accounting and tier progression.
-import { ROOMS, POWER, TICKS_PER_DAY, RENT_LEVELS, TIERS, SERVICES, MAX_TIER, isShaft, PEDESTRIAN, groupOf, stallsOf, needsWater, needsData, HOUSEKEEPING, needsNightlyClean, SECURITY, needsPatrol, MAINTENANCE, needsMaintenance, RECEPTION, DECOR_RANGE, DECOR_BONUS, PARKING_FEES, utilMult, parkSpacesOf, shuttleLevel, shuttleCutAt } from './config.js';
+import { MONTH_DAYS, ROOMS, POWER, TICKS_PER_DAY, RENT_LEVELS, TIERS, SERVICES, MAX_TIER, isShaft, PEDESTRIAN, groupOf, stallsOf, needsWater, needsData, HOUSEKEEPING, needsNightlyClean, SECURITY, needsPatrol, MAINTENANCE, needsMaintenance, RECEPTION, DECOR_RANGE, DECOR_BONUS, PARKING_FEES, utilMult, parkSpacesOf, shuttleLevel, shuttleCutAt } from './config.js';
 import { findRoute, speedOf } from './transit.js';
 import { lobbyExtent, cellAt } from './world.js';
 import { spawnTenants, spawnGuests, spawnVisitor, spawnVip, evictRoom, isOpen, planDay, staffCount } from './agents.js';
@@ -561,6 +561,11 @@ export function parkCars(game) {
   const decks = [...game.entities.values()].filter((e) => e.type === 'parking' && !e.damaged && e.linked).sort((a, b) => b.floor - a.floor || a.x - b.x);
   for (const e of game.entities.values()) if (e.type === 'parking' && !e.linked) e.parked = 0;
   for (const d of decks) { d.parked = Math.min(stallsOf(d), stalls); stalls -= d.parked; }
+  // Clear stalls whose driver is gone (visitors who gave up, people who left another way).
+  const byId = new Map(game.agents.map((a) => [a.id, a]));
+  for (const e of game.entities.values()) if (e.type === 'parking' && e.slots) {
+    e.slots = e.slots.map((id, i) => { const a = id && byId.get(id); return a && !a.dead && a.car?.id === e.id && a.car.slot === i ? id : 0; });
+  }
 }
 
 function neighbourPests(game, e) {
@@ -665,6 +670,13 @@ export function daily(game) {
   game.cleanDays = t.brownoutMin === 0 ? game.cleanDays + 1 : 0;
   game.stats.yesterday = t;
   game.stats.today = game.freshDay();
+  // Close the month every MONTH_DAYS days: keep the last two for the finance view.
+  if ((day + 1) % MONTH_DAYS === 0) {
+    const L = game.ledger;
+    L.prev.unshift({ month: L.month, byCat: L.cur });
+    L.prev.length = Math.min(L.prev.length, 2);
+    L.month++; L.cur = {};
+  }
   game.history.push({ day, money: game.money, pop: game.population(), profit: t.profit });
   if (game.history.length > 60) game.history.shift();
 

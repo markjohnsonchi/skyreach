@@ -1,5 +1,5 @@
 // Canvas renderer: sky, skyline, the cut-away tower, people, overlays and build previews.
-import { UNIT_W as U, FLOOR_H as H, ROOMS, TICKS_PER_DAY, TIERS, isShaft, STALL_W, stallsOf, PEDESTRIAN, LAND, groupOf, WAIT_WARN, WAIT_BAD, shuttleLevel } from './config.js';
+import { needsMaintenance, UNIT_W as U, FLOOR_H as H, ROOMS, TICKS_PER_DAY, TIERS, isShaft, STALL_W, stallsOf, PEDESTRIAN, LAND, groupOf, WAIT_WARN, WAIT_BAD, shuttleLevel } from './config.js';
 import { solarExposed } from './economy.js';
 import { waitingCount, capacityOf } from './transit.js';
 import { Rng } from './rng.js';
@@ -76,6 +76,27 @@ function drawCleanBadge(ctx, x, y, s) {
   ctx.beginPath(); ctx.moveTo(4.6, 6); ctx.lineTo(11.4, 6); ctx.lineTo(10.6, 13.6); ctx.lineTo(5.4, 13.6); ctx.closePath(); ctx.fill();   // tapered bin
   ctx.fillStyle = 'rgba(200,30,30,0.95)';
   for (const lx of [6.6, 8, 9.4]) ctx.fillRect(lx - 0.35, 7.4, 0.7, 4.8);              // ribs
+  ctx.restore();
+}
+
+// Red badge with a white wrench: a rented unit maintenance hasn't visited for 14 days or more.
+function drawWrenchBadge(ctx, x, y, s) {
+  const k = s / 16;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(k, k);
+  ctx.fillStyle = 'rgba(200,30,30,0.95)';
+  ctx.beginPath();
+  ctx.moveTo(3, 0); ctx.lineTo(13, 0); ctx.quadraticCurveTo(16, 0, 16, 3); ctx.lineTo(16, 13); ctx.quadraticCurveTo(16, 16, 13, 16);
+  ctx.lineTo(3, 16); ctx.quadraticCurveTo(0, 16, 0, 13); ctx.lineTo(0, 3); ctx.quadraticCurveTo(0, 0, 3, 0); ctx.fill();
+  ctx.translate(8, 8); ctx.rotate(-Math.PI / 4);
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(-1.1, -1, 2.2, 7.2);                                                     // handle
+  ctx.beginPath(); ctx.arc(0, 6.6, 1.5, 0, Math.PI * 2); ctx.fill();                    // rounded end
+  ctx.beginPath(); ctx.arc(0, -3.6, 3.2, 0, Math.PI * 2); ctx.fill();                   // open jaw head
+  ctx.fillStyle = 'rgba(200,30,30,0.95)';
+  ctx.fillRect(-1.15, -7.2, 2.3, 3.6);                                                  // the jaw's gap
+  ctx.beginPath(); ctx.arc(0, 6.6, 0.55, 0, Math.PI * 2); ctx.fill();                   // hanging hole
   ctx.restore();
 }
 
@@ -370,6 +391,7 @@ export class Renderer {
     this.anim = performance.now() / 1000;
     this.lastAlpha = alpha;
     this.seats = new Map();
+    if (!this.parkShown) this.parkShown = new Map();
     this.busy = new Map();
     for (const a of game.agents) if (!a.dead && a.job) this.busy.set(a.homeId, (this.busy.get(a.homeId) || 0) + 1);
     this.fireOn = game.jobs.some((j) => j.type === 'fire');
@@ -583,8 +605,18 @@ export class Renderer {
         }
         break;
       case 'parking': {
-        const SW = STALL_W * U, n = Math.min(e.parked || 0, stallsOf(e));
-        for (let i = 0; i < n; i++) drawCarRear(ctx, x + i * SW + SW / 2, y + H - 3.6, (e.id * 31 + i * 17 + (i * i)) >>> 0, night);
+        // Cars belong to the people who drove in. New arrivals roll in two at a time, one wave per second,
+        // into whichever stalls they took (random); a car disappears as soon as its driver leaves.
+        const SW = STALL_W * U, slots = e.slots || [];
+        let shown = this.parkShown.get(e.id);
+        if (!shown) { shown = { set: new Set(), last: 0 }; this.parkShown.set(e.id, shown); }
+        for (const i of [...shown.set]) if (!slots[i]) shown.set.delete(i);
+        const pending = []; for (let i = 0; i < slots.length; i++) if (slots[i] && !shown.set.has(i)) pending.push(i);
+        if (pending.length && this.anim - shown.last >= 1) {
+          for (let k = 0; k < 2 && pending.length; k++) shown.set.add(pending.splice(Math.floor(Math.random() * pending.length), 1)[0]);
+          shown.last = this.anim;
+        }
+        for (const i of shown.set) drawCarRear(ctx, x + i * SW + SW / 2, y + H - 3.6, ((slots[i] || 0) * 31 + e.id * 7 + i * 17) >>> 0, night);
         break;
       }
       case 'battery': {
@@ -639,7 +671,7 @@ export class Renderer {
         // Buses come and go 06:00–23:30: more lines, more frequent service. Each drives in, waits, and pulls out.
         const m = game.minuteOfDay + (this.lastAlpha || 0);
         if (m >= 360 && m < 1410 && e.powered !== false && !e.fire) {
-          const headway = Math.max(8, 36 / lines), k = Math.floor((m - 360) / headway), ph = ((m - 360) % headway) / headway;
+          const headway = Math.max(16, 72 / lines), k = Math.floor((m - 360) / headway), ph = ((m - 360) % headway) / headway;   // half the speed of before
           const bw = Math.min(70, w - 46), stop = x + 6, inEnd = 0.24, outStart = 0.62, outEnd = 0.86;   // driving in and out each take a quarter of the cycle
           let bx = null;
           if (ph < inEnd) bx = x - bw + (stop - x + bw) * (ph / inEnd);
@@ -671,6 +703,28 @@ export class Renderer {
       case 'recycling': {
         // Every morning from 06:00 to 07:00 a big metal recycling truck backs into the truck bay to collect.
         const m = game.minuteOfDay, fl = y + 51.5;
+        // From 22:00 until the truck arrives at 06:00 the four bins overflow: lids propped open on heaps of
+        // bags, boxes and bottles, with a few spilled onto the floor.
+        if (m >= 1320 || m < 360) {
+          const oval = (cx, cy, rx, ry, c, rot = 0) => { ctx.fillStyle = c; ctx.beginPath(); ctx.ellipse(cx, cy, rx, ry, rot, 0, Math.PI * 2); ctx.fill(); };
+          const bins = ['#3d7a45', '#2f6fa8', '#c9a227', '#a84a3d'];
+          for (let i = 0; i < 4; i++) {
+            const bx = x + 3 + i * 11, top = y + 40.5, seed = e.id * 7 + i * 13;
+            // Heap above the rim.
+            for (let k = 0; k < 7; k++) {
+              const hx = bx + 1 + ((seed + k * 37) % 70) / 10, hy = top - 0.6 - ((k * 5 + seed) % 3) * 0.9 - (k > 3 ? 0.9 : 0);
+              const t = (seed + k) % 4;
+              if (t === 0) oval(hx, hy, 1.3, 1, '#1c1d21');                                                       // black bag
+              else if (t === 1) { ctx.fillStyle = '#b8915a'; ctx.save(); ctx.translate(hx, hy); ctx.rotate(((k % 3) - 1) * 0.35); ctx.fillRect(-1.2, -0.8, 2.4, 1.6); ctx.restore(); }   // box
+              else if (t === 2) oval(hx, hy, 1.1, 0.85, i === 0 ? '#4f9a52' : i === 1 ? '#6fa8c8' : '#2b2b2b');      // tinted bag
+              else { ctx.fillStyle = ['#3d7a45', '#9fd0f5', '#c9a227'][k % 3]; ctx.save(); ctx.translate(hx, hy); ctx.rotate(0.9); ctx.fillRect(-0.3, -1, 0.6, 2); ctx.restore(); }   // bottle
+            }
+            // Lid pushed up and tilted back.
+            ctx.save(); ctx.translate(bx + 0.2, top - 1.6); ctx.rotate(-0.55); ctx.fillStyle = bins[i]; ctx.fillRect(0, -1.4, 9.4, 1.4); ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.fillRect(0, -0.4, 9.4, 0.4); ctx.restore();
+            // Spill on the floor beside the bin.
+            if (i % 2 === 0) { oval(bx + 9.6, fl - 0.9, 1, 0.8, '#1c1d21'); ctx.fillStyle = '#b8915a'; ctx.fillRect(bx + 9.2, fl - 2.4, 1.8, 1.2); }
+          }
+        }
         for (const dx of (e.upgrades ? [w - 26, w - 52] : [w - 26])) if (m >= 360 && m < 420) {
           const open = Math.min(1, (m - 360) / 5, (420 - m) / 5);   // roller door rolls up, then down again
           const top = y + 26, bh = fl - top;
@@ -773,7 +827,11 @@ export class Renderer {
 
     // Rooms waiting for housekeeping get a red trash-can badge instead of a text label.
     const needsClean = !e.fire && !e.pests && ((kind === 'restroom' && e.full) || (e.dirty && (kind === 'hotel' || e.overdue)));
-    if (needsClean && this.cam.zoom * H >= 18) drawCleanBadge(ctx, x + 2, y + 3, Math.min(8, 16 / this.cam.zoom));
+    const bs = Math.min(8, 16 / this.cam.zoom);
+    if (needsClean && this.cam.zoom * H >= 18) drawCleanBadge(ctx, x + 2, y + 3, bs);
+    // Maintenance hasn't been for 14+ days: a red wrench badge (beside the trash-can badge if both apply).
+    const maintLate = !e.fire && needsMaintenance(e) && e.lastMaint != null && game.tick - e.lastMaint >= 14 * TICKS_PER_DAY;
+    if (maintLate && this.cam.zoom * H >= 18) drawWrenchBadge(ctx, x + 2 + (needsClean ? bs + 1 : 0), y + 3, bs);
     if (labels) {
       let tag = '';
       if (leasable && !e.leased) tag = def.sale ? 'FOR SALE' : 'FOR LEASE';
@@ -874,7 +932,7 @@ export class Renderer {
     const { ctx, game } = this;
     const x = s.x * U, w = s.w * U;
     const yTop = -(s.top + 1) * H, yBot = -s.floor * H;
-    if (x > view.x1 || x + w < view.x0 || yTop > view.y1 || yBot < view.y0) return;
+    if (x > view.x1 || x + w < view.x0 || yTop - H > view.y1 || yBot < view.y0) return;   // (includes the machine room above)
     const et = ROOMS[s.type].etype;
     const wall = et === 'service' ? '#2e2a26' : et === 'express' ? '#22232f' : '#262a33';
     // The shaft runs in front of the rooms: a tinted glass enclosure, so whatever is built behind shows through.
@@ -885,8 +943,37 @@ export class Renderer {
     ctx.fillStyle = 'rgba(200,225,245,0.08)'; ctx.fillRect(x + 2, yTop, 1.2, yBot - yTop);   // glass sheen
     // Guide rails and the machine room cap.
     ctx.fillStyle = '#4a505c'; ctx.fillRect(x + 1, yTop, 1, yBot - yTop); ctx.fillRect(x + w - 2, yTop, 1, yBot - yTop);
-    ctx.fillStyle = et === 'express' ? '#8a7020' : '#4a505c'; ctx.fillRect(x - 1, yTop - 4, w + 2, 4);
-    ctx.fillStyle = '#2d3038'; ctx.fillRect(x + 2, yTop - 3, w - 4, 2);
+    // Machine room: one floor tall above the shaft, the same width, housing the traction drive.
+    {
+      const my = yTop - H, mh = H;
+      const lg = (x0, y0, x1, y1, st) => { const g = ctx.createLinearGradient(x0, y0, x1, y1); st.forEach(([k, c]) => g.addColorStop(k, c)); return g; };
+      ctx.fillStyle = lg(0, my, 0, yTop, [[0, '#7d828a'], [1, '#5d636c']]); ctx.fillRect(x, my, w, mh);              // concrete housing
+      ctx.fillStyle = 'rgba(0,0,0,0.12)'; for (let yy = my + 4; yy < yTop - 1; yy += 4) ctx.fillRect(x, yy, w, 0.25);
+      ctx.fillStyle = et === 'express' ? '#8a7020' : '#3a3f48'; ctx.fillRect(x - 1, my - 1, w + 2, 2);              // roof slab
+      ctx.fillStyle = '#2d3038'; ctx.fillRect(x - 1, yTop - 1, w + 2, 1.2);                                       // floor slab
+      ctx.fillStyle = '#3a3f48'; ctx.fillRect(x + 2, my + 3, w * 0.4, 5);                                         // louvred vent
+      ctx.fillStyle = '#9aa0aa'; for (let yy = my + 3.6; yy < my + 7.6; yy += 1) ctx.fillRect(x + 2.3, yy, w * 0.4 - 0.6, 0.35);
+      const cw = Math.min(8, w * 0.28), cx0 = x + w - cw - 1.5;                                                  // controller cabinet
+      ctx.fillStyle = lg(cx0, 0, cx0 + cw, 0, [[0, '#c4cad1'], [0.5, '#e1e5e9'], [1, '#9aa1aa']]); ctx.fillRect(cx0, my + 4, cw, mh - 6);
+      ctx.fillStyle = '#7f868f'; ctx.fillRect(cx0 + cw / 2 - 0.1, my + 4, 0.2, mh - 6);
+      ctx.fillStyle = Math.floor(this.anim * 2) % 2 ? '#59e37d' : '#2e6b3c'; ctx.fillRect(cx0 + 1, my + 6, 0.8, 0.8);
+      ctx.fillStyle = '#ffb02e'; ctx.fillRect(cx0 + 2.2, my + 6, 0.8, 0.8);
+      ctx.fillStyle = '#f2c230'; ctx.beginPath(); ctx.moveTo(cx0 + cw / 2 + 1.6, my + 9.5); ctx.lineTo(cx0 + cw / 2 + 3.2, my + 12.2); ctx.lineTo(cx0 + cw / 2, my + 12.2); ctx.closePath(); ctx.fill();
+      // Traction motor and gearbox on a plinth, driving the sheave.
+      const sx = x + w * 0.42, sy = yTop - 8.5;
+      ctx.fillStyle = '#4a505c'; ctx.fillRect(x + 2, yTop - 4, w * 0.62, 3);
+      ctx.fillStyle = lg(0, sy - 3, 0, sy + 3, [[0, '#5a8fc6'], [1, '#2a4c70']]); ctx.fillRect(x + 2.4, sy - 3, w * 0.22, 6.5);
+      ctx.fillStyle = 'rgba(0,0,0,0.2)'; for (let fx = x + 3; fx < x + 2.4 + w * 0.22; fx += 1) ctx.fillRect(fx, sy - 2.6, 0.35, 5.8);
+      ctx.fillStyle = '#e0b14a'; ctx.fillRect(x + 2.4 + w * 0.22, sy - 1.6, 1.4, 3.4);
+      const moving = s.cars.some((c) => c.moving), rad = Math.min(4, w * 0.13);
+      ctx.fillStyle = '#3a3f48'; ctx.beginPath(); ctx.arc(sx + rad, sy, rad, 0, 7); ctx.fill();
+      ctx.fillStyle = '#6f767e'; ctx.beginPath(); ctx.arc(sx + rad, sy, rad * 0.75, 0, 7); ctx.fill();
+      ctx.strokeStyle = '#c4cad1'; ctx.lineWidth = 0.4;
+      const ang = moving ? game.tick * 0.9 + this.anim * 4 : 0;
+      ctx.beginPath(); for (let k = 0; k < 3; k++) { const a2 = ang + (k * Math.PI) / 3; ctx.moveTo(sx + rad - Math.cos(a2) * rad * 0.7, sy - Math.sin(a2) * rad * 0.7); ctx.lineTo(sx + rad + Math.cos(a2) * rad * 0.7, sy + Math.sin(a2) * rad * 0.7); } ctx.stroke();
+      ctx.fillStyle = '#1d1f24'; ctx.beginPath(); ctx.arc(sx + rad, sy, 0.6, 0, 7); ctx.fill();
+      ctx.fillStyle = '#6b717c'; ctx.fillRect(sx + rad * 0.3, sy, 0.3, yTop - sy); ctx.fillRect(sx + rad * 1.7, sy, 0.3, yTop - sy);   // hoist ropes into the shaft
+    }
     if (et === 'express') { ctx.fillStyle = '#c9a227'; ctx.fillRect(x, yTop, 1, yBot - yTop); ctx.fillRect(x + w - 1, yTop, 1, yBot - yTop); }
     for (let f = s.floor; f <= s.top; f++) {
       const fy = -(f + 1) * H;
@@ -935,14 +1022,6 @@ export class Renderer {
         ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
       }
     }
-    // Machine room sheave, turning while any car moves.
-    const moving = s.cars.some((c) => c.moving);
-    const sx = x + w / 2, sy = yTop - 2;
-    ctx.fillStyle = '#3a3f48'; ctx.beginPath(); ctx.arc(sx, sy, 2.2, 0, 7); ctx.fill();
-    ctx.strokeStyle = '#9aa0aa'; ctx.lineWidth = 0.4;
-    const ang = moving ? game.tick * 0.9 : 0;
-    ctx.beginPath(); for (let k = 0; k < 3; k++) { const a2 = ang + (k * Math.PI) / 3; ctx.moveTo(sx - Math.cos(a2) * 2, sy - Math.sin(a2) * 2); ctx.lineTo(sx + Math.cos(a2) * 2, sy + Math.sin(a2) * 2); } ctx.stroke();
-
     // Every car uses the full shaft width: extra cars share the column and stack above and below each other.
     const cw = w - 4;
     const atFloor = new Map();
@@ -1099,6 +1178,10 @@ export class Renderer {
           continue;
         }
         drawPerson(ctx, a.x * U, -a.floor * H - 2, a.look || a.kind, a.id, a.stress, 0);
+        if (a.awaitingCheckin && a.queuedAt != null && a.checkinUntil == null) {   // long waits at the front desk: orange, then red
+          const waited = game.tick - a.queuedAt;
+          if (waited > WAIT_WARN) { ctx.fillStyle = waited > WAIT_BAD ? '#ff3b30' : '#ff9f1a'; ctx.beginPath(); ctx.arc(a.x * U, -a.floor * H - 2 - 19.2, 1.1, 0, 7); ctx.fill(); ctx.strokeStyle = 'rgba(0,0,0,0.45)'; ctx.lineWidth = 0.3; ctx.stroke(); }
+        }
       }
     }
   }

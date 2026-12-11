@@ -5,6 +5,7 @@ export const FLOOR_H = 28;          // px per floor at zoom 1
 export const TICKS_PER_DAY = 1440;  // 1 tick = 1 in-game minute
 export const START_MINUTE = 5 * 60;
 export const DAY_NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+export const MONTH_DAYS = 30;        // game days per month (finance ledger)
 export const BASE_TPS = 8;          // ticks per real second at 1x
 export const SPEEDS = [0, 1, 2, 4, 8];
 

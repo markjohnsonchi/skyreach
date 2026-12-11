@@ -34,6 +34,8 @@ export class Game {
     this.power = { gridCap: sc.gridCap ?? POWER.baseGridCap, stored: 0, demand: 0, solar: 0, grid: 0, battery: 0, exported: 0, shortage: 0, batteryCap: 0, sun: 0, price: 0, gridCapNow: 0 };
     this.market = { office: 1, residential: 1, hotel: 1, retail: 1, ...(sc.market || {}) };
     this.stats = { today: this.freshDay(), yesterday: this.freshDay() };
+    // Monthly ledger (a month is MONTH_DAYS game days): this month live, plus the two before it.
+    this.ledger = { month: 0, cur: {}, prev: [] };
     this.avgSat = 70;
     this.cleanDays = 0;
     this.bestDayProfit = 0;
@@ -61,6 +63,7 @@ export class Game {
     const t = this.stats.today;
     t.income += amt;
     t.byCat[cat] = (t.byCat[cat] || 0) + amt;
+    this.ledger.cur[cat] = (this.ledger.cur[cat] || 0) + amt;
   }
 
   spend(cat, amt) {
@@ -68,6 +71,7 @@ export class Game {
     const t = this.stats.today;
     t.expense += amt;
     t.byCat[cat] = (t.byCat[cat] || 0) - amt;
+    this.ledger.cur[cat] = (this.ledger.cur[cat] || 0) - amt;
   }
 
   notify(msg, tone = 'info') {

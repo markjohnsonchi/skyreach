@@ -20,7 +20,7 @@ export function serialize(game) {
   return JSON.stringify({
     v: SAVE_VERSION, scenarioId: game.scenarioId, seed: game.seed, rng: game.rng.state,
     lotWidth: game.lotWidth, money: game.money, tier: game.tier, tick: game.tick, nextId: game.nextId,
-    gridCap: game.power.gridCap, stored: game.power.stored, market: game.market, stats: game.stats,
+    gridCap: game.power.gridCap, stored: game.power.stored, market: game.market, stats: game.stats, ledger: game.ledger,
     avgSat: game.avgSat, cleanDays: game.cleanDays, bestDayProfit: game.bestDayProfit, history: game.history,
     jobs: game.jobs.map((j) => ({ ...j, assigned: false })), activeEvent: game.activeEvent, goalsDone: game.goalsDone,
     vipApproved: game.vipApproved, vipRetry: game.vipRetry, fireAt: game.fireAt,
@@ -35,7 +35,7 @@ export function deserialize(json) {
   const game = new Game(d.scenarioId, d.seed);
   Object.assign(game, {
     lotWidth: d.lotWidth, money: d.money, tier: d.tier, tick: d.tick, nextId: d.nextId,
-    market: d.market, stats: d.stats, avgSat: d.avgSat, cleanDays: d.cleanDays, bestDayProfit: d.bestDayProfit,
+    market: d.market, stats: d.stats, ledger: d.ledger || { month: 0, cur: {}, prev: [] }, avgSat: d.avgSat, cleanDays: d.cleanDays, bestDayProfit: d.bestDayProfit,
     history: d.history || [], jobs: d.jobs || [], activeEvent: d.activeEvent, goalsDone: d.goalsDone,
     vipApproved: d.vipApproved || {}, vipRetry: d.vipRetry || 0, fireAt: d.fireAt ?? null,
     parkingFee: d.parkingFee || 0, lotExpansions: d.lotExpansions || 0, officeLook: d.officeLook ?? -1,

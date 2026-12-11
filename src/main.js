@@ -1,5 +1,5 @@
 // Entry point: wires the simulation, renderer, UI and input together and runs the main loop.
-import { BASE_TPS, SPEEDS } from './config.js';
+import { ROOMS, BASE_TPS, SPEEDS } from './config.js';
 import { Game } from './game.js';
 import { buildDemo } from './demo.js';
 import { Renderer } from './render.js';
@@ -48,6 +48,8 @@ class App {
       this.game.agents.filter((a) => !a.dead && a.kind === 'worker').slice(0, 40).forEach((a, i) => { a.state = 'waiting'; a.floor = 0; a.waitStart = this.game.tick - i * 6; q.up.push(a); });
       this.speedIndex = 0;
     }
+    if (this.game && params.has('maintlate')) for (const e of this.game.entities.values()) if (e.leased && ['office', 'residential'].includes(ROOMS[e.type]?.kind)) e.lastMaint = this.game.tick - 15 * 1440;
+    if (this.game && params.has('finance')) setTimeout(() => this.ui.showFinance(), 300);
     if (this.game && params.has('cat')) { this.ui.openCat = params.get('cat'); this.ui.renderCategory(); if (params.has('tool')) this.ui.setTool(params.get('tool')); }
     if (this.game && params.has('shuttlelv')) for (const e of this.game.entities.values()) if (e.type === 'shuttle') e.upgrades = +params.get('shuttlelv');
     if (this.game && params.has('landhover')) this.renderer.landHover = params.get('landhover');

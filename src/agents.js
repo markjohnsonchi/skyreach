@@ -1,5 +1,5 @@
 // People: daily plans, trips through the building, staff jobs and what happens when they arrive.
-import { TICKS_PER_DAY, WALK_SPEED, STAIR_TICKS, ESCALATOR_TICKS, WAIT_STRESS_AFTER, ROOMS, isShaft, groupOf, HOUSEKEEPING, SECURITY, MAINTENANCE } from './config.js';
+import { BASE_TPS, STALL_W, stallsOf, TICKS_PER_DAY, WALK_SPEED, STAIR_TICKS, ESCALATOR_TICKS, WAIT_STRESS_AFTER, ROOMS, isShaft, groupOf, HOUSEKEEPING, SECURITY, MAINTENANCE } from './config.js';
 import { findRoute, enqueue, shaftUsable, invalidateRoutes } from './transit.js';
 import { lobbyExtent } from './world.js';
 
@@ -64,23 +64,68 @@ function leaveRoom(game, a) {
   a.roomId = null;
 }
 
+// ---------- arriving and leaving by car ----------
+// Each parking level is assigned a number of cars by the demand model (parkCars). People arriving while a level
+// is under its number drive in: they take a random free stall and step out of their car there instead of
+// walking in through the lobby. When they head home they walk back to the car and drive away, freeing the stall.
+function slotsOf(d) {
+  const n = stallsOf(d);
+  if (!d.slots || d.slots.length !== n) d.slots = Array.from({ length: n }, (_, i) => d.slots?.[i] || 0);
+  return d.slots;
+}
+const stallX = (d, i) => d.x + i * STALL_W + STALL_W / 2;
+function claimCar(game, a) {
+  if (isStaff(a) || a.kind === 'vip') return null;
+  const decks = [];
+  for (const d of game.entities.values()) {
+    if (d.type !== 'parking' || !d.linked || d.damaged) continue;
+    const slots = slotsOf(d), used = slots.filter(Boolean).length;
+    if (used < (d.parked || 0) && used < slots.length) decks.push(d);
+  }
+  if (!decks.length) return null;
+  const d = game.rng.pick(decks), slots = slotsOf(d);
+  const free = slots.map((v, i) => (v ? -1 : i)).filter((i) => i >= 0);
+  const i = game.rng.pick(free);
+  slots[i] = a.id;
+  a.car = { id: d.id, slot: i };
+  return { floor: d.floor, x: stallX(d, i) };
+}
+export function releaseCar(game, a) {
+  if (!a.car) return;
+  const d = game.entities.get(a.car.id);
+  if (d?.slots && d.slots[a.car.slot] === a.id) d.slots[a.car.slot] = 0;
+  a.car = null;
+}
+function carSpot(game, a) {
+  const d = a.car && game.entities.get(a.car.id);
+  return d && d.type === 'parking' ? { floor: d.floor, x: stallX(d, a.car.slot) } : null;
+}
+
 export function sendTo(game, a, purpose, target = null, floorOverride = null) {
   let floor, x;
   if (target) {
     floor = floorOverride ?? target.floor;
     x = target.x + 0.5 + game.rng.next() * Math.max(0, target.w - 1);
   } else {
-    x = exitX(game);
-    if (x == null) return false;
-    floor = 0;
+    const car = purpose === 'leave' ? carSpot(game, a) : null;   // drivers walk back to their car
+    if (car) { floor = car.floor; x = car.x; }
+    else { x = exitX(game); if (x == null) return false; floor = 0; }
   }
   if (a.state === 'away') {
+    const arr = claimCar(game, a);                              // arriving by car: step out at the stall
+    if (arr) { a.floor = arr.floor; a.x = arr.x; }
+    else { const ex = exitX(game); if (ex == null) return false; a.floor = 0; a.x = ex; }
+  }
+  let legs = findRoute(game, a.floor, floor, isStaff(a), a.x, x);
+  if (!legs && a.car) {
+    // The car can't be reached (or the building can't be reached from it): use the lobby instead.
     const ex = exitX(game);
     if (ex == null) return false;
-    a.floor = 0; a.x = ex;
+    if (a.state === 'away') { releaseCar(game, a); a.floor = 0; a.x = ex; }
+    if (purpose === 'leave' && !target) { releaseCar(game, a); floor = 0; x = ex; }
+    legs = findRoute(game, a.floor, floor, isStaff(a), a.x, x);
   }
-  const legs = findRoute(game, a.floor, floor, isStaff(a), a.x, x);
-  if (!legs) return false;
+  if (!legs) { if (a.state === 'away') releaseCar(game, a); return false; }
   leaveRoom(game, a);
   a.steps = buildSteps(legs, x);
   a.si = 0;
@@ -107,6 +152,8 @@ export function reroute(game, a) {
 
 export function tickAgents(game) {
   const now = game.tick;
+  game._agentIndex = new Map(game.agents.map((a) => [a.id, a]));
+  tickReceptions(game);
   for (const a of game.agents) {
     if (a.dead) continue;
     a.px = a.x; a.pf = a.floor;
@@ -175,6 +222,7 @@ function arrive(game, a) {
   const trip = now - a.tripStart;
   if (trip > 25 && !isStaff(a)) addStress(a, (trip - 25) * 0.25, 'commute');
   if (a.purpose === 'leave') {
+    releaseCar(game, a);                                        // drove away
     a.state = 'away'; a.floor = 0;
     if (a.kind === 'visitor' || a.kind === 'guest' || a.kind === 'vip' || a.doomed) a.dead = true;
     return;
@@ -184,6 +232,7 @@ function arrive(game, a) {
   a.state = 'inRoom';
   if (!target) { a.roomId = null; schedule(a, { at: now, act: 'return' }); return; }
   a.roomId = target.id;
+  if (a.purpose === 'checkin') { (target.checkin ||= []).push(a.id); a.awaitingCheckin = target.id; a.queuedAt = now; return; }
   if (a.purpose === 'visit') {
     const def = ROOMS[target.type];
     if (def.kind === 'restroom') {
@@ -266,8 +315,68 @@ function leaveBuilding(game, a) {
   }
 }
 
+// ---------- hotel check-in ----------
+// Guests check in at a reception desk before going to their room. Each receptionist serves one guest at a time
+// for CHECKIN_TICKS (3 seconds at normal speed); everyone else waits in a line beside the desk, getting stressed
+// (and less satisfied with their stay) if the wait drags on, just like an elevator queue.
+export const CHECKIN_TICKS = 3 * BASE_TPS;
+
+function pickReception(game, a) {
+  const home = game.entities.get(a.homeId);
+  let best = null, bd = Infinity;
+  for (const e of game.entities.values()) {
+    if (ROOMS[e.type].kind !== 'reception' || e.powered === false || e.accessible === false || e.damaged || e.fire) continue;
+    const d = Math.abs(e.floor - (home?.floor ?? 0)) * 10 + (e.checkin?.length || 0);
+    if (d < bd) { bd = d; best = e; }
+  }
+  return best;
+}
+
+function leaveQueue(game, a) {
+  const rec = game.entities.get(a.awaitingCheckin);
+  if (rec?.checkin) rec.checkin = rec.checkin.filter((id) => id !== a.id);
+  a.awaitingCheckin = null; a.checkinUntil = null; a.queuedAt = null;
+}
+
+function tickReceptions(game) {
+  const now = game.tick;
+  for (const e of game.entities.values()) {
+    if (ROOMS[e.type].kind !== 'reception' || !e.checkin?.length) continue;
+    const byId = game._agentIndex;
+    e.checkin = e.checkin.filter((id) => { const a = byId.get(id); return a && !a.dead && a.awaitingCheckin === e.id; });
+    const desks = Math.max(1, e.staffCount ?? ROOMS[e.type].staff);
+    for (let k = 0; k < e.checkin.length; k++) {
+      const a = byId.get(e.checkin[k]);
+      a.floor = e.floor;
+      if (k < desks) {
+        a.x = e.x + e.w * (0.3 + (0.4 * (k + 0.5)) / desks);                     // at the desk
+        if (a.checkinUntil == null) a.checkinUntil = now + CHECKIN_TICKS;
+      } else {
+        if (now - a.queuedAt > WAIT_STRESS_AFTER) addStress(a, 0.6, 'wait');      // waiting too long in line
+        // Waiting in line between the desk and the room's left wall; a long line bunches into a crowd.
+        const j = k - desks, cap = Math.max(1, Math.floor((e.w * 0.27 - 0.4) / 0.5));
+        a.x = Math.max(e.x + 0.3, e.x + e.w * 0.27 - ((j % cap) + 1) * 0.5 - Math.floor(j / cap) * 0.22);
+      }
+    }
+    for (const id of e.checkin.slice(0, desks)) {
+      const a = byId.get(id);
+      if (now >= a.checkinUntil) { leaveQueue(game, a); a.checkedIn = true; goHome(game, a); }
+    }
+  }
+}
+
 function doAction(game, a, item) {
+  if (a.awaitingCheckin) {
+    // Still in the check-in line: only checking out (giving up) jumps the queue; anything else waits.
+    if (item.act === 'checkout') leaveQueue(game, a);
+    else { schedule(a, { ...item, at: game.tick + 20 }); return; }
+  }
   switch (item.act) {
+    case 'checkin': {
+      const rec = pickReception(game, a);
+      if (!rec || !sendTo(game, a, 'checkin', rec)) goHome(game, a);
+      break;
+    }
     case 'goto': goHome(game, a); break;
     case 'leave': leaveBuilding(game, a); break;
     case 'restroom': {
@@ -394,7 +503,7 @@ export function spawnGuests(game, room) {
   const base = Math.floor(game.tick / TICKS_PER_DAY) * TICKS_PER_DAY;
   for (let i = 0; i < n; i++) {
     const a = spawnAgent(game, 'guest', room.id);
-    a.plan = [{ at: game.tick + r.int(0, 60), act: 'goto' }];
+    a.plan = [{ at: game.tick + r.int(0, 60), act: 'checkin' }];   // the front desk first, then the room
     if (r.chance(0.45)) schedule(a, { at: Math.max(game.tick + 90, base + r.int(1140, 1290)), act: 'visit', kinds: ['restaurant', 'cafe', 'eventhall', 'shop'] });
     schedule(a, { at: base + TICKS_PER_DAY + r.int(390, 660), act: 'checkout' });
   }
