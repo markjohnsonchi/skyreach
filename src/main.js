@@ -48,6 +48,7 @@ class App {
       this.game.agents.filter((a) => !a.dead && a.kind === 'worker').slice(0, 40).forEach((a, i) => { a.state = 'waiting'; a.floor = 0; a.waitStart = this.game.tick - i * 6; q.up.push(a); });
       this.speedIndex = 0;
     }
+    if (this.game && params.has('cat')) { this.ui.openCat = params.get('cat'); this.ui.renderCategory(); if (params.has('tool')) this.ui.setTool(params.get('tool')); }
     if (this.game && params.has('shuttlelv')) for (const e of this.game.entities.values()) if (e.type === 'shuttle') e.upgrades = +params.get('shuttlelv');
     if (this.game && params.has('landhover')) this.renderer.landHover = params.get('landhover');
     if (this.game && params.has('buyland')) this.ui.confirmLand(params.get('buyland'));

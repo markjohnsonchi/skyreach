@@ -79,7 +79,7 @@ export function sendTo(game, a, purpose, target = null, floorOverride = null) {
     if (ex == null) return false;
     a.floor = 0; a.x = ex;
   }
-  const legs = findRoute(game, a.floor, floor, isStaff(a));
+  const legs = findRoute(game, a.floor, floor, isStaff(a), a.x, x);
   if (!legs) return false;
   leaveRoom(game, a);
   a.steps = buildSteps(legs, x);
@@ -95,7 +95,7 @@ export function sendTo(game, a, purpose, target = null, floorOverride = null) {
 
 export function reroute(game, a) {
   if (a.dead) return;
-  const legs = findRoute(game, a.floor, a.destFloor, isStaff(a));
+  const legs = findRoute(game, a.floor, a.destFloor, isStaff(a), a.x, a.destX);
   if (legs) { a.steps = buildSteps(legs, a.destX); a.si = 0; a.state = 'walking'; return; }
   a.steps = null;
   addStress(a, 15, 'stranded');

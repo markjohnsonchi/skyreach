@@ -30,14 +30,15 @@ export function buildDemo(game) {
   put('ramp', -2, 16); place(game, 'floorpanel', -2, X, 1, -2, { free: true }); place(game, 'parking', -2, X + 1, 15, -2, { free: true }); place(game, 'parking', -2, X + 32, 12, -2, { free: true });
   place(game, 'floorpanel', -2, X + 44, 1, -2, { free: true });
   // A third ramp on B3 gives trucks a way to the two-floor Recycling Center (B3–B4) beside it.
-  put('ramp', -3, 16); put('recycling', -4, 0); put('substation', -3, 32);
-  put('battery', -4, 16); put('battery', -4, 21);
+  put('ramp', -3, 16); put('substation', -3, 0);
+  put('battery', -4, 0); put('battery', -4, 5);
   row(-1, 53, ['sushibar', 'pizzeria', 'steakhouse', 'florist'], R);
   row(-2, 53, ['pump', 'pump', 'substation']);   // utilities: water for 120 rooms up to floor 28, 800 kW
   put('telecom', -3, 53);                          // data for 60 units, under the pump rooms
   row(1, 53, ['taqueria', 'maintenance', 'eventhall'], R);
   for (let f = 2; f <= 6; f++) {
     row(f, 0, f % 2 ? ['officelg', 'officelg', 'officelg', 'office'] : ['office', 'office', 'office', 'office', 'office'], L);
+    if (f === 2) { row(2, 53, ['office', 'office'], 71); place(game, 'decorwall', 2, X + 91, R - 91, 2, { free: true }); continue; }   // the event hall's upper storey sits between; beyond it a living wall
     row(f, 53, f === 5 ? ['officelg', 'conference', 'office'] : f % 2 ? ['officelg', 'office', 'office', 'officelg'] : f === 4 ? ['office', 'datacenter', 'office'] : ['office', 'cowork', 'office', 'office'], R);
   }
   row(7, 0, ['garden', 'cafe', 'bakery', 'shop', 'office'], L);
@@ -55,6 +56,7 @@ export function buildDemo(game) {
   place(game, 'lobby', 0, X + 45, 8, 0, { free: true });
   for (const f of [1, -1, -2]) place(game, 'floorpanel', f, X + 45, 8, f, { free: true });
   for (let f = 2; f <= 14; f++) place(game, 'floorpanel', f, X + 45, 8, f, { free: true });
+  put('recycling', -4, 32);   // B3–B4 on the ramp's far side (hangs from the B2 floor laid above)
   row(15, 0, Array(7).fill('solar'));
   row(15, 53, Array(7).fill('solar'));
 

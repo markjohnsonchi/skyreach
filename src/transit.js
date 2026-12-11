@@ -66,70 +66,101 @@ class Heap {
   }
 }
 
+// Walkable stretches: people can only walk across built space (rooms, lobbies, blank floor). Each floor splits
+// into runs of consecutive occupied cells; a run is one stretch, and nobody can cross an empty gap on foot.
+function segmentsOf(game, f) {
+  if (game._segV !== game.routeVersion) { game._segs = new Map(); game._segV = game.routeVersion; }
+  let seg = game._segs.get(f);
+  if (seg) return seg;
+  const row = game.grid.get(f), n = game.lotWidth;
+  seg = new Int32Array(n).fill(-1);
+  // The upper storey of a two-floor room (event hall, recycling) is open air, not floor; only the grand
+  // lobby's mezzanine can be walked on.
+  const walkable = (id) => { if (!id) return false; const e = game.entities.get(id); return !!e && (e.floor === f || e.type === 'lobby2'); };
+  if (row) for (let x = 0, id = -1, prev = false; x < n; x++) { const on = walkable(row[x]); if (on) { if (!prev) id++; seg[x] = id; } prev = on; }
+  game._segs.set(f, seg);
+  return seg;
+}
+// The stretch at (floor, x), or null over an empty cell. Someone standing just off the edge snaps to it.
+export function segmentAt(game, f, x) {
+  const seg = segmentsOf(game, f), i = Math.floor(x);
+  if (i >= 0 && i < seg.length && seg[i] >= 0) return seg[i];
+  for (let d = 1; d <= 2; d++) for (const j of [i - d, i + d]) if (j >= 0 && j < seg.length && seg[j] >= 0) return seg[j];
+  return null;
+}
+
 // Shortest trip under the genre's walking rules: at most 3 flights of stairs or 5 escalators in a row,
 // and at most 3 vehicles (2 transfers) per trip. `staff` may also use service elevators.
+// `fromX`/`toX` pin the start and end stretch; without them any stretch on that floor will do.
 // Returns [{kind: 'stairs'|'escalator'|'elev', id, from, to, x}] or null.
-export function findRoute(game, from, to, staff = false) {
-  if (from === to) return [];
+export function findRoute(game, from, to, staff = false, fromX = null, toX = null) {
+  const fs = fromX == null ? null : segmentAt(game, from, fromX);
+  const ts = toX == null ? null : segmentAt(game, to, toX);
+  if ((fromX != null && fs == null) || (toX != null && ts == null)) return null;
+  if (from === to && (fs == null || ts == null || fs === ts)) return [];
   if (game.tick - (game.routeStamp ?? -Infinity) >= ROUTE_TTL) { game.routeCache.clear(); game.routeStamp = game.tick; }
-  const ckey = from + '|' + to + (staff ? 's' : '');
+  const ckey = `${from}:${fs}|${to}:${ts}${staff ? 's' : ''}`;
   if (game.routeCache.has(ckey)) return game.routeCache.get(ckey);
 
   const stairsAt = new Map(), escAt = new Map(), shaftsAt = new Map(), load = new Map();
+  const add = (m, k, v) => { if (!m.has(k)) m.set(k, []); m.get(k).push(v); };
   for (const e of game.entities.values()) {
-    if (e.type === 'stairs') { if (!stairsAt.has(e.floor)) stairsAt.set(e.floor, e); }
-    else if (e.type === 'escalator') { if (!escAt.has(e.floor)) escAt.set(e.floor, e); }
+    if (e.type === 'stairs') add(stairsAt, e.floor, e);
+    else if (e.type === 'escalator') add(escAt, e.floor, e);
     else if (isShaft(e) && shaftUsable(e) && (staff || !ROOMS[e.type].staffOnly)) {
       load.set(e, (waitingCount(e) * CONGESTION) / e.cars.filter((c) => !c.broken).length);
-      for (let f = e.floor; f <= e.top; f++) if (e.served[f]) {
-        if (!shaftsAt.has(f)) shaftsAt.set(f, []);
-        shaftsAt.get(f).push(e);
-      }
+      for (let f = e.floor; f <= e.top; f++) if (e.served[f]) add(shaftsAt, f, e);
     }
   }
 
-  const K = (f, legs, last) => ((f + 500) * 4 + legs) * 3 + last;
-  const best = new Map();
-  const prev = new Map();
-  const heap = new Heap();
-  const start = K(from, 0, 0);
-  best.set(start, 0);
-  heap.push({ d: 0, f: from, legs: 0, last: 0, k: start });
+  const best = new Map(), prev = new Map(), heap = new Heap();
+  const K = (f, sg, legs, last) => `${f}:${sg}:${legs}:${last}`;
+  const starts = fs != null ? [fs] : [...new Set(segmentsOf(game, from))].filter((v) => v >= 0);
+  if (!starts.length) { game.routeCache.set(ckey, null); return null; }
+  for (const sg of starts) { const k = K(from, sg, 0, 0); best.set(k, 0); heap.push({ d: 0, f: from, sg, legs: 0, last: 0, k }); }
   let goal = null;
   while (heap.size) {
     const cur = heap.pop();
     if (cur.d > best.get(cur.k)) continue;
-    if (cur.f === to) { goal = cur.k; break; }
-    const relax = (g, legs, last, cost, segs) => {
-      const k = K(g, legs, last);
-      const nd = cur.d + cost;
+    if (cur.f === to && (ts == null || cur.sg === ts) && cur.d > 0) { goal = cur.k; break; }
+    const relax = (g, sg, legs, last, cost, segs) => {
+      const k = K(g, sg, legs, last), nd = cur.d + cost;
       if (best.has(k) && best.get(k) <= nd) return;
       best.set(k, nd);
       prev.set(k, { from: cur.k, segs });
-      heap.push({ d: nd, f: g, legs, last, k });
+      heap.push({ d: nd, f: g, sg, legs, last, k });
     };
-    // Pedestrian runs (stairs = tag 1, escalators = tag 2). A run can't directly follow a run of the same kind.
+    // Pedestrian runs (stairs = tag 1, escalators = tag 2), each flight landing on built floor at both ends.
+    // A run can't directly follow a run of the same kind.
     for (const [kind, map, max, tag, cost] of [['stairs', stairsAt, MAX_STAIR_RUN, 1, STAIR_COST], ['escalator', escAt, MAX_ESCALATOR_RUN, 2, ESC_COST]]) {
       if (cur.last === tag) continue;
       for (const dir of [1, -1]) {
-        const segs = [];
-        let g = cur.f;
-        for (let n = 1; n <= max; n++) {
-          const e = map.get(dir > 0 ? g : g - 1);
-          if (!e) break;
-          segs.push({ kind, id: e.id, from: g, to: g + dir, x: e.x + e.w / 2 });
-          g += dir;
-          relax(g, cur.legs, tag, cost * n, segs.slice());
-        }
+        const run = (g, sg, n, segs) => {
+          if (n > max) return;
+          for (const e of map.get(dir > 0 ? g : g - 1) || []) {
+            const x = e.x + e.w / 2;
+            if (segmentAt(game, g, x) !== sg) continue;
+            const sg2 = segmentAt(game, g + dir, x);
+            if (sg2 == null) continue;
+            const next = segs.concat([{ kind, id: e.id, from: g, to: g + dir, x }]);
+            relax(g + dir, sg2, cur.legs, tag, cost * n, next);
+            run(g + dir, sg2, n + 1, next);
+          }
+        };
+        run(cur.f, cur.sg, 1, []);
       }
     }
     if (cur.legs < MAX_VEHICLE_LEGS) {
       for (const s of shaftsAt.get(cur.f) || []) {
+        const x = s.x + s.w / 2;
+        if (segmentAt(game, cur.f, x) !== cur.sg) continue;
         const speed = speedOf(s);
         for (let g = s.floor; g <= s.top; g++) {
           if (g === cur.f || !s.served[g]) continue;
-          relax(g, cur.legs + 1, 0, ELEV_BASE + load.get(s) + (ELEV_PER_FLOOR * Math.abs(g - cur.f)) / speed,
-            [{ kind: 'elev', id: s.id, from: cur.f, to: g, x: s.x + s.w / 2 }]);
+          const sg2 = segmentAt(game, g, x);
+          if (sg2 == null) continue;
+          relax(g, sg2, cur.legs + 1, 0, ELEV_BASE + load.get(s) + (ELEV_PER_FLOOR * Math.abs(g - cur.f)) / speed,
+            [{ kind: 'elev', id: s.id, from: cur.f, to: g, x }]);
         }
       }
     }
@@ -138,7 +169,7 @@ export function findRoute(game, from, to, staff = false) {
   let legs = null;
   if (goal != null) {
     const chunks = [];
-    for (let k = goal; k !== start;) { const p = prev.get(k); chunks.push(p.segs); k = p.from; }
+    for (let k = goal; best.get(k) !== 0 || prev.has(k);) { const p = prev.get(k); if (!p) break; chunks.push(p.segs); k = p.from; }
     legs = chunks.reverse().flat();
   }
   game.routeCache.set(ckey, legs);

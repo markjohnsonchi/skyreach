@@ -115,17 +115,19 @@ export const ROOMS = {
                  desc: '10 members on flexible hours, some on weekends too. Spreads out the rush.' },
   datacenter:  { name: 'Data Center', cat: 'Work', w: 18, cost: 150000, tier: 3, kind: 'datacenter', data: true, rent: 4200, power: 45, color: '#3a4256',
                  desc: 'No people, huge rent, enormous constant power draw. Outages cost penalties.' },
-  apartment:   { name: 'Apartment', cat: 'Living', w: 12, cost: 40000, tier: 1, kind: 'residential', occupants: 3, rent: 900, power: 2.5, color: '#e8bd8a',
+  studio:      { name: 'Studio', cat: 'Residences', w: 8, cost: 26000, tier: 1, kind: 'residential', occupants: 1, rent: 520, power: 1.5, color: '#efc79a',
+                 desc: 'A compact one-room apartment for a single renter paying daily. Same preferences as apartments: higher floors, quiet neighbours, a short walk to transit.' },
+  apartment:   { name: 'Apartment', cat: 'Residences', w: 12, cost: 40000, tier: 1, kind: 'residential', occupants: 3, rent: 900, power: 2.5, color: '#e8bd8a',
                  desc: '3 renters paying daily. Prefer higher floors, quiet neighbours and a short walk to transit.' },
-  condo:       { name: 'Condo', cat: 'Living', w: 12, cost: 60000, tier: 1, kind: 'residential', sale: 110000, occupants: 3, power: 2.5, color: '#f0c9a0',
+  condo:       { name: 'Condo', cat: 'Residences', w: 12, cost: 60000, tier: 1, kind: 'residential', sale: 110000, occupants: 3, power: 2.5, color: '#f0c9a0',
                  desc: 'Sold once for a lump sum (more on high floors). If unhappy owners leave, you must buy the unit back.' },
-  reception:   { name: 'Reception', cat: 'Living', w: 20, cost: 40000, tier: 2, kind: 'reception', staff: 1, maxStaff: 5, hireCost: 10000, staffWage: 110, upkeep: 200, power: 2, color: '#d9b98a',
+  reception:   { name: 'Reception', cat: 'Hotel', w: 20, cost: 40000, tier: 2, kind: 'reception', staff: 1, maxStaff: 5, hireCost: 10000, staffWage: 110, upkeep: 200, power: 2, color: '#d9b98a',
                  desc: 'Hotel front desk. Hotel rooms cannot take guests until a reception is open. Level 1 has 1 receptionist handling 40 rooms a night; upgrade up to level 5 (5 receptionists, 200 rooms).' },
-  hotel:       { name: 'Hotel Room', cat: 'Living', w: 4, cost: 12000, tier: 2, kind: 'hotel', occupants: 1, rent: 160, power: 1.2, color: '#c3a9df',
+  hotel:       { name: 'Single', cat: 'Hotel', w: 4, cost: 12000, tier: 2, kind: 'hotel', occupants: 1, rent: 160, power: 1.2, color: '#c3a9df',
                  desc: 'One guest a night. Check-in 17:00–23:00, pays at checkout. Must be cleaned daily or pests appear.' },
-  twin:        { name: 'Twin Room', cat: 'Living', w: 6, cost: 20000, tier: 2, kind: 'hotel', occupants: 2, rent: 260, power: 1.8, color: '#b99ad8',
+  twin:        { name: 'Twin Room', cat: 'Hotel', w: 6, cost: 20000, tier: 2, kind: 'hotel', occupants: 2, rent: 260, power: 1.8, color: '#b99ad8',
                  desc: 'Two guests a night. The workhorse of hotel income, and a big morning elevator load.' },
-  suite:       { name: 'Hotel Suite', cat: 'Living', w: 10, cost: 50000, tier: 3, kind: 'hotel', suite: true, occupants: 3, rent: 650, power: 3, color: '#a77fd0',
+  suite:       { name: 'Hotel Suite', cat: 'Hotel', w: 10, cost: 50000, tier: 3, kind: 'hotel', suite: true, occupants: 3, rent: 650, power: 3, color: '#a77fd0',
                  desc: 'Luxury suite. VIP critics stay here. Needed for Tier 4.' },
   // Food & drink: six café styles. `group` is what visitors look for; `variantOf` folds them under one palette entry.
   cafe:        { name: 'Coffee House', cat: 'Commerce', group: 'cafe', groupName: 'Café & Quick Eats', w: 10, cost: 30000, tier: 1, kind: 'commercial', spend: 15, capacity: 14, open: [7, 21], visitRate: 0.05, upkeep: 250, power: 5, color: '#e9a07a',
@@ -166,25 +168,25 @@ export const ROOMS = {
                  desc: 'Bright and busy from lunch to late.' },
   finedining:  { name: 'Fine Dining', cat: 'Commerce', group: 'restaurant', variantOf: 'restaurant', w: 16, cost: 140000, tier: 3, kind: 'commercial', spend: 110, capacity: 14, open: [18, 23], visitRate: 0.025, upkeep: 900, power: 8, color: '#2e2a3a',
                  desc: 'White tablecloths and a sommelier. Few covers, huge spend. Critics love it.' },
-  eventhall:   { name: 'Event Hall', cat: 'Commerce', w: 16, cost: 150000, tier: 3, kind: 'commercial', noisy: true, spend: 35, capacity: 40, open: [18, 23], visitRate: 0.12, upkeep: 900, power: 10, color: '#c45bb5',
-                 desc: 'Evening events draw big outside crowds. Loud: upsets homes and hotels one floor above and below.' },
-  ramp:        { name: 'Parking Ramp', cat: 'Commerce', w: 16, cost: 30000, tier: 2, kind: 'ramp', placement: 'basement', upkeep: 80, power: 0.4, color: '#a39a86',
+  eventhall:   { name: 'Event Hall', cat: 'Commerce', w: 20, floors: 2, cost: 150000, tier: 3, kind: 'commercial', noisy: true, spend: 35, capacity: 40, open: [18, 23], visitRate: 0.12, upkeep: 900, power: 10, color: '#c45bb5',
+                 desc: 'Double-height hall (2 floors). Evening events draw big outside crowds. Loud: upsets homes and hotels one floor above and below.' },
+  ramp:        { name: 'Parking Ramp', cat: 'Services', w: 16, cost: 30000, tier: 2, kind: 'ramp', placement: 'basement', upkeep: 80, power: 0.4, color: '#a39a86',
                  desc: 'Driveway down from the street. The first ramp goes on floor −1. A ramp directly under another ramp opens its whole level: other ramps there, linked by Parking Spaces, give access too and can lead further down. Parking Spaces only work when linked into this network.' },
-  parking:     { name: 'Parking Space', cat: 'Commerce', w: 15, drag: 'h', step: 3, cost: 1000, tier: 2, kind: 'parking', placement: 'basement', upkeep: 60, power: 0.3, color: '#8d939b',
+  parking:     { name: 'Parking Space', cat: 'Services', w: 15, drag: 'h', step: 3, cost: 1000, tier: 2, kind: 'parking', placement: 'basement', upkeep: 60, power: 0.3, color: '#8d939b',
                  desc: 'Basement only. Drag to size in square stalls (3 units, $3,000 each); each stall is one parking space. Only works when it touches a Parking Ramp on its floor, directly or through other Parking Spaces.' },
-  metro:       { name: 'Metro Station', cat: 'Commerce', w: 30, cost: 1000000, tier: 4, kind: 'metro', placement: 'deep', unique: true, upkeep: 2000, power: 8, color: '#6b7fa8',
+  metro:       { name: 'Metro Station', cat: 'Services', w: 30, cost: 1000000, tier: 4, kind: 'metro', placement: 'deep', unique: true, upkeep: 2000, power: 8, color: '#6b7fa8',
                  desc: 'Floor −3 or deeper, one per tower. Floods the lower levels with shoppers. Needed for Tier 5.' },
   maintenance: { name: 'Maintenance Hub', cat: 'Services', w: 8, cost: 30000, tier: 1, kind: 'maintenance', staff: 1, maxStaff: 4, hireCost: 8000, staffWage: 90, upkeep: 150, power: 2, color: '#e0b14a',
                  desc: 'Starts with 1 mechanic (hire up to 4). Every rented unit needs a maintenance visit once every 7 days; each mechanic services up to 10 units a day (08:00–18:00). Units left overdue lose satisfaction.' },
   housekeeping:{ name: 'Housekeeping', cat: 'Services', w: 10, cost: 25000, tier: 1, kind: 'housekeeping', staff: 2, maxStaff: 6, hireCost: 8000, staffWage: 90, upkeep: 120, power: 1, color: '#9fd3c7',
                  desc: 'Starts with 2 housekeepers (hire up to 6). Each cleans up to 10 rooms a day, working alongside the others: every occupied office, shop, café, restaurant, home and restroom nightly (22:00–08:00), and hotel rooms after checkout (10:00–18:00).' },
   security:    { name: 'Security Office', cat: 'Services', w: 12, cost: 40000, tier: 2, kind: 'security', staff: 2, maxStaff: 6, hireCost: 8000, staffWage: 90, upkeep: 120, power: 1.5, color: '#5d7896',
-                 desc: 'Starts with 2 officers (hire up to 6). Every leased space needs a security patrol each night (22:00–06:00); each officer covers 20. Officers also rush to fires. Needed for Tier 3.' },
-  clinic:      { name: 'Medical Clinic', cat: 'Services', w: 18, cost: 80000, tier: 3, kind: 'clinic', upkeep: 500, power: 3, color: '#e7eef5',
-                 desc: 'Covers medical needs for 1,000 people. Demand appears past 800 population.' },
-  recycling:   { name: 'Recycling Center', cat: 'Services', w: 16, floors: 2, cost: 60000, tier: 3, kind: 'recycling', placement: 'basement', truckAccess: true, upkeep: 350, power: 4, color: '#6f9a6a',
-                 desc: 'Basement only, 2 floors tall. Must sit next to a Parking Ramp or Parking Space so trucks can reach it through the parking network. Handles waste for 900 people. Demand appears past 800 population.' },
-  conference:  { name: 'Conference Room', cat: 'Services', w: 18, cost: 90000, tier: 2, kind: 'conference', data: true, upkeep: 300, power: 3, color: '#8fa8c8',
+                 desc: 'Starts with 2 officers (hire up to 6). Every leased space needs a security patrol each night (22:00–06:00); each officer covers 24. Hiring the first extra officer adds two more CCTV monitors. Officers also rush to fires. Needed for Tier 3.' },
+  clinic:      { name: 'Medical Clinic', cat: 'Services', w: 18, maxUpgrades: 1, cost: 80000, tier: 3, kind: 'clinic', upkeep: 500, power: 3, color: '#e7eef5',
+                 desc: 'Covers medical needs for 1,000 people. Demand appears past 800 population. Upgrade once (half the build cost) for +50% capacity and a second patient bay.' },
+  recycling:   { name: 'Recycling Center', cat: 'Services', w: 18, floors: 2, maxUpgrades: 1, cost: 60000, tier: 3, kind: 'recycling', placement: 'basement', truckAccess: true, upkeep: 350, power: 4, color: '#6f9a6a',
+                 desc: 'Basement only, 2 floors tall. Must sit next to a Parking Ramp or Parking Space so trucks can reach it through the parking network. Handles waste for 900 people. Demand appears past 800 population. Upgrade once (half the build cost) for +50% capacity and a second truck bay.' },
+  conference:  { name: 'Conference Room', cat: 'Services', w: 8, cost: 90000, tier: 2, kind: 'conference', data: true, upkeep: 300, power: 3, color: '#8fa8c8',
                  desc: 'Shared meeting space. Offices within 5 floors get +6 satisfaction. Needs data (from a Telecom Room) and a nightly clean.' },
   shuttle:     { name: 'Shuttle Stop', cat: 'Services', w: 16, cost: 60000, tier: 2, kind: 'shuttle', placement: 'b1ramp', upkeep: 200, power: 1, color: '#2f9e8f',
                  parkCut: 0.15, maxUpgrades: 5,
@@ -207,7 +209,7 @@ export const ROOMS = {
                  desc: 'Observation deck crowning floor 100. Tourists pour in. Earns Landmark status.' },
 };
 
-export const CATEGORIES = ['Core', 'Floor', 'Work', 'Living', 'Commerce', 'Services', 'Utilities', 'Landmark'];
+export const CATEGORIES = ['Core', 'Floor', 'Work', 'Residences', 'Hotel', 'Commerce', 'Services', 'Utilities', 'Landmark'];
 
 // Rooms that cannot operate without running water.
 // Nightly housekeeping: which rooms need a clean every night, and the housekeepers' shifts.
@@ -219,7 +221,7 @@ export const needsNightlyClean = (e) => {
 };
 
 // Nightly security patrols: every leased space gets one visit between 22:00 and 06:00.
-export const SECURITY = { perNight: 20, nightStart: 22, nightEnd: 6 };
+export const SECURITY = { perNight: 24, nightStart: 22, nightEnd: 6 };
 export const needsPatrol = (e) => !!e.leased && ['office', 'residential', 'datacenter', 'hotel'].includes(ROOMS[e.type]?.kind);
 
 // Utility upgrades: up to four, each costing 50% of the room's original price for +50% of its original capacity.

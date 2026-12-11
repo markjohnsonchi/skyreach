@@ -120,6 +120,53 @@ export class Renderer {
     return { ux: Math.floor(p.x / U), fx: p.x / U, floor: Math.floor(-p.y / H) };
   }
 
+  // Closed shops pull a shutter across the shopfront: one of three styles, fixed per shop.
+  //  0: a perforated metal roll-down grille   1: a framed glass storefront with double doors
+  //  2: folding clear polycarbonate panels in aluminium frames
+  drawShopShutter(x, y, w, id, night) {
+    const { ctx } = this, top = y + 2.6, bot = y + 24.5, h = bot - top, style = id % 3;
+    const lg = (x0, y0, x1, y1, stops) => { const g = ctx.createLinearGradient(x0, y0, x1, y1); stops.forEach(([k, c]) => g.addColorStop(k, c)); return g; };
+    if (style === 0) {
+      ctx.fillStyle = 'rgba(20,22,26,0.55)'; ctx.fillRect(x, top, w, h);                                   // dim interior through the holes
+      for (let yy = top + 2.4; yy < bot - 0.6; yy += 1.3) {
+        ctx.fillStyle = lg(0, yy, 0, yy + 1.1, [[0, '#c9ced4'], [0.5, '#9aa1a9'], [1, '#6f767e']]); ctx.fillRect(x + 0.6, yy, w - 1.2, 1.1);
+        ctx.fillStyle = 'rgba(20,22,26,0.75)'; for (let hx = x + 1.4 + ((yy * 3) % 1.2); hx < x + w - 1.4; hx += 1.6) ctx.fillRect(hx, yy + 0.4, 0.7, 0.3);   // perforations
+      }
+      ctx.fillStyle = lg(0, top, 0, top + 2.4, [[0, '#8a9198'], [1, '#5d646b']]); ctx.fillRect(x, top, w, 2.4);    // roller housing
+      ctx.fillStyle = '#4a5057'; ctx.fillRect(x, top + 2.2, w, 0.3);
+      ctx.fillStyle = '#5d646b'; ctx.fillRect(x, top, 0.7, h); ctx.fillRect(x + w - 0.7, top, 0.7, h);       // side guides
+      ctx.fillStyle = lg(0, bot - 1.2, 0, bot, [[0, '#7f868e'], [1, '#4a5057']]); ctx.fillRect(x + 0.6, bot - 1.2, w - 1.2, 1.2);   // bottom bar
+      ctx.fillStyle = '#c9a24a'; ctx.fillRect(x + w / 2 - 0.6, bot - 1.6, 1.2, 1); ctx.fillStyle = '#2b2b2b'; ctx.fillRect(x + w / 2 - 0.15, bot - 1.3, 0.3, 0.5);   // padlock
+    } else if (style === 1) {
+      const fr = '#2b2e34', tr = top + 5;
+      ctx.fillStyle = night ? 'rgba(150,170,190,0.38)' : 'rgba(210,225,235,0.42)'; ctx.fillRect(x, top, w, h);
+      ctx.fillStyle = fr; ctx.fillRect(x, top, w, 0.8); ctx.fillRect(x, tr, w, 0.6); ctx.fillRect(x, top, 0.8, h); ctx.fillRect(x + w - 0.8, top, 0.8, h); ctx.fillRect(x, bot - 0.6, w, 0.6);
+      ctx.fillRect(x + w / 2 - 0.3, top, 0.6, tr - top);                                                   // transom mullion
+      const panes = Math.max(3, Math.round(w / 16)) | 1, pw = w / panes;
+      for (let i = 1; i < panes; i++) { ctx.fillStyle = fr; ctx.fillRect(x + i * pw - 0.25, tr, 0.5, bot - tr); }
+      const mid = Math.floor(panes / 2);
+      ctx.fillStyle = '#c9ced6'; ctx.fillRect(x + (mid + 0.5) * pw - 1.2, tr + (bot - tr) * 0.42, 0.35, 3.4); ctx.fillRect(x + (mid + 0.5) * pw + 0.85, tr + (bot - tr) * 0.42, 0.35, 3.4);   // door handles
+      ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.fillRect(x + (mid + 0.5) * pw - 0.15, tr, 0.3, bot - tr);       // the double doors' meeting line
+      ctx.fillStyle = 'rgba(255,255,255,0.22)';
+      for (let i = 0; i < panes; i++) { const px = x + i * pw; ctx.beginPath(); ctx.moveTo(px + pw * 0.35, tr); ctx.lineTo(px + pw * 0.55, tr); ctx.lineTo(px + pw * 0.2, bot); ctx.lineTo(px, bot); ctx.closePath(); ctx.fill(); }
+      ctx.fillStyle = '#d94b4b'; ctx.fillRect(x + (mid + 0.5) * pw - 2.6, tr + 2, 5.2, 1.6);
+      ctx.fillStyle = '#ffffff'; ctx.font = '800 1.1px Inter, system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.fillText('CLOSED', x + (mid + 0.5) * pw, tr + 3.2); ctx.textAlign = 'left';
+    } else {
+      ctx.fillStyle = 'rgba(20,24,30,0.15)'; ctx.fillRect(x, top, w, h);
+      ctx.fillStyle = '#d9dee4'; ctx.fillRect(x, top, w, 1);                                                // top track
+      const n = Math.max(4, Math.round(w / 3.4)), pw = w / n;
+      for (let i = 0; i < n; i++) {
+        const px = x + i * pw, lit = i % 2 === 0;
+        ctx.fillStyle = lit ? 'rgba(225,235,245,0.38)' : 'rgba(185,200,215,0.3)'; ctx.fillRect(px, top + 1, pw, h - 1);   // folded panels catch the light alternately
+        ctx.fillStyle = '#e8ecf0'; ctx.fillRect(px, top + 1, 0.45, h - 1);                                   // aluminium stile
+        ctx.fillStyle = '#b8bec6'; ctx.fillRect(px + 0.45, top + 1, 0.15, h - 1);
+        ctx.fillStyle = 'rgba(255,255,255,0.25)'; ctx.fillRect(px + pw * 0.55, top + 1.5, 0.25, h - 2.5);
+      }
+      ctx.fillStyle = '#e8ecf0'; ctx.fillRect(x + w - 0.45, top + 1, 0.45, h - 1); ctx.fillRect(x, bot - 0.9, w, 0.9);   // bottom rail
+      ctx.fillStyle = '#9aa1a9'; ctx.fillRect(x + w / 2 - 0.2, top + h * 0.5, 0.4, 1.6);                     // lock
+    }
+  }
+
   // ---------- main menu backdrop: a detailed dusk skyline over a river ----------
   // The static scene is painted once per screen size; twinkling windows, aviation lights, traffic and
   // a passing plane are drawn live on top.
@@ -623,8 +670,8 @@ export class Renderer {
         break;
       case 'recycling': {
         // Every morning from 06:00 to 07:00 a big metal recycling truck backs into the truck bay to collect.
-        const m = game.minuteOfDay, fl = y + 51.5, bx = w * 0.5, dx = w - 26;
-        if (dx > bx + 30 && m >= 360 && m < 420) {
+        const m = game.minuteOfDay, fl = y + 51.5;
+        for (const dx of (e.upgrades ? [w - 26, w - 52] : [w - 26])) if (m >= 360 && m < 420) {
           const open = Math.min(1, (m - 360) / 5, (420 - m) / 5);   // roller door rolls up, then down again
           const top = y + 26, bh = fl - top;
           ctx.fillStyle = '#101114'; ctx.fillRect(x + dx, top + bh * (1 - open), 22, bh * open);
@@ -688,8 +735,10 @@ export class Renderer {
         // CCTV wall comes alive while officers are on patrol or at a fire.
         if ((this.busy.get(e.id) || this.fireOn) && e.powered !== false) {
           const T = this.anim, alarm = this.fireOn && Math.floor(T * 3) % 2;
-          for (let i = 0; i < 4; i++) {
-            const sx = x + 3.5 + (i % 2) * 11, sy = y + 4.5 + Math.floor(i / 2) * 7;
+          const screens = [0, 1, 2, 3].map((i) => [x + 3.5 + (i % 2) * 11, y + 4.5 + Math.floor(i / 2) * 7]);
+          if ((e.staffCount ?? 2) > 2) screens.push([x + w - 25, y + 4.5], [x + w - 25, y + 11.5]);
+          for (let i = 0; i < screens.length; i++) {
+            const [sx, sy] = screens[i];
             if (alarm) { ctx.fillStyle = 'rgba(230,50,40,0.45)'; ctx.fillRect(sx, sy, 9, 5); }
             const ly = sy + ((T * 3 + i * 1.3) % 5);
             ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.fillRect(sx, ly, 9, 0.4);
@@ -702,7 +751,7 @@ export class Renderer {
       case 'eventhall':
         if (isOpenNow(game, def)) for (let i = 0; i < 6; i++) {
           ctx.fillStyle = ['rgba(255,94,168,0.5)', 'rgba(94,225,255,0.5)', 'rgba(255,224,102,0.5)'][(i + (t >> 1)) % 3];
-          ctx.beginPath(); const bx = x + 14 + i * ((w - 50) / 6); ctx.moveTo(bx, y + 9); ctx.lineTo(bx - 6, y + 24); ctx.lineTo(bx + 6, y + 24); ctx.fill();
+          ctx.beginPath(); const bx = x + 36 + i * ((w - 96) / 5), top = hh > H ? 13 : 9; ctx.moveTo(bx, y + top); ctx.lineTo(bx - 7, y + hh - 4); ctx.lineTo(bx + 7, y + hh - 4); ctx.fill();
         }
         break;
       case 'spire':
@@ -712,6 +761,7 @@ export class Renderer {
         break;
     }
 
+    if ((grp === 'shop' || grp === 'cafe' || grp === 'restaurant') && !isOpenNow(game, def)) this.drawShopShutter(x, y, w, e.id, night);   // closed: shutters down
     if (!occupied && leasable) { ctx.fillStyle = 'rgba(40,44,56,0.35)'; ctx.fillRect(x, y + 2, w, hh - 4); }
     if (night && !lit) { ctx.fillStyle = 'rgba(8,12,28,0.58)'; ctx.fillRect(x, y, w, hh); }
     if (e.powered === false) { ctx.fillStyle = 'rgba(10,10,20,0.55)'; ctx.fillRect(x, y, w, hh); }

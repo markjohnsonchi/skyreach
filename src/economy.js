@@ -219,7 +219,7 @@ export function linkParking(game) {
       const n = game.entities.get(cellAt(game, f, ex));
       if (n && n.linked && (n.type === 'ramp' || n.type === 'parking')) e.linked = true;
     }
-    if (e.linked && !e.damaged && e.type === 'recycling') game.truckLinked++;
+    if (e.linked && !e.damaged && e.type === 'recycling') game.truckLinked += 1 + 0.5 * Math.min(1, e.upgrades || 0);   // an upgraded centre (two bays) handles 50% more
   }
 }
 
@@ -234,7 +234,9 @@ export function refreshVenues(game) {
       if (kind !== e.type) counts[kind] = (counts[kind] || 0) + 1;
     }
     if (isShaft(e) || PEDESTRIAN.has(e.type)) continue;
-    e.accessible = hasLobby && (e.floor === 0 || !!findRoute(game, 0, e.floor));
+    // Reachable on foot from the lobby entrance, across built floor and via stairs, escalators or elevators.
+    const lob = hasLobby && lobbyExtent(game);
+    e.accessible = !!lob && (!!findRoute(game, 0, e.floor, false, lob.min + 0.2, e.x + e.w / 2) || !!findRoute(game, 0, e.floor, false, lob.max - 0.2, e.x + e.w / 2));
     if (kind === 'commercial' || kind === 'garden' || kind === 'restroom' || kind === 'conference') venues.push(e);
   }
   game.venues = venues;
@@ -255,7 +257,8 @@ export function computeServices(game) {
   const out = {};
   for (const [k, d] of Object.entries(SERVICES)) {
     // Parking is counted in spaces (stalls) against what offices and restaurants need; the rest in people.
-    const units = d.perStall ? game.stalls || 0 : d.room === 'recycling' ? game.truckLinked || 0 : game.counts[d.room] || 0;
+    let units = d.perStall ? game.stalls || 0 : d.room === 'recycling' ? game.truckLinked || 0 : game.counts[d.room] || 0;
+    if (d.room === 'clinic') { units = 0; for (const e of game.entities.values()) if (e.type === 'clinic' && !e.damaged) units += 1 + 0.5 * Math.min(1, e.upgrades || 0); }   // an upgraded clinic treats 50% more
     const cap = units * (d.perStall || d.per);
     const need = d.perStall ? parkingDemand(game) : pop >= d.from ? pop : 0;
     out[k] = { units, cap, need, coverage: need ? Math.min(1, cap / need) : 1, label: d.label };

@@ -18,6 +18,15 @@ function test(name, fn) {
 function assert(cond, msg) { if (!cond) throw new Error(msg); }
 
 // Critical utilities under a lobby that starts at x: a substation and a water pump room in the basement.
+// Fill the empty cells of [x0, x1) on floor f with blank floor, so people can walk across (floors bottom-up).
+function corridor(g, f, x0, x1) {
+  let s = -1;
+  for (let x = x0; x <= x1; x++) {
+    const empty = x < x1 && !cellAt(g, f, x);
+    if (empty && s < 0) s = x;
+    if (!empty && s >= 0) { place(g, 'floorpanel', f, s, x - s, f, { free: true }); s = -1; }
+  }
+}
 function utilities(g, x) { assert(place(g, 'substation', -1, x, 12) && place(g, 'pump', -1, x + 12, 12), 'utilities placed'); }
 
 test('placement rules', () => {
@@ -112,6 +121,7 @@ test('climb scenario: a small starter tower leases and earns', () => {
   assert(place(g, 'elevator', 0, 80, 4, 8), 'elevator placed');
   for (let f = 1; f <= 8; f++) { place(g, 'office', f, 22, 9); place(g, 'office', f, 31, 9); place(g, 'apartment', f, 44, 12); }
   place(g, 'cafe', 1, 56, 10);
+  for (let f = 1; f <= 8; f++) corridor(g, f, 22, 84);   // floor out to the elevator
   for (let i = 0; i < TICKS_PER_DAY * 4; i++) g.step();
   const leased = [...g.entities.values()].filter((e) => e.leased).length;
   assert(leased > 10, `rooms should lease, got ${leased}`);
@@ -400,6 +410,7 @@ test('restrooms: 50 uses then closed until housekeeping cleans; workers go once 
   utilities(g, 0);
   place(g, 'elevator', 0, 50, 4, 3);
   const wc = place(g, 'restroom', 1, 0, 6);
+  for (let f = 1; f <= 3; f++) corridor(g, f, 0, 54);
   run(g, 20);
   for (let i = 0; i < 49; i++) assert(useRestroom(g, wc), 'use ' + i);
   assert(!wc.full && useRestroom(g, wc) && wc.full, 'the 50th use closes it');
@@ -421,7 +432,7 @@ test('restrooms: 50 uses then closed until housekeeping cleans; workers go once 
   void hk;
 });
 
-test('security: 2 officers (up to 6) patrol every leased space nightly, 20 each', () => {
+test('security: 2 officers (up to 6) patrol every leased space nightly, 24 each', () => {
   const g = new Game('sandbox', 55);
   place(g, 'lobby', 0, 0, 60);
   utilities(g, 0);
@@ -430,6 +441,7 @@ test('security: 2 officers (up to 6) patrol every leased space nightly, 20 each'
   for (let f = 1; f <= 12; f++) for (let x = 0; x + 9 <= 36; x += 9) offices.push(place(g, 'office', f, x, 9));
   for (const o of offices) o.leased = true;                     // 48 spaces to patrol
   const sec = place(g, 'security', 1, 38, 10);
+  for (let f = 1; f <= 12; f++) corridor(g, f, 0, 54);
   assert(sec && staffCount(sec) === 2 && !dismissStaff(g, sec), 'starts with 2 officers, never fewer');
   const until = (h) => { do g.step(); while (g.minuteOfDay !== h * 60 + 1); };
   until(22);
@@ -437,7 +449,7 @@ test('security: 2 officers (up to 6) patrol every leased space nightly, 20 each'
   until(6);
   const team = g.agents.filter((a) => !a.dead && a.kind === 'security');
   const done = team.reduce((n, a) => n + (a.patrols || 0), 0);
-  assert(done > 20 && done <= 40 && team.every((a) => (a.patrols || 0) <= 20), `2 officers patrol up to 20 each (${team.map((a) => a.patrols || 0)})`);
+  assert(done > 24 && done <= 48 && team.every((a) => (a.patrols || 0) <= 24), `2 officers patrol up to 24 each (${team.map((a) => a.patrols || 0)})`);
   assert(offices.filter((o) => o.unsecured).length === 48 - done, 'missed spaces are flagged');
   for (let i = 0; i < 4; i++) assert(hireStaff(g, sec), 'hire');
   assert(!hireStaff(g, sec) && staffCount(sec) === 6, 'max 6 officers');
@@ -521,26 +533,29 @@ test('every extra substation, pump room and telecom room adds to the tower\'s su
   assert(g.water.cap === 2 * one.water && g.data.cap === 2 * one.data, `second pump and telecom double water and data (${g.water.cap}, ${g.data.cap})`);
 });
 
-test('recycling center: 16 wide, 2 floors, must reach the parking network for trucks', () => {
+test('recycling center: 18 wide, 2 floors, must reach the parking network; upgrade adds a bay and +50%', () => {
   const g = new Game('sandbox', 60);
   place(g, 'lobby', 0, 0, 100);
   utilities(g, 76);
   place(g, 'floorpanel', -1, 32, 44);                          // basement floor to hang lower levels from
-  assert(!checkPlacement(g, 'recycling', -3, 40, 16).ok, 'needs a ramp or parking space beside it');
-  assert(!checkPlacement(g, 'recycling', -1, 40, 16).ok, 'both floors must be underground');
+  assert(!checkPlacement(g, 'recycling', -3, 40, 18).ok, 'needs a ramp or parking space beside it');
+  assert(!checkPlacement(g, 'recycling', -1, 40, 18).ok, 'both floors must be underground');
   const r1 = place(g, 'ramp', -1, 16, 16), r2 = place(g, 'ramp', -2, 16, 16);
   const lone = place(g, 'parking', -2, 41, 9);                  // a space nobody can drive to (a 9-unit gap from the ramp)
-  const rc = place(g, 'recycling', -3, 50, 16);                 // floors −3..−2, touching the lone space on −2
-  assert(rc && rc.w === 16 && rc.top === -2, `placed: 16 wide, floors −3 to −2 (${rc?.w}, ${rc?.floor}..${rc?.top})`);
+  const rc = place(g, 'recycling', -3, 50, 18);                 // floors −3..−2, touching the lone space on −2
+  assert(rc && rc.w === 18 && rc.top === -2, `placed: 18 wide, floors −3 to −2 (${rc?.w}, ${rc?.floor}..${rc?.top})`);
   refreshVenues(g);
   assert(rc.linked === false && g.truckLinked === 0, 'a space with no route to the street gives no truck access');
   assert(place(g, 'parking', -2, 32, 9), 'fill the gap with parking');
   refreshVenues(g);
   assert(r1.linked && r2.linked && lone.linked && rc.linked && g.truckLinked === 1, 'linked through the parking spaces: trucks get in');
-  g._pop = 850; g._popKey = g.tick * 1e6 + g.agents.length;   // above the 800 threshold, within one centre's 900
+  g._pop = 1200; g._popKey = g.tick * 1e6 + g.agents.length;   // above one centre's 900
   computeServices(g);
-  assert(g.services.recycling.units === 1 && g.services.recycling.coverage === 1, 'and it counts toward recycling');
+  assert(g.services.recycling.cap === 900 && g.services.recycling.coverage < 1, 'one bay covers 900 people');
+  rc.upgrades = 1; refreshVenues(g); computeServices(g);
+  assert(g.services.recycling.cap === 1350 && g.services.recycling.coverage === 1, 'a second truck bay adds 50%: 1,350 people');
 });
+
 
 test('escalators move people 50% faster than an elevator car', () => {
   const g = new Game('sandbox', 61);
@@ -604,6 +619,24 @@ test('auto blank floor: gaps under 8 units are bridged; elevators get floor behi
   // Bulldozing a single tile is respected: it is not refilled.
   const tileOwner = at(1, 12);
   assert(demolishTile(g, tileOwner, 12) && !at(1, 12), 'a bulldozed tile stays empty');
+});
+
+test('no walking across empty space: disconnected parts of a floor need floor, stairs or an elevator between them', () => {
+  const g = new Game('sandbox', 66);
+  place(g, 'lobby', 0, 0, 40);
+  utilities(g, 0);
+  place(g, 'elevator', 0, 30, 4, 3);
+  place(g, 'floorpanel', 0, 50, 10);                                                  // a separate patch of floor, 10 units from the lobby
+  const near = place(g, 'office', 1, 20, 9), far = place(g, 'office', 1, 50, 9);   // far: a 16-unit gap away on floor 1
+  corridor(g, 1, 20, 34);
+  refreshVenues(g);
+  assert(near.accessible, 'the office joined to the elevator by floor is reachable');
+  assert(!far.accessible, 'the office across an empty gap is not');
+  assert(findRoute(g, 1, 1, false, 25, 54) === null, 'no route across the gap on the same floor');
+  assert(findRoute(g, 0, 1, false, 5, 25)?.length === 1, 'lobby to the near office: one elevator ride');
+  corridor(g, 0, 40, 59); corridor(g, 1, 34, 50);                                    // build floor across the gap
+  refreshVenues(g);
+  assert(far.accessible && findRoute(g, 1, 1, false, 25, 54)?.length === 0, 'once floor fills the gap people can walk across');
 });
 
 test('stairs: at most 3 flights in a row; escalators up to 5', () => {
@@ -745,7 +778,7 @@ test('condos sell once; unhappy owners force a buyback', () => {
   place(g, 'lobby', 0, 0, 40);
   utilities(g, 0);
   place(g, 'elevator', 0, 30, 4, 5);
-  for (let f = 1; f <= 5; f++) place(g, 'condo', f, 0, 12);
+  for (let f = 1; f <= 5; f++) { place(g, 'condo', f, 0, 12); corridor(g, f, 0, 34); }
   g.market.residential = 1.8;
   run(g, 1440);
   const sold = ents(g, 'condo').filter((e) => e.leased);

@@ -14,6 +14,20 @@ const money = (n) => (n < 0 ? '−$' : '$') + Math.abs(Math.round(n)).toLocaleSt
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const OVERLAYS = [['none', 'View'], ['satisfaction', 'Mood'], ['power', 'Power'], ['water', 'Water'], ['traffic', 'Traffic']];
 
+// Build-menu category icons (inline SVG, drawn in the current text colour).
+const svg = (body) => `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`;
+const CAT_ICONS = {
+  Core: svg('<rect x="5" y="2.5" width="14" height="19" rx="1.5"/><path d="M12 2.5v19"/><path d="M8.5 9 10 7l1.5 2M12.5 15l1.5 2 1.5-2"/>'),
+  Floor: svg('<path d="M3 15l9-5 9 5-9 5z"/><path d="M7.5 12.5l9 5M16.5 12.5l-9 5"/>'),
+  Work: svg('<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M3 12.5h18"/>'),
+  Residences: svg('<path d="M3.5 11 12 4l8.5 7"/><path d="M5.5 9.5V20h13V9.5"/><path d="M10 20v-5h4v5"/>'),
+  Hotel: svg('<path d="M3 18V7M3 14h18v4M21 14v-2a3 3 0 0 0-3-3h-7v5"/><circle cx="7" cy="11" r="1.8"/>'),
+  Commerce: svg('<path d="M5.5 8h13l-1 12.5h-11z"/><path d="M9 10V6.5a3 3 0 0 1 6 0V10"/>'),
+  Services: svg('<path d="M14.5 6.5a4 4 0 0 0-5.2 5.2L4 17l3 3 5.3-5.3a4 4 0 0 0 5.2-5.2l-2.6 2.6-2.4-.6-.6-2.4z"/>'),
+  Utilities: svg('<path d="M13.5 2.5 5 13.5h6l-1 8 8.5-11h-6z"/>'),
+  Landmark: svg('<path d="M12 2.5v4M9 21V10l3-3.5 3 3.5v11M6 21h12M10.5 13h3M10.5 16.5h3"/>'),
+};
+
 export class UI {
   constructor(app) {
     this.app = app;
@@ -66,21 +80,16 @@ export class UI {
       <button class="tool icon-tool" data-t="pointer" title="Pointer: move the map and drag handles (V or Esc)" aria-label="Pointer"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M5 2.5v16.2l4.3-4.1 2.8 6.4 3-1.3-2.8-6.3h6z" fill="currentColor" stroke="currentColor" stroke-width="0.6" stroke-linejoin="round"/></svg></button>
       <button class="tool icon-tool" data-t="inspect" title="Inspect (I)" aria-label="Inspect"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="10" cy="10" r="6" fill="none" stroke="currentColor" stroke-width="2.2"/><circle cx="10" cy="10" r="3.2" fill="currentColor" opacity="0.15"/><path d="M14.6 14.6 20.5 20.5" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg></button>
       <button class="tool icon-tool" data-t="demolish" title="Demolish (X)" aria-label="Demolish"><svg viewBox="0 0 30 22" width="26" height="20" aria-hidden="true"><path d="M2 7h3.2l1.6 2v8.5H2.6A1.6 1.6 0 0 1 1 15.9V8a1 1 0 0 1 1-1Z" fill="currentColor"/><path d="M6.8 12.5H9" stroke="currentColor" stroke-width="1.6"/><rect x="9" y="9" width="13" height="6" rx="1" fill="currentColor"/><path d="M15 9V3.8a.8.8 0 0 1 .8-.8h5.4a.8.8 0 0 1 .8.8V9" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="16.4" y="4.4" width="4.2" height="3.2" fill="currentColor" opacity="0.35"/><path d="M11 9V5.5" stroke="currentColor" stroke-width="1.4"/><rect x="8" y="15.5" width="17.5" height="5.5" rx="2.75" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="10.8" cy="18.25" r="1.2" fill="currentColor"/><circle cx="16.75" cy="18.25" r="1.2" fill="currentColor"/><circle cx="22.7" cy="18.25" r="1.2" fill="currentColor"/></svg></button></div>`;
-    for (const cat of CATEGORIES) {
-      html += `<h4>${cat}</h4>`;
-      for (const [k, d] of Object.entries(ROOMS)) {
-        if (d.cat !== cat || d.variantOf || d.hidden) continue;
-        const locked = d.tier > g.tier;
-        const styles = d.group ? Object.values(ROOMS).filter((r) => r.group === d.group).length : 0;
-        const cost = styles ? `${styles} styles` : d.drag === 'h' ? `${money(d.cost)}/u` : money(d.cost);
-        html += `<button class="tool ${locked ? 'locked' : ''}" data-t="${k}" title="${esc(d.groupName ? d.groupName : d.desc)}">
-          <span class="sw" style="background:${d.color}"></span><span class="nm">${d.groupName || d.name}</span><span class="cost">${locked ? 'T' + d.tier : cost}</span></button>`;
-      }
-    }
-    html += `<div id="styles" class="styles hidden"></div><div class="desc" id="tool-desc"></div>`;
+    // Category tiles; the chosen category's rooms open in a panel to the right.
+    html += `<div class="cats">` + CATEGORIES.map((cat) => `<button class="cat-tile" data-cat="${cat}" title="${cat}" aria-label="${cat}">${CAT_ICONS[cat] || ''}<span>${cat}</span></button>`).join('') + `</div>`;
     const el = $('#palette');
     el.innerHTML = html;
-    el.onclick = (e) => {
+    let panel = $('#buildpanel');
+    if (!panel) { panel = document.createElement('aside'); panel.id = 'buildpanel'; panel.setAttribute('aria-label', 'Build options'); el.after(panel); }
+    this.renderCategory();
+    const pick = (e) => {
+      const tile = e.target.closest('[data-cat]');
+      if (tile) { this.openCat = this.openCat === tile.dataset.cat ? null : tile.dataset.cat; this.renderCategory(); return; }
       const s = e.target.closest('[data-style]');
       if (s) {
         const t = s.dataset.style;
@@ -94,9 +103,33 @@ export class UI {
       let t = b.dataset.t;
       if (ROOMS[t] && ROOMS[t].tier > this.game.tier) { this.toast({ msg: `${ROOMS[t].name} unlocks at Tier ${ROOMS[t].tier}.`, tone: 'warn' }); return; }
       if (ROOMS[t]?.group) t = this.styleOf[ROOMS[t].group] || t;
+      if (!ROOMS[t]) { this.openCat = null; this.renderCategory(); }   // pointer, inspect and demolish close the panel
       this.setTool(t);
     };
+    el.onclick = pick; panel.onclick = pick;
     this.paletteTier = g.tier;
+    this.setTool(this.tool);
+  }
+
+  // The open category's rooms, its style picker and the description, in the panel beside the tiles.
+  renderCategory() {
+    const panel = $('#buildpanel'), g = this.game;
+    if (!panel || !g) return;
+    for (const t of document.querySelectorAll('#palette .cat-tile')) t.classList.toggle('open', t.dataset.cat === this.openCat);
+    if (!this.openCat) { panel.classList.add('hidden'); panel.innerHTML = ''; this._stylesGroup = null; return; }
+    let html = `<h4>${this.openCat}</h4>`;
+    for (const [k, d] of Object.entries(ROOMS)) {
+      if (d.cat !== this.openCat || d.variantOf || d.hidden) continue;
+      const locked = d.tier > g.tier;
+      const styles = d.group ? Object.values(ROOMS).filter((r) => r.group === d.group).length : 0;
+      const cost = styles ? `${styles} styles` : d.drag === 'h' ? `${money(d.cost)}/u` : money(d.cost);
+      html += `<button class="tool ${locked ? 'locked' : ''}" data-t="${k}" title="${esc(d.groupName ? d.groupName : d.desc)}">
+        <span class="sw" style="background:${d.color}"></span><span class="nm">${d.groupName || d.name}</span><span class="cost">${locked ? 'T' + d.tier : cost}</span></button>`;
+    }
+    html += `<div id="styles" class="styles hidden"></div><div class="desc" id="tool-desc"></div>`;
+    panel.innerHTML = html;
+    panel.classList.remove('hidden');
+    this._stylesGroup = null;
     this.setTool(this.tool);
   }
 
@@ -107,7 +140,7 @@ export class UI {
     const d = ROOMS[t];
     if (!d?.group) { box.classList.add('hidden'); box.innerHTML = ''; this._stylesGroup = null; return; }
     box.classList.remove('hidden');
-    const leaderBtn = document.querySelector(`#palette .tool[data-t="${d.variantOf || t}"]`);
+    const leaderBtn = document.querySelector(`#buildpanel .tool[data-t="${d.variantOf || t}"]`);
     if (leaderBtn && leaderBtn.nextElementSibling !== box) leaderBtn.after(box);
     if (this._stylesGroup !== d.group || this._stylesTier !== this.game.tier) {
       const members = Object.entries(ROOMS).filter(([, r]) => r.group === d.group);
@@ -133,7 +166,8 @@ export class UI {
   setTool(t) {
     this.tool = t;
     const leader = ROOMS[t]?.variantOf || t;
-    for (const b of document.querySelectorAll('#palette .tool')) b.classList.toggle('on', b.dataset.t === leader);
+    for (const b of document.querySelectorAll('#palette .tool, #buildpanel .tool')) b.classList.toggle('on', b.dataset.t === leader);
+    for (const c of document.querySelectorAll('#palette .cat-tile')) c.classList.toggle('on', !!ROOMS[t] && ROOMS[leader]?.cat === c.dataset.cat);
     this.renderStyles(t);
     const d = ROOMS[t];
     const desc = $('#tool-desc');
@@ -358,6 +392,14 @@ export class UI {
         <div class="sub" style="margin-top:4px">${k === 'substation' ? 'Every substation adds to the tower\'s grid capacity.' : k === 'pump' ? 'Every pump room adds capacity for the rooms within its reach (30 floors up); put booster pumps higher up for tall towers.' : 'Every telecom room adds to the tower\'s data capacity.'}</div>
         <div class="row"><button class="btn" data-i="upgrade" ${utilLevel(e) >= UTILITY_UPGRADE.max ? 'disabled' : ''}>${utilLevel(e) >= UTILITY_UPGRADE.max ? `Fully upgraded (+${UTILITY_UPGRADE.max * 50}% capacity)` : `⬆ Upgrade ${utilLevel(e) + 1}/${UTILITY_UPGRADE.max}: +50% capacity · ${money(cost)}`}</button></div>`;
     }
+    if (k === 'recycling' || k === 'clinic') {
+      const lv = Math.min(1, e.upgrades || 0), cost = Math.round(def.cost * 0.5), rec = k === 'recycling';
+      const per = rec ? SERVICES.recycling.per : SERVICES.medical.per, what = rec ? 'truck bay' : 'patient bay';
+      html += `<div class="kv"><span>Capacity</span><b>${Math.round(per * (1 + 0.5 * lv)).toLocaleString('en-US')} people</b></div>
+        <div class="kv"><span>${rec ? 'Truck bays' : 'Patient bays'}</span><b>${lv + 1} / 2</b></div>
+        ${rec && e.linked === false ? '<div class="sub" style="color:var(--bad)">No truck access: connect it to a parking ramp or space.</div>' : ''}
+        <div class="row"><button class="btn" data-i="recup" ${lv ? 'disabled' : ''}>${lv ? `Fully upgraded: two ${what}s (+50% capacity)` : `⬆ Add a second ${what}: +50% capacity · ${money(cost)}`}</button></div>`;
+    }
     if (k === 'shuttle') {
       const lv = shuttleLevel(e), max = def.maxUpgrades, pct = (l) => Math.round(shuttleCutAt(l) * 100);
       html += `<div class="kv"><span>Parking demand cut</span><b>${pct(lv)}%</b></div>
@@ -404,6 +446,18 @@ export class UI {
       delete e.upgraded;
       this.app.music?.playBuild();
       this.toast({ msg: `Shuttle line ${e.upgrades + 1} added: parking demand cut by ${Math.round(shuttleCutAt(e.upgrades) * 100)}%.`, tone: 'good' });
+      this.inspect(e);
+    };
+    const ru = el.querySelector('[data-i=recup]');
+    if (ru) ru.onclick = () => {
+      const cost = Math.round(def.cost * 0.5);
+      if (e.upgrades) return;
+      if (this.game.money < cost) return this.toast({ msg: 'Not enough money.', tone: 'bad' });
+      this.game.spend('construction', cost);
+      e.upgrades = 1;
+      this.game.dirty = true;
+      this.app.music?.playBuild();
+      this.toast({ msg: def.kind === 'clinic' ? 'Second patient bay open: the clinic now treats 50% more people.' : 'Second truck bay open: the Recycling Center now handles 50% more.', tone: 'good' });
       this.inspect(e);
     };
     const up = el.querySelector('[data-i=upgrade]');
@@ -540,7 +594,7 @@ export class UI {
       if (k !== 'floor' && decorNear(this.game, e)) chips.push(['good', 'Pleasant surroundings']);
       if (def.critical) chips.push(['warn', 'Critical utility']);
       if (UTILITY_UPGRADE.kinds.has(k) && utilLevel(e)) chips.push(['good', `Upgraded +${utilLevel(e) * 50}%`]);
-      if (e.accessible === false && !['battery', 'solar', 'recycling', 'parking', 'ramp', 'substation', 'pump', 'telecom', 'floor', 'shuttle'].includes(k)) chips.push(['bad', 'No access: connect with stairs/elevator']);
+      if (e.accessible === false && !['battery', 'solar', 'recycling', 'parking', 'ramp', 'substation', 'pump', 'telecom', 'floor', 'shuttle'].includes(k)) chips.push(['bad', 'No access: connect it with floor, stairs or an elevator']);
       if (e.unhappy) chips.push(['bad', 'Threatening to leave']);
       if (k === 'solar' && !solarExposed(this.game, e)) chips.push(['bad', 'Covered: no sun']);
       const rr = q('repairrow');

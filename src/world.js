@@ -258,7 +258,7 @@ export function place(game, type, floor, x, w, top = floor, { free = false } = {
   if (SHAFT_TYPES.has(type)) floorBehindShaft(game, ent);
   else if (!PEDESTRIAN.has(type)) for (let f = lo; f <= hi; f++) bridgeGaps(game, f, merged.x, merged.w);
   if (!free) game.spend('construction', check.cost);
-  if (SHAFT_TYPES.has(type) || PEDESTRIAN.has(type) || isCarvable(type) || type === 'ramp' || type === 'parking') invalidateRoutes(game);
+  invalidateRoutes(game);   // any new space can join or split the walkable stretches
   if (def.staff) spawnStaff(game, ent);
   game.dirty = true;
   return merged;
