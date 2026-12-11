@@ -3,6 +3,7 @@ import { BASE_TPS, STALL_W, stallsOf, TICKS_PER_DAY, WALK_SPEED, STAIR_TICKS, ES
 import { findRoute, enqueue, shaftUsable, invalidateRoutes } from './transit.js';
 import { bombFound } from './events.js';
 import { lobbyExtent } from './world.js';
+import { firstOccupied } from './economy.js';
 
 const clamp100 = (v) => Math.max(0, Math.min(100, v));
 export const STAFF_KINDS = { maintenance: 'mechanic', housekeeping: 'housekeeper', security: 'security' };
@@ -514,7 +515,7 @@ export function spawnGuests(game, room) {
 export function spawnVip(game, suite) {
   const r = game.rng;
   const base = Math.floor(game.tick / TICKS_PER_DAY) * TICKS_PER_DAY;
-  suite.leased = true;
+  suite.leased = true; firstOccupied(game, suite);
   suite.guests = 1;
   const a = spawnAgent(game, 'vip', suite.id);
   a.stress = 0;
@@ -548,6 +549,8 @@ export function hireStaff(game, hub) {
   const def = ROOMS[hub.type];
   if (!def.maxStaff || staffCount(hub) >= def.maxStaff) return false;
   hub.staffCount = staffCount(hub) + 1;
+  // Taking a room to a staff level it has not had before counts as an upgrade: one skill point.
+  if (hub.staffCount > (hub.staffPeak || def.staff || 0)) { hub.staffPeak = hub.staffCount; game.points = (game.points || 0) + 1; }
   spawnStaff(game, hub, 1);
   return true;
 }

@@ -5,6 +5,8 @@ export const FLOOR_H = 28;          // px per floor at zoom 1
 export const TICKS_PER_DAY = 1440;  // 1 tick = 1 in-game minute
 export const START_MINUTE = 5 * 60;
 export const DAY_NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+// Calendar: twelve 30-day months, each year starting in January (December is days 331–360).
+export const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 // Free Build Sandbox difficulty: starting money, and Easy's permanent satisfaction bonus.
 export const DIFFICULTY = {
   easy: { label: 'Easy', money: 5_000_000, sat: 5, disasters: false, perks: ['+5 satisfaction on every unit'] },
@@ -15,7 +17,10 @@ export const MONTH_DAYS = 30;        // game days per month (finance ledger)
 export const BASE_TPS = 8;          // ticks per real second at 1x
 export const SPEEDS = [0, 1, 2, 4, 8];
 
-export const SKY_LOBBY_EVERY = 15;
+export const SKY_LOBBY_EVERY = 10;
+// Sky lobbies (Tier 3) go on floors 20, 30, 40 … 90; the ground lobbies stay on floors 0 and 1.
+export const SKY_LOBBY_FLOORS = [20, 30, 40, 50, 60, 70, 80, 90];
+export const isSkyLobbyFloor = (f) => SKY_LOBBY_FLOORS.includes(f);
 export const WALK_SPEED = 3;        // units per tick
 export const STAIR_TICKS = 3;       // ticks per flight
 export const ELEV_SUBSTEPS = 4;     // elevator updates per tick: cars move 2 floors/tick
@@ -39,7 +44,7 @@ export const WAIT_WARN = 12 * 8, WAIT_BAD = 24 * 8;
 export const TIERS = [
   null,
   { name: 'Walk-up', maxFloor: 20, minFloor: -3 },
-  { name: 'Mid-rise', maxFloor: 35, minFloor: -5, req: { pop: 250, points: 200 } },
+  { name: 'Mid-rise', maxFloor: 35, minFloor: -5, req: { pop: 250, points: 1000 } },
   { name: 'High-rise', maxFloor: 60, minFloor: -7, req: { pop: 1000, points: 10000 } },
   { name: 'Skyscraper', maxFloor: 85, minFloor: -9, req: { pop: 2500, sat: 58, has: { suite: 2 }, services: ['medical', 'recycling'], vip: true } },
   { name: 'Supertall', maxFloor: 100, minFloor: -10, req: { pop: 5000, sat: 60, has: { metro: 1 }, services: ['medical', 'recycling', 'parking'], vip: true, cleanDays: 2 } },
@@ -84,22 +89,24 @@ export const RENT_LEVELS = [
 // kind: what the simulation does with it. placement: lobby | roof | basement | deep | top | any
 export const ROOMS = {
   lobby:       { name: 'Lobby', cat: 'Core', w: 1, drag: 'h', cost: 400, tier: 1, kind: 'lobby', placement: 'lobby', power: 0.05, color: '#d8d2c4',
-                 desc: 'Entrance hall. Ground floor, or a sky lobby every 15 floors. Drag to size.' },
+                 desc: 'Entrance hall on the ground floor or floor 1. Drag to size. Higher up, build Sky Lobbies (Tier 3).' },
   lobby2:      { name: 'Lobby - 2 FLR', cat: 'Core', w: 1, drag: 'h', floors: 2, cost: 900, tier: 1, kind: 'lobby', placement: 'lobby', power: 0.1, color: '#e6dcc8',
-                 desc: 'Double-height grand lobby spanning two floors (ground or sky-lobby floors). Waiting for elevators here is 40% less stressful.' },
+                 desc: 'Double-height grand lobby spanning the ground floor and floor 1. Waiting for elevators here is 40% less stressful.' },
+  skylobby:    { name: 'Sky Lobby', cat: 'Core', w: 1, drag: 'h', cost: 1200, tier: 3, kind: 'lobby', placement: 'sky', power: 0.08, color: '#bcd8ec',
+                 desc: 'A glass-walled transfer lobby high in the tower, on floors 20, 30, 40 … 90. Express elevators stop here. Drag to size.' },
   // Floor: fill-in panels for empty floor space. Decorative panels cost double and lift the surroundings
   // of every room on the same floor within DECOR_RANGE units either side.
   floorpanel:  { name: 'Blank Floor', cat: 'Floor', w: 1, drag: 'h', cost: 150, tier: 1, kind: 'floor', color: '#b9b4aa',
                  desc: 'Plain finished floor space: a corridor people walk through. Drag to fill gaps and support rooms above. Rooms and elevators can be built straight over it; the bulldozer removes it one tile at a time. Demolished rooms leave blank floor behind.' },
-  decorplants: { name: 'Planter Walk', cat: 'Floor', w: 1, drag: 'h', cost: 300, tier: 1, kind: 'floor', decor: true, color: '#6fae5f',
+  decorplants: { name: 'Planter Walk', cat: 'Floor', w: 1, drag: 'h', cost: 300, tier: 2, kind: 'floor', decor: true, color: '#6fae5f',
                  desc: 'Raised planters and trees. Decorative: lifts the environment of rooms within 20 units either side on this floor.' },
-  decorart:    { name: 'Art Corridor', cat: 'Floor', w: 1, drag: 'h', cost: 300, tier: 1, kind: 'floor', decor: true, color: '#c98a5a',
+  decorart:    { name: 'Art Corridor', cat: 'Floor', w: 1, drag: 'h', cost: 300, tier: 2, kind: 'floor', decor: true, color: '#c98a5a',
                  desc: 'Framed artwork under gallery lights. Decorative: lifts the environment of rooms within 20 units either side on this floor.' },
-  decorwater:  { name: 'Water Feature', cat: 'Floor', w: 1, drag: 'h', cost: 300, tier: 1, kind: 'floor', decor: true, color: '#5fa8d3',
+  decorwater:  { name: 'Water Feature', cat: 'Floor', w: 1, drag: 'h', cost: 300, tier: 2, kind: 'floor', decor: true, color: '#5fa8d3',
                  desc: 'A cascading wall fountain and reflecting pool. Decorative: lifts the environment of rooms within 20 units either side on this floor.' },
-  decorlounge: { name: 'Lounge Nook', cat: 'Floor', w: 1, drag: 'h', cost: 300, tier: 1, kind: 'floor', decor: true, color: '#8a6fb0',
+  decorlounge: { name: 'Lounge Nook', cat: 'Floor', w: 1, drag: 'h', cost: 300, tier: 2, kind: 'floor', decor: true, color: '#8a6fb0',
                  desc: 'Armchairs, rugs and reading lamps. Decorative: lifts the environment of rooms within 20 units either side on this floor.' },
-  decorwall:   { name: 'Living Wall', cat: 'Floor', w: 1, drag: 'h', cost: 300, tier: 1, kind: 'floor', decor: true, color: '#3f8f5a',
+  decorwall:   { name: 'Living Wall', cat: 'Floor', w: 1, drag: 'h', cost: 300, tier: 2, kind: 'floor', decor: true, color: '#3f8f5a',
                  desc: 'A floor-to-ceiling moss and fern wall. Decorative: lifts the environment of rooms within 20 units either side on this floor.' },
   stairs:      { name: 'Stairs', cat: 'Core', w: 4, cost: 4000, tier: 1, kind: 'stairs', color: '#9aa3ad',
                  desc: 'Connects a floor to the one above. People are comfortable climbing up to 3 flights in a row.' },
@@ -116,7 +123,7 @@ export const ROOMS = {
                  desc: 'Fast, 40-person cars that stop only at lobbies and basements. Link sky lobbies to the ground.' },
   office:      { name: 'Office Suite', cat: 'Work', w: 9, cost: 25000, tier: 1, kind: 'office', parkSpaces: 1, occupants: 6, rent: 1100, power: 4, color: '#8fb3dd',
                  desc: '6 workers, weekdays around 9–5 with a lunch rush. Pays rent daily while leased.' },
-  officelg:    { name: 'Office Suite LG', cat: 'Work', w: 12, cost: 33000, tier: 1, kind: 'office', parkSpaces: 2, data: true, occupants: 8, rent: 1450, power: 5, color: '#7ea6d6',
+  officelg:    { name: 'Office Suite LG', cat: 'Work', w: 12, cost: 33000, tier: 2, kind: 'office', parkSpaces: 2, data: true, occupants: 8, rent: 1450, power: 5, color: '#7ea6d6',
                  desc: '33% bigger floor plate for 8 workers. Slightly cheaper per desk.' },
   cowork:      { name: 'Co-work Hub', cat: 'Work', w: 18, cost: 60000, tier: 3, kind: 'office', parkSpaces: 2, casual: true, data: true, flex: true, occupants: 10, rent: 2200, power: 6, color: '#77c7c0',
                  desc: '10 members on flexible hours, some on weekends too. Spreads out the rush.' },
@@ -162,6 +169,10 @@ export const ROOMS = {
                  desc: 'Weekend family magnet, quiet on weekdays.' },
   sportshop:   { name: 'Sports Shop', cat: 'Commerce', group: 'shop', variantOf: 'shop', w: 12, cost: 45000, tier: 2, kind: 'commercial', spend: 32, capacity: 12, open: [10, 21], visitRate: 0.035, upkeep: 340, power: 5, color: '#4fbf8f',
                  desc: 'Trainers, bikes and gear. Busy after work.' },
+  salon:       { name: 'Hair Salon', cat: 'Commerce', group: 'shop', variantOf: 'shop', w: 10, cost: 42000, tier: 3, kind: 'commercial', spend: 38, capacity: 6, open: [9, 20], visitRate: 0.03, upkeep: 300, power: 4, color: '#d98fb8',
+                 desc: 'Cuts, colour and styling at three chairs. Tier 3.' },
+  petshop:     { name: 'Pet Shop', cat: 'Commerce', group: 'shop', variantOf: 'shop', w: 10, cost: 36000, tier: 3, kind: 'commercial', spend: 26, capacity: 8, open: [9, 20], visitRate: 0.035, upkeep: 260, power: 3, color: '#7cc47a',
+                 desc: 'Pet food, toys, an aquarium wall and a grooming corner. Tier 3.' },
   // Dining: six restaurant styles.
   restaurant:  { name: 'Bistro', cat: 'Commerce', group: 'restaurant', groupName: 'Restaurants', w: 12, cost: 60000, tier: 2, kind: 'commercial', spend: 45, capacity: 16, open: [17, 23], visitRate: 0.04, upkeep: 450, power: 6, color: '#d9775a',
                  desc: 'Candlelit dinners. Residents, hotel guests and critics dine here.' },
@@ -175,7 +186,7 @@ export const ROOMS = {
                  desc: 'Bright and busy from lunch to late.' },
   finedining:  { name: 'Fine Dining', cat: 'Commerce', group: 'restaurant', variantOf: 'restaurant', w: 16, cost: 140000, tier: 3, kind: 'commercial', spend: 110, capacity: 14, open: [18, 23], visitRate: 0.025, upkeep: 900, power: 8, color: '#2e2a3a',
                  desc: 'White tablecloths and a sommelier. Few covers, huge spend. Critics love it.' },
-  bank:        { name: 'Bank', cat: 'Commerce', w: 10, cost: 120000, tier: 2, kind: 'commercial', spend: 18, capacity: 14, open: [9, 17], visitRate: 0.05, upkeep: 450, power: 4, color: '#2a3a5a',
+  bank:        { name: 'Bank', cat: 'Commerce', w: 10, cost: 120000, tier: 3, kind: 'commercial', spend: 18, capacity: 14, open: [9, 17], visitRate: 0.05, upkeep: 450, power: 4, color: '#2a3a5a',
                  desc: 'Tellers, a vault and an ATM. Busy over lunch with office workers and on weekdays with visitors; earns a fee per customer.' },
   printshop:   { name: 'Print & Copy', cat: 'Commerce', w: 10, cost: 45000, tier: 1, kind: 'commercial', spend: 14, capacity: 10, open: [8, 20], visitRate: 0.045, upkeep: 220, power: 6, color: '#2f6fe4',
                  desc: 'Copiers, wide-format printing and a service counter. Office workers drop in during the day.' },
@@ -206,15 +217,15 @@ export const ROOMS = {
                  desc: 'Mailboxes and a parcel counter. Serves 20 offices, apartments, studios or condos; each of 5 upgrades (half the build cost) adds 20 more mailboxes and another row on the wall. Units without mail service lose a little satisfaction.' },
   restroom:    { name: 'Restrooms', cat: 'Services', w: 6, cost: 10000, tier: 1, kind: 'restroom', upkeep: 60, power: 0.3, color: '#bfe3ef',
                  uses: 50, desc: 'Everyone working in the tower needs a restroom once a day. Each restroom handles 50 uses, then closes until housekeeping cleans it. Also raises satisfaction of offices on its floor and the floors next to it. Needs water.' },
-  garden:      { name: 'Sky Garden', cat: 'Services', w: 10, cost: 20000, tier: 2, kind: 'garden', upkeep: 80, power: 1, color: '#7cc47f',
+  garden:      { name: 'Sky Garden', cat: 'Services', w: 10, cost: 20000, tier: 3, kind: 'garden', upkeep: 80, power: 1, color: '#7cc47f',
                  desc: 'Raises satisfaction of everyone within 3 floors.' },
   substation:  { name: 'Electric Substation', cat: 'Utilities', w: 12, cost: 60000, tier: 1, kind: 'substation', placement: 'low', critical: true, capacity: 400, upkeep: 300, color: '#c9a227',
                  desc: 'CRITICAL. Ground floor or basement. Steps grid power down for the tower and distributes up to 400 kW. Without one, nothing in the tower runs: no lights, no elevators.' },
   pump:        { name: 'Water Pump Room', cat: 'Utilities', w: 12, cost: 40000, tier: 1, kind: 'pump', critical: true, serves: 60, lift: 30, upkeep: 200, power: 4, color: '#3f8fc4',
                  desc: 'CRITICAL. Supplies water to 60 rooms up to 30 floors above it; add booster pump rooms higher up. Homes, hotel rooms, restaurants, restrooms and housekeeping cannot operate without water. Needs power.' },
-  telecom:     { name: 'Telecom Room', cat: 'Utilities', w: 10, cost: 50000, tier: 1, kind: 'telecom', placement: 'low', critical: true, serves: 60, upkeep: 250, power: 3, color: '#6a5acd',
+  telecom:     { name: 'Telecom Room', cat: 'Utilities', w: 10, cost: 50000, tier: 2, kind: 'telecom', placement: 'low', critical: true, serves: 60, upkeep: 250, power: 3, color: '#6a5acd',
                  desc: 'CRITICAL for business tenants. Ground floor or basement: where the fibre and carrier lines enter the building, producing data for up to 60 Office Suite LG, Co-work Hub, Data Center and Conference Room units. Needs power.' },
-  solar:       { name: 'Solar Array', cat: 'Utilities', w: 6, cost: 18000, tier: 1, kind: 'solar', placement: 'roof', color: '#3d5a80',
+  solar:       { name: 'Solar Array', cat: 'Utilities', w: 6, cost: 18000, tier: 2, kind: 'solar', placement: 'roof', color: '#3d5a80',
                  desc: 'Needs open sky above it. Produces up to 30 kW around noon.' },
   battery:     { name: 'Battery Bank', cat: 'Utilities', w: 5, cost: 45000, tier: 3, kind: 'battery', placement: 'basement', storage: 400, color: '#4f7d5c',
                  desc: 'Stores 400 kWh. Charges off-peak or from solar, discharges at peak and during shortages.' },
@@ -278,8 +289,9 @@ export const COMMERCE_GROUPS = ['cafe', 'shop', 'restaurant'];
 export const groupOf = (type) => ROOMS[type]?.group || type;
 
 export const LEASABLE = new Set(['office', 'residential', 'datacenter']);
-// Skill points: 1 per $1,000 earned, 1 per hour with satisfaction above 75%, 1 per rentable space placed.
-export const POINTS = { perDollars: 1000, satAbove: 75 };
+// Skill points: 1 per $1,000 earned, 1 per hour with satisfaction above 75%, 1 per rentable space placed,
+// and 1 the first time each space is leased, sold or occupied.
+export const POINTS = { perDollars: 1000, satAbove: 75, satHigh: 80 };   // 1 point an hour above 75%, 2 above 80%
 export const RENTABLE_KINDS = new Set(['office', 'residential', 'datacenter', 'hotel']);
 // Build-menu sections that only open once the tower reaches Tier 2.
 export const TIER2_CATEGORIES = new Set(['Residences', 'Hotel', 'Landmark']);

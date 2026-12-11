@@ -302,8 +302,20 @@ export function decorNear(game, room) {
   return spans.some(([a, b]) => room.x < b + DECOR_RANGE && room.x + room.w > a - DECOR_RANGE);
 }
 
+// A skill point the first time a space is leased, sold or takes a guest.
+export function firstOccupied(game, e) {
+  if (e.everLeased) return;
+  e.everLeased = true;
+  game.points = (game.points || 0) + 1;
+}
+
 // Every night at 22:00 each leased space needs a security patrol; any still unvisited at 06:00 feel unsafe all day.
 function nightlyPatrols(game, hour) {
+  if (game.tier < 2) {                                  // security only matters from Tier 2, when it can be built
+    for (const e of game.entities.values()) { e.patrolDue = false; e.unsecured = false; }
+    game.jobs = game.jobs.filter((j) => j.type !== 'patrol');
+    return;
+  }
   if (hour === SECURITY.nightStart) {
     for (const e of game.entities.values()) {
       if (isShaft(e) || PEDESTRIAN.has(e.type) || e.damaged || e.accessible === false || !needsPatrol(e) || e.patrolDue) continue;
@@ -416,7 +428,7 @@ export function hourly(game) {
   const r = game.rng;
   const ap = appeal(game);
   updateMail(game);
-  if (game.population() > 0 && game.avgSat > POINTS.satAbove) game.points = (game.points || 0) + 1;   // a skill point for every satisfied hour
+  if (game.population() > 0 && game.avgSat > POINTS.satAbove) game.points = (game.points || 0) + (game.avgSat > POINTS.satHigh ? 2 : 1);   // skill points for every satisfied hour
   const day = Math.floor(game.tick / TICKS_PER_DAY);
 
   const byHome = new Map();
@@ -468,7 +480,7 @@ export function hourly(game) {
       if (e.watered === false) { mods -= 35; reasons.push(['No running water', 35]); }
       if (e.connected === false) { mods -= 35; reasons.push(['No data', 35]); }
       if (e.overdue && kind !== 'hotel') { mods -= 12; reasons.push(['Not cleaned last night', 12]); }
-      if (e.unsecured) { mods -= 8; reasons.push(['No security patrol last night', 8]); }
+      if (e.unsecured && game.tier >= 2) { mods -= 8; reasons.push(['No security patrol last night', 8]); }
       if (e.maintDue && game.tick - (e.maintDueAt ?? game.tick) > MAINTENANCE.graceDays * TICKS_PER_DAY) { mods -= 10; reasons.push(['Maintenance overdue', 10]); }
       if (kind === 'office' && restroomNear(game, e)) mods += 5;
       if (decorNear(game, e)) mods += DECOR_BONUS;
@@ -490,7 +502,7 @@ export function hourly(game) {
       const m = kind === 'office' ? game.market.office : kind === 'residential' ? game.market.residential : game.market.office * 0.8;
       const p = 0.07 * m * ap * rl.attract * locationFactor(e) * (kind === 'datacenter' ? 0.5 : 1) * (def.sale ? 0.6 : 1);
       if (r.chance(p)) {
-        e.leased = true; e.sat = 72; e.unhappy = 0; e.outageMin = 0;
+        e.leased = true; e.sat = 72; e.unhappy = 0; e.outageMin = 0; firstOccupied(game, e);
         spawnTenants(game, e);
         if (def.sale) {
           e.salePrice = Math.round(def.sale * (1 + 0.012 * Math.max(0, e.floor)) * rl.mult);
@@ -503,7 +515,7 @@ export function hourly(game) {
     // Hotel check-ins, 17:00–23:00, handled by the reception desk. Guests pay when they check out.
     if (kind === 'hotel' && !e.leased && receptionFree(game) > 0 && !e.dirty && !e.pests && !e.fire && e.accessible && e.watered !== false && hour >= 17 && hour <= 22 && game.vip?.suiteId !== e.id && !(def.suite && game.vip?.state === 'scheduled')) {
       if (r.chance(0.3 * game.market.hotel * ap * rl.attract * locationFactor(e) * (e.powered ? 1 : 0.2))) {
-        e.leased = true;
+        e.leased = true; firstOccupied(game, e);
         game._reception.used++;
         e.nightly = def.rent * rl.mult * (e.sat < 40 ? 0.7 : 1);
         spawnGuests(game, e);
@@ -741,6 +753,6 @@ export function checkTier(game) {
   const prog = tierProgress(game);
   if (prog && prog.items.every((i) => i.ok)) {
     game.tier++;
-    game.notify(`Tier ${game.tier} reached: ${TIERS[game.tier].name}! New rooms and floors unlocked.`, 'tier');
+    game.notify(`Tier ${game.tier} reached: ${TIERS[game.tier].name}! New rooms and floors unlocked.`, 'tier', { tierUp: game.tier });
   }
 }

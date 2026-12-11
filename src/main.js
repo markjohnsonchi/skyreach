@@ -31,6 +31,7 @@ class App {
     else this.showHome();
     if (params.has('speed')) this.setSpeed(+params.get('speed'));
     // Debug helpers: ?ff=600 fast-forwards N minutes, ?overlay=power picks an overlay, ?zoom=2 sets zoom.
+    if (this.game && params.has('day')) this.game.tick = (+params.get('day') - 1) * 1440 + this.game.minuteOfDay;   // jump the calendar (debug)
     if (this.game && params.has('ff')) for (let i = 0; i < +params.get('ff'); i++) this.game.step();
     if (params.has('overlay')) this.ui.setOverlay(params.get('overlay'));
     if (params.has('zoom')) this.renderer.cam.zoom = +params.get('zoom');
@@ -51,6 +52,7 @@ class App {
     }
     if (this.game && params.has('maintlate')) for (const e of this.game.entities.values()) if (e.leased && ['office', 'residential'].includes(ROOMS[e.type]?.kind)) e.lastMaint = this.game.tick - 15 * 1440;
     if (this.game && params.has('bomb')) import('./events.js').then((m) => m.startBombThreat(this.game));
+    if (this.game && params.has('tierup')) this.ui.showTierUp(+params.get('tierup') || 2);   // preview the tier-up banner
     if (this.game && params.has('dirtymirror')) for (const e of this.game.entities.values()) if (e.type === 'restroom') e.uses = 30;
     if (this.game && params.has('finance')) setTimeout(() => this.ui.showFinance(), 300);
     if (this.game && params.has('cat')) { this.ui.openCat = params.get('cat'); this.ui.renderCategory(); if (params.has('tool')) this.ui.setTool(params.get('tool')); }
@@ -101,6 +103,7 @@ class App {
       g.difficulty = difficulty;
       g.money = DIFFICULTY[difficulty].money;
       g.satBonus = DIFFICULTY[difficulty].sat;
+      g.tier = 1;                                               // free build starts at Tier 1 of 5 and climbs
     }
     if (demo) buildDemo(g);
     this.attach(g);

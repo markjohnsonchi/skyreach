@@ -545,6 +545,69 @@ export class Renderer {
     }
   }
 
+  // December: a garland of lights along the ceiling; lobbies get decorated trees with presents,
+  // occupied homes a wreath and a small tree.
+  drawXmas(e, x, y, w, hh, night, lobby) {
+    const ctx = this.ctx, T = this.anim, fl = y + hh - 3.5;
+    const cols = ['#ff3b3b', '#ffd23f', '#3bd16f', '#4fa8ff'];
+    ctx.save();
+    // Garland.
+    ctx.strokeStyle = '#2f7a3a'; ctx.lineWidth = 1.4; ctx.lineCap = 'round';
+    ctx.beginPath();
+    for (let gx = x + 1; gx < x + w - 1; gx += 10) { ctx.moveTo(gx, y + 2.6); ctx.quadraticCurveTo(gx + 5, y + 6, Math.min(gx + 10, x + w - 1), y + 2.6); }
+    ctx.stroke();
+    let i = 0;
+    for (let gx = x + 3.5; gx < x + w - 2; gx += 5, i++) {
+      const on = !night || Math.floor(T * 2 + i * 0.7) % 3 !== 0;
+      const ly = y + 2.6 + Math.sin(((gx - x - 1) % 10) / 10 * Math.PI) * 2.6;
+      ctx.fillStyle = on ? cols[i % 4] : '#555';
+      ctx.beginPath(); ctx.arc(gx, ly + 0.6, 0.8, 0, Math.PI * 2); ctx.fill();
+      if (on && night) { ctx.fillStyle = cols[i % 4] + '44'; ctx.beginPath(); ctx.arc(gx, ly + 0.6, 2.2, 0, Math.PI * 2); ctx.fill(); }
+    }
+    const tree = (cx, base, th) => {
+      const tw = th * 0.62;
+      ctx.fillStyle = '#6b4226'; ctx.fillRect(cx - th * 0.05, base - th * 0.12, th * 0.1, th * 0.12);
+      for (let tier = 0; tier < 3; tier++) {
+        const top = base - th + tier * th * 0.24, bot = base - th * 0.1 - (2 - tier) * th * 0.2, half = tw * (0.32 + tier * 0.18);
+        const g = ctx.createLinearGradient(cx - half, 0, cx + half, 0); g.addColorStop(0, '#1f6b34'); g.addColorStop(0.5, '#2f9a4a'); g.addColorStop(1, '#17552a');
+        ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(cx, top); ctx.lineTo(cx + half, bot); ctx.lineTo(cx - half, bot); ctx.closePath(); ctx.fill();
+      }
+      // Baubles in rows across the branches, wider toward the bottom.
+      let k = 0;
+      for (let row = 0; row < 4; row++) {
+        const fy = base - th * (0.22 + row * 0.17), half = tw * 0.5 * (0.85 - row * 0.19), n = 4 - row;
+        for (let j = 0; j < n; j++, k++) {
+          const fx = cx - half + (n === 1 ? half : (2 * half * j) / (n - 1)) + ((row % 2) ? 0.6 : -0.6);
+          const on = !night || Math.floor(T * 1.5 + k) % 4 !== 0;
+          ctx.fillStyle = on ? cols[(k + row) % 4] : '#4a4a4a'; ctx.beginPath(); ctx.arc(fx, fy, Math.max(0.6, th * 0.035), 0, Math.PI * 2); ctx.fill();
+        }
+      }
+      ctx.fillStyle = '#ffd23f'; ctx.beginPath();
+      for (let p = 0; p < 10; p++) { const a = -Math.PI / 2 + p * Math.PI / 5, r = p % 2 ? th * 0.035 : th * 0.085; ctx.lineTo(cx + Math.cos(a) * r, base - th + Math.sin(a) * r); }
+      ctx.closePath(); ctx.fill();
+      if (night) { ctx.fillStyle = 'rgba(255,220,120,0.25)'; ctx.beginPath(); ctx.arc(cx, base - th, th * 0.14, 0, Math.PI * 2); ctx.fill(); }
+    };
+    const present = (px, base, s, col) => {
+      ctx.fillStyle = col; ctx.fillRect(px, base - s, s * 1.2, s);
+      ctx.fillStyle = '#ffd23f'; ctx.fillRect(px + s * 0.5, base - s, s * 0.2, s); ctx.fillRect(px, base - s * 0.6, s * 1.2, s * 0.18);
+    };
+    if (lobby) {
+      const th = hh > H ? 34 : 17;
+      for (let cx = x + Math.min(w / 2, 60); cx < x + w - 6; cx += 160) {
+        tree(cx, fl, th);
+        present(cx - th * 0.4, fl, 2.6, '#c8283a'); present(cx + th * 0.12, fl, 2.2, '#2f6fe4'); present(cx - th * 0.1, fl, 1.8, '#ffffff');
+      }
+    } else {
+      // Wreath on the wall and a small tree by the window.
+      const wx = x + 6, wy = y + 9;
+      ctx.strokeStyle = '#2f7a3a'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.arc(wx, wy, 2.2, 0, Math.PI * 2); ctx.stroke();
+      for (let k = 0; k < 5; k++) { ctx.fillStyle = '#d62f3a'; ctx.beginPath(); ctx.arc(wx + Math.cos(k * 1.26) * 2.2, wy + Math.sin(k * 1.26) * 2.2, 0.45, 0, Math.PI * 2); ctx.fill(); }
+      ctx.fillStyle = '#d62f3a'; ctx.beginPath(); ctx.moveTo(wx, wy + 2.2); ctx.lineTo(wx - 1.4, wy + 3.4); ctx.lineTo(wx + 1.4, wy + 3.4); ctx.closePath(); ctx.fill();
+      if (w >= 40) { tree(x + w - 7, fl, 11); present(x + w - 11, fl, 1.8, '#c8283a'); }
+    }
+    ctx.restore();
+  }
+
   drawRoom(e, x, y, w, night, labels) {
     const { ctx, game } = this;
     const def = ROOMS[e.type];
@@ -565,6 +628,7 @@ export class Renderer {
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(roomSprite(e, night, lit), x, y, w, hh);
+    if (game.isDecember && (kind === 'lobby' || (kind === 'residential' && e.leased))) this.drawXmas(e, x, y, w, hh, night, kind === 'lobby');
 
     // Live details on top of the cached sprite.
     const fy = y + H - 2;

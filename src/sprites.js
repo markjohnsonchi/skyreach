@@ -137,6 +137,50 @@ function shelfWall(p, x, w, colors, rnd, rows = [6, 10.5, 15]) {
 const ROOM_ART = {
   lobby(p, W, o) { grandLobby(p, W, o, 28); },
   lobby2(p, W, o) { grandLobby(p, W, o, 56); },
+  skylobby(p, W, o) {
+    // Floor-to-ceiling glass: the city far below and the sky beyond, framed by slim steel mullions.
+    const k = kit(p), fl = 24.5, rnd = o.rnd;
+    k.F(0, 0, W, 2, '#4a515c'); k.F(0, 0, W, 0.5, '#6a727e');
+    const sky = o.night ? [[0, '#0b1230'], [0.7, '#1f2d5c'], [1, '#3a3f6e']] : [[0, '#5ea4e0'], [0.7, '#a9d3f2'], [1, '#e3f1fb']];
+    k.F(0, 2, W, fl - 2, k.lg(0, 2, 0, fl, sky));
+    if (o.night) for (let i = 0; i < W / 3; i++) k.ell((i * 37.3) % W, 3 + ((i * 13.7) % 9), 0.12, 0.12, 'rgba(230,235,255,0.8)');
+    else for (let i = 0; i < W / 30; i++) { const cx = (i * 47 + 11) % W, cy = 5 + (i % 3) * 2.2; k.ell(cx, cy, 4, 0.9, 'rgba(255,255,255,0.75)'); k.ell(cx + 2, cy - 0.5, 2.4, 0.8, 'rgba(255,255,255,0.75)'); }
+    // Distant towers far below, hazy toward the horizon.
+    for (let x = -2; x < W; ) {
+      const bw = 3 + rnd.next() * 5, bh = 3 + rnd.next() * 6, by = fl - bh;
+      k.F(x, by, bw, bh, o.night ? 'rgba(40,52,90,0.95)' : 'rgba(120,150,180,0.55)');
+      if (o.night) for (let wy = by + 0.8; wy < fl - 0.5; wy += 1.3) for (let wx = x + 0.6; wx < x + bw - 0.6; wx += 1.2) if (rnd.next() < 0.45) k.F(wx, wy, 0.5, 0.5, '#ffd98a');
+      x += bw + 0.6 + rnd.next() * 1.5;
+    }
+    k.F(0, fl - 5, W, 5, o.night ? 'rgba(30,40,80,0.25)' : 'rgba(230,240,250,0.35)');   // haze
+    // Mullions, a slim transom rail and glass reflections.
+    for (let x = 0; x <= W; x += 10) { k.F(x - 0.3, 2, 0.6, fl - 2, k.lg(x - 0.3, 0, x + 0.3, 0, [[0, '#7d8792'], [0.5, '#d4dae0'], [1, '#6e7782']])); }
+    k.F(0, 2, W, 0.5, '#8a939e');
+    for (let x = 3; x < W; x += 10) k.P([[x, 2.5], [x + 2.2, 2.5], [x - 2, fl], [x - 4.2, fl]], 'rgba(255,255,255,0.10)');
+    // Glass balustrade along the window.
+    k.F(0, fl - 4.5, W, 4.5, 'rgba(200,230,245,0.18)'); k.F(0, fl - 4.7, W, 0.35, '#c9d2da');
+    if (o.lit) for (let x = 5; x < W; x += 10) { k.ell(x, 2.4, 1, 0.22, '#fff6d8'); k.glow(x, 4, 5, 'rgba(255,245,210,0.18)'); }
+    // Low white benches and tall planters.
+    for (let x = 8; x + 10 <= W - 2; x += 30) {
+      k.rr(x, fl - 2.6, 10, 1.2, 0.4, '#f2f2f0'); k.F(x + 1, fl - 1.4, 0.6, 1.4, '#9aa1ab'); k.F(x + 8.4, fl - 1.4, 0.6, 1.4, '#9aa1ab');
+      const px = x + 16;
+      if (px + 3 < W) {
+        k.rr(px, fl - 3.2, 3, 3.2, 0.3, k.lg(px, 0, px + 3, 0, [[0, '#3a3f46'], [1, '#1f2328']]));
+        for (let l = 0; l < 7; l++) k.ell(px + 1.5 + Math.cos(l) * 1.2, fl - 5 - (l % 3) * 1.6, 0.9, 1.8, l % 2 ? '#4f9a52' : '#3d8a46', Math.cos(l) * 0.5);
+      }
+    }
+    // Wayfinding totem in the middle of wider lobbies.
+    if (W >= 40) {
+      const cx = W / 2;
+      k.rr(cx - 3.2, fl - 12, 6.4, 12, 0.4, '#1f2937'); k.F(cx - 3.2, fl - 12, 6.4, 0.6, '#6fb3ff');
+      k.text('SKY', cx, fl - 9.6, 1.7, '#ffffff', '800'); k.text('LOBBY', cx, fl - 7.7, 1.5, '#cfe3ff', '700');
+      for (let i = 0; i < 3; i++) k.F(cx - 2.2, fl - 5.6 + i * 1.3, 4.4, 0.5, ['#e63946', '#2f6fe4', '#21a36b'][i]);
+    }
+    // Polished dark stone floor with a sheen of reflected sky.
+    k.F(0, fl, W, 1.5, k.lg(0, fl, 0, fl + 1.5, [[0, '#3a414c'], [1, '#262b33']]));
+    k.F(0, fl, W, 0.4, o.night ? 'rgba(120,140,200,0.25)' : 'rgba(200,225,245,0.45)');
+    k.F(0, 26, W, 2, '#2d3038'); k.F(0, 26, W, 0.5, '#454a55');
+  },
   // Offices come in four designs, rotated as they are placed (o.look): classic, open studio, executive,
   // creative studio. All office types use tall single-pane windows.
   hotel(p, W, o) { hotelRoom(p, W, o, 1); },
@@ -881,6 +925,86 @@ const COMMERCE_ART = {
     k.arc(W - 11.8, 14.6, 1.6, Math.PI, 0, '#1a1a1a', 0.45); k.rr(W - 13.9, 14.4, 0.9, 1.8, 0.3, '#e63946'); k.rr(W - 10.7, 14.4, 0.9, 1.8, 0.3, '#e63946');
     k.rr(W - 7, 12, 4.5, 12.5, 0.5, k.lg(W - 7, 0, W - 2.5, 0, [[0, '#2a2e38'], [0.5, '#3a404c'], [1, '#1c2028']]));
     for (const [cy, rad] of [[15, 1.4], [20, 1.9]]) { k.ell(W - 4.75, cy, rad, rad, '#111'); k.ell(W - 4.75, cy, rad * 0.45, rad * 0.45, '#3a404c'); }
+  },
+
+  salon(p, W, o) {
+    const k = kit(p), rnd = o.rnd;
+    shell(p, W, '#f4e6ec', { floor: '#2b2b2b', wainscot: false });
+    for (let x = 0; x < W; x += 2) k.F(x, 24.5, 2, 1.5, (x / 2) % 2 ? '#f2f2f2' : '#1e1e1e');   // checkerboard floor
+    k.F(0, 2, W, 1.2, '#e2c9d3');
+    k.rr(W - 16, 3, 14, 3.4, 0.4, '#2a2230'); k.text('SALON', W - 9, 4.8, 2.3, '#f0c3d6', '800');
+    // Wash basin with a reclined chair on the left.
+    k.rr(2, 13.5, 6, 2.2, 0.8, k.lg(2, 0, 8, 0, [[0, '#2f2f35'], [1, '#55555e']])); k.ell(5, 13.6, 2.4, 0.7, '#d9dde2');
+    k.ln([[5, 13.4], [5, 11.8], [6.4, 11.8]], '#b9c0c8', 0.3);
+    k.P([[2.6, 18], [10, 18], [11, 21], [3, 21]], '#1d1d22'); k.P([[2, 15.6], [3.4, 15.6], [3.8, 18], [2.6, 18]], '#1d1d22');
+    k.F(4, 21, 0.6, 3.5, '#8a8f97'); k.F(8.4, 21, 0.6, 3.5, '#8a8f97');
+    // Styling stations: round mirror, shelf of products, hydraulic chair.
+    const n = Math.max(1, Math.floor((W - 30) / 16));
+    for (let i = 0; i < n; i++) {
+      const cx = 20 + i * 16;
+      k.ell(cx, 10, 4.2, 4.6, k.lg(cx - 4, 0, cx + 4, 0, [[0, '#c9ced6'], [0.5, '#f4f6f8'], [1, '#aeb4bc']]));
+      k.ell(cx, 10, 3.6, 4, k.lg(cx - 3, 6, cx + 3, 14, [[0, '#dce9f2'], [0.6, '#b9cfe0'], [1, '#e9f1f7']]));
+      k.P([[cx - 1.6, 6.6], [cx - 0.4, 6.4], [cx - 2.6, 13], [cx - 3.2, 12]], 'rgba(255,255,255,0.45)');
+      if (o.lit) k.glow(cx, 9, 6, 'rgba(255,240,220,0.18)');
+      shelfBoard(k, cx - 4.5, 15.6, 9, '#2a2230');
+      for (let b = 0; b < 4; b++) { const bx = cx - 3.6 + b * 2.2, col = rnd.pick(['#e85d9c', '#7a6fd0', '#2bb3a3', '#f5a623', '#f2f2f2']); k.rr(bx, 13.3 - (b % 2) * 0.6, 1.2, 2.3 + (b % 2) * 0.6, 0.3, col); k.F(bx + 0.35, 12.8 - (b % 2) * 0.6, 0.5, 0.5, '#333'); }
+      k.P([[cx - 2.4, 17], [cx + 2.4, 17], [cx + 2.8, 20.2], [cx - 2.8, 20.2]], k.lg(cx - 3, 0, cx + 3, 0, [[0, '#1b1b20'], [0.5, '#3a3a44'], [1, '#18181c']]));
+      k.rr(cx - 3.2, 19.6, 6.4, 1.6, 0.5, '#26262c'); k.F(cx - 0.4, 21.2, 0.8, 2.4, '#9aa1ab'); k.ell(cx, 24.1, 2.6, 0.45, '#b9c0c8');
+      k.F(cx - 3.6, 18.4, 0.8, 2, '#2e2e35'); k.F(cx + 2.8, 18.4, 0.8, 2, '#2e2e35');
+    }
+    // Hood dryer and reception desk on the right.
+    const rx = W - 10;
+    k.ell(rx - 3, 14.5, 2.4, 2, k.lg(rx - 5, 0, rx - 1, 0, [[0, '#f1d4e0'], [1, '#c99aae']])); k.F(rx - 3.3, 16.5, 0.6, 8, '#9aa1ab');
+    counterRich(k, rx, 9, '#2a2230', '#f0c3d6');
+    k.rr(rx + 1.5, 12.6, 3, 2.4, 0.3, '#222'); k.F(rx + 1.8, 12.9, 2.4, 1.6, o.lit ? '#8fd3ff' : '#2a3a52');
+    k.P([[rx + 6, 15.6], [rx + 7.6, 15.6], [rx + 7.3, 13.4], [rx + 6.3, 13.4]], '#e85d9c'); k.ell(rx + 6.8, 12.8, 1.3, 1, '#f5f5f5');
+  },
+
+  petshop(p, W, o) {
+    const k = kit(p), rnd = o.rnd;
+    shell(p, W, '#e6f0dc', { floor: '#9a7a58', wainscot: false });
+    planks(k, 0, 16, W, 8.5, '#dfe9d2', 3);
+    const paw = (x, y, c) => { k.ell(x, y, 0.9, 0.75, c); for (const [dx, dy] of [[-1, -1.1], [-0.35, -1.5], [0.35, -1.5], [1, -1.1]]) k.ell(x + dx, y + dy, 0.32, 0.38, c); };
+    // Aquarium wall: two rows of tanks with fish, plants and bubbles.
+    const aw = Math.min(26, W * 0.35);
+    const signX = aw + 12 + Math.max(6, W - aw - 26) / 2;
+    k.rr(signX - 8, 3, 16, 3.6, 0.5, '#2f7a4a'); k.text('PETS', signX + 1.5, 4.9, 2.4, '#ffffff', '800'); paw(signX - 5.5, 5.2, '#ffffff');
+    for (const ty of [7.5, 15]) {
+      k.rr(1.5, ty, aw, 6.4, 0.3, '#2a2f36');
+      k.F(2.2, ty + 0.7, aw - 1.4, 5, k.lg(0, ty, 0, ty + 6, [[0, '#7fd1f0'], [1, '#2a7fb8']]));
+      for (let x = 3; x < aw; x += 2.6) { k.ln([[x, ty + 5.7], [x + 0.4, ty + 4], [x - 0.2, ty + 2.8]], '#3f9a52', 0.3); }
+      k.F(2.2, ty + 5.1, aw - 1.4, 0.6, '#d9c08a');
+      for (let f = 0; f < aw / 4; f++) { const fx = 4 + rnd.next() * (aw - 6), fy = ty + 1.8 + rnd.next() * 2.6, col = rnd.pick(['#ff8c2e', '#ffd23f', '#e63946', '#4fd1ff', '#ffffff']); k.ell(fx, fy, 0.9, 0.5, col); k.P([[fx - 0.8, fy], [fx - 1.6, fy - 0.5], [fx - 1.6, fy + 0.5]], col); }
+      for (let b = 0; b < 4; b++) k.ell(aw - 1 - b * 0.2, ty + 4.6 - b * 1.1, 0.25, 0.25, 'rgba(255,255,255,0.7)');
+      if (o.lit) k.F(2.2, ty + 0.7, aw - 1.4, 0.5, 'rgba(255,255,255,0.5)');
+    }
+    // Hanging bird cage.
+    const bx = aw + 7;
+    k.ln([[bx, 2], [bx, 5]], '#8a8f97', 0.15);
+    k.ell(bx, 6.2, 2.6, 1.4, '#c9a24a', 0, Math.PI, 0); for (let c = -2.4; c <= 2.4; c += 0.8) k.F(bx + c - 0.05, 6.2, 0.1, 4.6, '#c9a24a');
+    k.F(bx - 2.7, 10.6, 5.4, 0.4, '#c9a24a'); k.F(bx - 1.8, 8.6, 3.6, 0.15, '#8a5a3a');
+    k.ell(bx - 0.4, 7.8, 0.75, 0.6, '#5ec26a'); k.ell(bx + 0.1, 7.3, 0.45, 0.42, '#ffd23f'); k.P([[bx + 0.5, 7.3], [bx + 0.95, 7.4], [bx + 0.5, 7.55]], '#e08a2a');
+    // Shelves of pet food bags and toys.
+    const sx = aw + 12, sw = W - sx - 14;
+    for (const sy of [13, 18.6]) {
+      if (sw < 6) break;
+      shelfBoard(k, sx, sy, sw, '#a87a4a');
+      for (let x = sx + 0.6; x + 2.6 <= sx + sw; x += 3.2) {
+        const col = rnd.pick(['#e85d3c', '#2f6fe4', '#f5a623', '#3f9a52', '#9c5ce0']);
+        k.P([[x, sy], [x + 2.6, sy], [x + 2.4, sy - 4.2], [x + 0.2, sy - 4.2]], k.lg(x, 0, x + 2.6, 0, [[0, shade(col, 0.15)], [1, shade(col, -0.2)]]));
+        k.F(x + 0.2, sy - 4.4, 2.2, 0.4, shade(col, -0.35)); paw(x + 1.3, sy - 1.6, 'rgba(255,255,255,0.85)');
+      }
+    }
+    // Puppy pen on the floor with a sleepy dog.
+    const px = aw + 1;
+    k.F(px, 20.4, 9, 4.1, 'rgba(0,0,0,0.06)');
+    k.ell(px + 4.6, 23.2, 2.6, 1.2, '#c98a4a'); k.ell(px + 2.4, 22.6, 1.2, 1, '#c98a4a'); k.ell(px + 1.7, 22, 0.5, 0.8, '#8a5a2e', -0.4);
+    k.ell(px + 1.9, 22.7, 0.12, 0.12, '#222'); k.ell(px + 7, 23.4, 0.9, 0.3, '#c98a4a', 0.4);
+    for (let x = px; x <= px + 9; x += 1.5) k.F(x, 19.8, 0.25, 4.7, '#b9c0c8'); k.F(px, 19.8, 9.2, 0.3, '#b9c0c8'); k.F(px, 22, 9.2, 0.2, '#b9c0c8');
+    // Counter with a register and a jar of treats.
+    counterRich(k, W - 12, 11, '#2f7a4a', '#e6d3a8');
+    k.rr(W - 10.5, 13, 3.4, 2.6, 0.3, '#2b2b2b'); k.F(W - 10.2, 13.3, 2.8, 1.2, o.lit ? '#8fe3a8' : '#2a4a3a');
+    k.rr(W - 5.2, 13.2, 2.6, 2.4, 0.6, 'rgba(220,235,245,0.75)'); for (let t = 0; t < 4; t++) k.ell(W - 4.6 + (t % 2) * 1.2, 14.2 + (t >> 1) * 0.8, 0.45, 0.25, '#b8743a');
   },
 
   florist(p, W, o) {

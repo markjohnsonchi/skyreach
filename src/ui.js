@@ -1,5 +1,6 @@
 // DOM user interface: top bar, build palette, inspector, side cards, toasts and modals.
-import { TIER2_CATEGORIES, DIFFICULTY, MAIL, MONTH_DAYS, ROOMS, CATEGORIES, TIERS, RENT_LEVELS, SPEEDS, POWER, MAX_CARS, SKY_LOBBY_EVERY, SERVICES, MAX_TIER, MAX_SPEED_LV, SPEED_UPGRADE_RATE, LAND, PARKING_FEES, UTILITY_UPGRADE, utilMult, utilLevel, shuttleLevel, shuttleCutAt, EXTEND_RATE, HOUSEKEEPING, needsNightlyClean, SECURITY, needsPatrol, MAINTENANCE, needsMaintenance, RECEPTION, DECOR_RANGE, DECOR_BONUS, isShaft, stallsOf } from './config.js';
+const MONTH_NAMES_FULL = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+import { SKY_LOBBY_FLOORS, isSkyLobbyFloor, TIER2_CATEGORIES, DIFFICULTY, MAIL, MONTH_DAYS, ROOMS, CATEGORIES, TIERS, RENT_LEVELS, SPEEDS, POWER, MAX_CARS, SKY_LOBBY_EVERY, SERVICES, MAX_TIER, MAX_SPEED_LV, SPEED_UPGRADE_RATE, LAND, PARKING_FEES, UTILITY_UPGRADE, utilMult, utilLevel, shuttleLevel, shuttleCutAt, EXTEND_RATE, HOUSEKEEPING, needsNightlyClean, SECURITY, needsPatrol, MAINTENANCE, needsMaintenance, RECEPTION, DECOR_RANGE, DECOR_BONUS, isShaft, stallsOf } from './config.js';
 import { SCENARIOS } from './scenarios.js';
 import { tierProgress, solarExposed, decorNear, receptionStatus, mailStatus } from './economy.js';
 import { canDemolish, demolish, demolishTile, canExpandLot, expandLot, landCost } from './world.js';
@@ -236,6 +237,7 @@ export class UI {
     const net = t.income - t.expense;
     $('#s-delta').textContent = `today ${net >= 0 ? '+' : ''}${money(net)}`;
     $('#s-clock').textContent = g.clock();
+    $('#s-clock').parentElement.title = `Day ${g.day + 1}, year ${g.year}`;
     $('#s-pop').textContent = g.population().toLocaleString('en-US');
     $('#s-tier').textContent = `${'★'.repeat(Math.min(5, g.tier))}${'☆'.repeat(Math.max(0, 5 - g.tier))}${g.tier >= MAX_TIER ? ' ✦' : ''}`;
     $('#s-tier').title = `Tier ${g.tier}: ${TIERS[g.tier].name}`;
@@ -479,7 +481,7 @@ export class UI {
       if (lv >= def.maxUpgrades) return;
       if (this.game.money < def.cost) return this.toast({ msg: 'Not enough money.', tone: 'bad' });
       this.game.spend('construction', def.cost);
-      e.upgrades = lv + 1;
+      e.upgrades = lv + 1; this.game.points++;   // a skill point per upgrade
       delete e.upgraded;
       this.app.music?.playBuild();
       this.toast({ msg: `Shuttle line ${e.upgrades + 1} added: parking demand cut by ${Math.round(shuttleCutAt(e.upgrades) * 100)}%.`, tone: 'good' });
@@ -491,7 +493,7 @@ export class UI {
       if (lv >= 5) return;
       if (this.game.money < cost) return this.toast({ msg: 'Not enough money.', tone: 'bad' });
       this.game.spend('construction', cost);
-      e.upgrades = lv + 1;
+      e.upgrades = lv + 1; this.game.points++;
       this.game.dirty = true;
       this.app.music?.playBuild();
       this.toast({ msg: `Mailroom upgraded (${e.upgrades}/5): ${MAIL.base + MAIL.perUpgrade * e.upgrades} mailboxes.`, tone: 'good' });
@@ -503,7 +505,7 @@ export class UI {
       if (e.upgrades) return;
       if (this.game.money < cost) return this.toast({ msg: 'Not enough money.', tone: 'bad' });
       this.game.spend('construction', cost);
-      e.upgrades = 1;
+      e.upgrades = 1; this.game.points++;
       this.game.dirty = true;
       this.app.music?.playBuild();
       this.toast({ msg: def.kind === 'clinic' ? 'Second patient bay open: the clinic now treats 50% more people.' : 'Second truck bay open: the Recycling Center now handles 50% more.', tone: 'good' });
@@ -515,7 +517,7 @@ export class UI {
       if (lv >= UTILITY_UPGRADE.max) return;
       if (this.game.money < cost) return this.toast({ msg: 'Not enough money.', tone: 'bad' });
       this.game.spend('construction', cost);
-      e.upgrades = lv + 1;
+      e.upgrades = lv + 1; this.game.points++;
       delete e.upgraded;
       this.app.music?.playBuild();
       this.toast({ msg: `${def.name} upgraded (${e.upgrades}/${UTILITY_UPGRADE.max}): ${Math.round(utilMult(e) * 100)}% of its base capacity.`, tone: 'good' });
@@ -544,8 +546,8 @@ export class UI {
       ${d.etype === 'express' ? '' : `<div class="row" style="margin-top:0"><button class="btn" data-z="all">All</button><button class="btn" data-z="lobbies">Lobbies only</button><button class="btn" data-z="odd">Odd</button><button class="btn" data-z="even">Even</button></div>`}
       <div class="floors" data-i="floors"></div>
       <div class="sub" style="margin-top:6px">${d.etype === 'express'
-        ? `Express cars only stop at the ground lobby, sky lobbies (every ${SKY_LOBBY_EVERY} floors) and basements.`
-        : 'People change vehicles at most twice per trip. Put sky lobbies every 15 floors and zone shafts around them.'}</div>
+        ? `Express cars only stop at the ground lobby, sky lobbies (floors ${SKY_LOBBY_FLOORS.join(', ')}) and basements.`
+        : 'People change vehicles at most twice per trip. Put sky lobbies on floors 20, 30, 40 … and zone shafts around them.'}</div>
       <div class="row"><button class="btn danger" data-i="demolish">Demolish</button></div>`;
     const floors = el.querySelector('[data-i=floors]');
     let fh = '';
@@ -561,7 +563,7 @@ export class UI {
     };
     el.querySelectorAll('[data-z]').forEach((b) => (b.onclick = () => {
       const z = b.dataset.z;
-      const lobby = (f) => f <= 0 || f % SKY_LOBBY_EVERY === 0;
+      const lobby = (f) => f <= 1 || isSkyLobbyFloor(f);
       this.setServed(s, (f) => f === s.floor || f === s.top || z === 'all' || (z === 'odd' && (f % 2 !== 0 || lobby(f))) ||
         (z === 'even' && (f % 2 === 0 || lobby(f))) || (z === 'lobbies' && lobby(f)));
     }));
@@ -695,7 +697,8 @@ export class UI {
     const el = $('#servicescard');
     let html = `<h5 style="margin-top:0">Services</h5>`;
     for (const [k, sv] of Object.entries(g.services || {})) {
-      const pct = Math.round(sv.coverage * 100);
+      const pct = Math.round(sv.coverage * 100), early = SERVICES[k].minTier && g.tier < SERVICES[k].minTier;
+      if (early) { html += `<div class="kv"><span>${sv.label}</span><b style="color:var(--muted)">not needed until Tier ${SERVICES[k].minTier}</b></div>`; continue; }
       const state = SERVICES[k].perStall ? (sv.need === 0 ? 'no demand yet' : `${pct}% · ${sv.units} spaces for ${sv.need} needed`)
         : sv.need === 0 ? `not needed yet (${SERVICES[k].from}+ people)` : `${pct}% · ${sv.units} × ${ROOMS[SERVICES[k].room].name}`;
       html += `<div class="kv"><span>${sv.label}</span><b style="color:${sv.need === 0 ? 'var(--muted)' : pct >= 100 ? 'var(--good)' : pct >= 60 ? 'var(--warn)' : 'var(--bad)'}">${state}</b></div>`;
@@ -715,7 +718,8 @@ export class UI {
     }
     const hkCap = hk * HOUSEKEEPING.perDay, secCap = sec * SECURITY.perNight;
     html += `<div class="kv"><span>Housekeeping (nightly)</span><b style="color:${overdue || hkCap < nightly ? 'var(--bad)' : 'var(--good)'}">${hk} staff · ${hkCap} cleans for ${nightly} rooms${overdue ? ` · ${overdue} missed` : ''}</b></div>`;
-    html += `<div class="kv"><span>Security (nightly)</span><b style="color:${unsecured || secCap < patrols ? 'var(--bad)' : 'var(--good)'}">${sec} officers · ${secCap} patrols for ${patrols} spaces${unsecured ? ` · ${unsecured} missed` : ''}</b></div>`;
+    html += g.tier < 2 ? `<div class="kv"><span>Security (nightly)</span><b style="color:var(--muted)">not needed until Tier 2</b></div>`
+      : `<div class="kv"><span>Security (nightly)</span><b style="color:${unsecured || secCap < patrols ? 'var(--bad)' : 'var(--good)'}">${sec} officers · ${secCap} patrols for ${patrols} spaces${unsecured ? ` · ${unsecured} missed` : ''}</b></div>`;
     const mst = mailStatus(g);
     if (mst.need || mst.cap) html += `<div class="kv"><span>Mail</span><b style="color:${mst.cap >= mst.need ? 'var(--good)' : mst.cap ? 'var(--warn)' : 'var(--bad)'}">${mst.cap} mailboxes for ${mst.need} units</b></div>`;
     const rs = receptionStatus(g);
@@ -778,7 +782,7 @@ export class UI {
     if (lv >= MAX_SPEED_LV) { this.toast({ msg: 'This elevator is already at top speed.', tone: 'warn' }); return false; }
     if (this.game.money < cost) { this.toast({ msg: 'Not enough money.', tone: 'bad' }); return false; }
     this.game.spend('construction', cost);
-    s.speedLv = lv + 1;
+    s.speedLv = lv + 1; this.game.points++;
     invalidateRoutes(this.game);
     this.toast({ msg: `${ROOMS[s.type].name} speed upgraded to ${Math.round(speedOf(s) * 100)}%.`, tone: 'good' });
     this.refreshInspector();
@@ -864,6 +868,7 @@ export class UI {
     setTimeout(() => el.classList.add('fade'), n.tone === 'tier' || n.tone === 'win' ? 8000 : 4500);
     setTimeout(() => el.remove(), n.tone === 'tier' || n.tone === 'win' ? 8700 : 5200);
     if (n.tone === 'win') this.showWin();
+    if (n.tierUp) this.showTierUp(n.tierUp);
   }
 
   // ---------- modals ----------
@@ -1103,7 +1108,7 @@ export class UI {
     const sum = (m, list) => (m ? list.reduce((n, c) => n + (m[c] || 0), 0) : null);
     const total = (name, list, cls) => `<tr class="sub"><td>${name}</td>${cols.map((m) => `<td>${m ? `<b class="${cls}">${money(Math.abs(sum(m, list)))}</b>` : '<span class="na">n/a</span>'}</td>`).join('')}</tr>`;
     const dayOfMonth = (g.day % MONTH_DAYS) + 1;
-    const mName = (k) => `Month ${k + 1}`;
+    const mName = (k) => `${MONTH_NAMES_FULL[k % 12]} (year ${Math.floor(k / 12) + 1})`;
     const head = `<tr><th></th><th>This month<small>${mName(L.month)} · day ${dayOfMonth}/${MONTH_DAYS} · live</small></th><th>Last month<small>${L.prev[0] ? mName(L.prev[0].month) : '—'}</small></th><th>Month before<small>${L.prev[1] ? mName(L.prev[1].month) : '—'}</small></th></tr>`;
     let rows = `<tr class="sec"><td colspan="4">Revenues</td></tr>` + REV.map(line).join('') + total('Total revenues', REV, 'pos');
     rows += `<tr class="sec"><td colspan="4">Expenses</td></tr>` + EXP.map(line).join('') + total('Total expenses', EXP, 'neg');
@@ -1166,6 +1171,41 @@ export class UI {
     this.openModal(`<h2>Messages</h2><div class="log">${items || '<span style="color:var(--muted)">Nothing yet.</span>'}</div>
       <div class="row" style="margin-top:16px"><button class="btn primary" data-a="close">Close</button></div>`);
     $('#modal .modal-body').onclick = (e) => { if (e.target.closest('[data-a=close]')) this.closeModal(); };
+  }
+
+  // Rooms a tier opens up: those first buildable at this tier, plus (at Tier 2) everything in the sections that open then.
+  static unlockedAt(tier) {
+    const seen = new Set(), out = [];
+    for (const [k, d] of Object.entries(ROOMS)) {
+      if (d.variantOf || d.hidden) continue;
+      const opens = d.tier === tier || (tier === 2 && d.tier < 2 && TIER2_CATEGORIES.has(d.cat));
+      if (!opens) continue;
+      const name = d.groupName || d.name;
+      if (seen.has(name)) continue;
+      seen.add(name); out.push([k, name, d.cat]);
+    }
+    return out;
+  }
+
+  // A big centred banner for each new tier, with picture tiles of the rooms it unlocks.
+  showTierUp(tier) {
+    const t = TIERS[tier], prev = TIERS[tier - 1];
+    if (!t) return;
+    const rooms = UI.unlockedAt(tier);
+    const extras = [];
+    if (prev && t.maxFloor > prev.maxFloor) extras.push(`Build up to floor ${t.maxFloor}`);
+    if (prev && t.minFloor < prev.minFloor) extras.push(`Dig down to B${-t.minFloor}`);
+    if (tier === 2) extras.push('New build sections: ' + CATEGORIES.filter((c) => TIER2_CATEGORIES.has(c)).join(', '));
+    const tiles = rooms.map(([k, name, cat]) => `<div class="tu-room"><canvas width="200" height="120" data-tile="${k}"></canvas><b>${esc(name)}</b><span>${esc(cat)}</span></div>`).join('');
+    this.openModal(`<div class="tu-burst" aria-hidden="true"></div>
+      <div class="tu-stars">${'★'.repeat(Math.min(5, tier))}${'☆'.repeat(Math.max(0, 5 - tier))}</div>
+      <h1>Congratulations!</h1>
+      <p class="tu-sub">Your tower reached <b>Tier ${tier}: ${esc(t.name)}</b></p>
+      ${extras.length ? `<ul class="tu-extras">${extras.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
+      ${rooms.length ? `<h3>Now unlocked</h3><div class="tu-rooms">${tiles}</div>` : ''}
+      <div class="row" style="justify-content:center"><button class="btn primary" data-a="ok">Keep building</button></div>`, 'tierup');
+    for (const c of document.querySelectorAll('#modal canvas[data-tile]')) drawTilePreview(c, c.dataset.tile);
+    $('#modal .modal-body').onclick = (e) => { if (e.target.closest('[data-a=ok]')) this.closeModal(); };
   }
 
   showWin() {

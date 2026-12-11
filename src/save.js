@@ -56,6 +56,7 @@ export function deserialize(json) {
       e.queues = {};
     } else {
       Object.assign(e, { customers: 0, guests: 0, powered: true, reasons: [] });
+      if (e.leased || e.salePrice) e.everLeased = true;   // older saves: already-let spaces have had their first-lease point
     }
     game.entities.set(e.id, e);
     if (PEDESTRIAN.has(e.type) || isShaft(e)) continue;   // overlays: not in the grid

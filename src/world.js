@@ -1,5 +1,5 @@
 // The building grid: occupancy, placement rules, construction and demolition.
-import { RENTABLE_KINDS, ROOMS, TIERS, SKY_LOBBY_EVERY, LEASABLE, isShaft, SHAFT_TYPES, PEDESTRIAN, EXTEND_RATE, LAND, isLobbyType, isCarvable } from './config.js';
+import { SKY_LOBBY_FLOORS, isSkyLobbyFloor, RENTABLE_KINDS, ROOMS, TIERS, SKY_LOBBY_EVERY, LEASABLE, isShaft, SHAFT_TYPES, PEDESTRIAN, EXTEND_RATE, LAND, isLobbyType, isCarvable } from './config.js';
 import { newCar, invalidateRoutes, ejectShaft, defaultServed } from './transit.js';
 import { evictRoom, spawnStaff } from './agents.js';
 
@@ -151,12 +151,13 @@ export function checkPlacement(game, type, floor, x, w, top = floor) {
     for (const e of game.entities.values())
       if (PEDESTRIAN.has(e.type) && e.floor + 1 >= lo && e.floor <= hi && x < e.x + e.w && x + w > e.x) return fail('Blocked by stairs/escalator');
   } else {
-    // Rooms may be built over blank floor (it is replaced); floor panels cannot be laid over each other.
-    for (let f = lo; f <= hi; f++) if (!spanEmpty(game, f, x, w, false, def.kind !== 'floor')) return fail('Space is occupied');
+    // Rooms and floor panels may be built over any floor panel: the old one is replaced.
+    for (let f = lo; f <= hi; f++) if (!spanEmpty(game, f, x, w, false, true)) return fail('Space is occupied');
   }
 
-  if (def.placement === 'lobby' && !(floor === 0 || (floor > 0 && floor % SKY_LOBBY_EVERY === 0)))
-    return fail(`Lobbies go on the ground floor or every ${SKY_LOBBY_EVERY}th floor`);
+  if (def.placement === 'lobby' && !(lo >= 0 && hi <= 1))
+    return fail(def.floors > 1 ? 'The grand lobby spans the ground floor and floor 1' : 'Lobbies go on the ground floor or floor 1');
+  if (def.placement === 'sky' && !isSkyLobbyFloor(floor)) return fail(`Sky lobbies go on floors ${SKY_LOBBY_FLOORS.join(', ')}`);
   if (def.placement === 'basement' && hi >= 0) return fail(def.floors > 1 ? `Basement only (both of its ${def.floors} floors)` : 'Basement only');
   if (def.placement === 'low' && floor > 0) return fail('Ground floor or basement only');
   if (def.truckAccess) {
@@ -253,7 +254,7 @@ export function place(game, type, floor, x, w, top = floor, { free = false } = {
     Object.assign(ent, { leased: false, rentLevel: 1, sat: 70, unhappy: 0, powered: true, dirty: false, pests: false,
       fire: false, damaged: false, customers: 0, revenueToday: 0, outageMin: 0, reasons: [] });
   }
-  if (!SHAFT_TYPES.has(type) && !PEDESTRIAN.has(type) && def.kind !== 'floor') for (let f = lo; f <= hi; f++) carveLobby(game, f, x, ent.w, true);
+  if (!SHAFT_TYPES.has(type) && !PEDESTRIAN.has(type)) for (let f = lo; f <= hi; f++) carveLobby(game, f, x, ent.w, true);
   game.entities.set(ent.id, ent);
   if (!PEDESTRIAN.has(type)) setCells(game, ent, ent.id);
   const merged = mergeAdjacent(game, ent);

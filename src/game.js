@@ -1,5 +1,5 @@
 // Game state and the per-tick simulation pipeline. No DOM access here, so it runs headless in tests.
-import { POINTS, TICKS_PER_DAY, START_MINUTE, POWER, DAY_NAMES } from './config.js';
+import { POINTS, TICKS_PER_DAY, START_MINUTE, POWER, DAY_NAMES, MONTH_NAMES, MONTH_DAYS } from './config.js';
 import { Rng } from './rng.js';
 import { scenarioById } from './scenarios.js';
 import { tickAgents } from './agents.js';
@@ -78,8 +78,8 @@ export class Game {
     this.ledger.cur[cat] = (this.ledger.cur[cat] || 0) - amt;
   }
 
-  notify(msg, tone = 'info') {
-    const n = { msg, tone, tick: this.tick };
+  notify(msg, tone = 'info', extra = null) {
+    const n = { msg, tone, tick: this.tick, ...extra };
     this.notifications.push(n);
     if (this.notifications.length > 100) this.notifications.shift();
     for (const l of this.listeners) l(n);
@@ -135,8 +135,11 @@ export class Game {
 
   get day() { return Math.floor(this.tick / TICKS_PER_DAY); }
   get minuteOfDay() { return this.tick % TICKS_PER_DAY; }
+  get month() { return Math.floor(this.day / MONTH_DAYS) % 12; }          // 0 = January … 11 = December
+  get year() { return Math.floor(this.day / (MONTH_DAYS * 12)) + 1; }
+  get isDecember() { return this.month === 11; }                          // Christmas decorations go up
   clock() {
     const m = this.minuteOfDay;
-    return `${DAY_NAMES[this.day % 7]} · Day ${this.day + 1} · ${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+    return `${DAY_NAMES[this.day % 7]} · ${MONTH_NAMES[this.month]} ${(this.day % MONTH_DAYS) + 1} · ${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
   }
 }

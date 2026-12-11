@@ -31,7 +31,7 @@ export const SCENARIOS = [
   },
   {
     id: 'sandbox', name: 'Sandbox', tag: 'Free build',
-    desc: 'Tier 5 unlocked and a wide lot: build whatever you like, Sky Spire included. Choose Easy, Standard or Hard.',
+    desc: 'A wide lot and no goals: start at Tier 1 and grow your tower all the way to the Sky Spire. Choose Easy, Standard or Hard.',
     money: 25_000_000, lotWidth: 160, tier: 5,
     goals: [],
   },

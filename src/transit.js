@@ -1,6 +1,6 @@
 // Vertical transport: route planning across stairs, escalators and elevators, plus the elevator car controller.
 import {
-  ROOMS, CAR_SPEED, DOOR_TICKS, ELEV_SUBSTEPS, SKY_LOBBY_EVERY, TICKS_PER_DAY,
+  ROOMS, CAR_SPEED, DOOR_TICKS, ELEV_SUBSTEPS, SKY_LOBBY_EVERY, isSkyLobbyFloor, TICKS_PER_DAY,
   MAX_STAIR_RUN, MAX_ESCALATOR_RUN, MAX_VEHICLE_LEGS, isShaft,
 } from './config.js';
 import { reroute } from './agents.js';
@@ -21,7 +21,7 @@ export const speedOf = (s) => ROOMS[s.type].speed * (1 + 0.25 * (s.speedLv || 0)
 
 // Express cars only open their doors at lobby floors (ground, sky lobbies) and in the basement.
 export function canStop(s, f) {
-  return ROOMS[s.type].etype !== 'express' || f <= 0 || f % SKY_LOBBY_EVERY === 0;
+  return ROOMS[s.type].etype !== 'express' || f <= 0 || isSkyLobbyFloor(f);
 }
 
 export function defaultServed(type, lo, hi) {

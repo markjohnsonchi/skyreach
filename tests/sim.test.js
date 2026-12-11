@@ -4,10 +4,10 @@ import { buildDemo } from '../src/demo.js';
 import { place, checkPlacement, demolish, demolishTile, canDemolish, entityAt, expandLot, cellAt } from '../src/world.js';
 import { findRoute } from '../src/transit.js';
 import { serialize, deserialize } from '../src/save.js';
-import { TICKS_PER_DAY, ROOMS, UTILITY_UPGRADE, shuttleCutAt } from '../src/config.js';
+import { TICKS_PER_DAY, ROOMS, TIERS, UTILITY_UPGRADE, shuttleCutAt } from '../src/config.js';
 import { ignite, startBombThreat, respondToThreat, disasterGap, BOMB } from '../src/events.js';
 import { staffCount, hireStaff, dismissStaff, useRestroom, spawnTenants, planDay, spawnGuests, CHECKIN_TICKS } from '../src/agents.js';
-import { computeServices, refreshVenues, parkCars, decorNear, hourly, mailStatus, tierProgress, checkTier } from '../src/economy.js';
+import { computeServices, refreshVenues, parkCars, decorNear, hourly, mailStatus, tierProgress, checkTier, firstOccupied } from '../src/economy.js';
 
 const log = globalThis.print || console.log;
 let failures = 0;
@@ -55,7 +55,6 @@ test('blank floor: corridor, built over, bulldozed tile by tile; demolished room
   const off = place(g, 'office', 1, 12, 9);
   assert(off, 'office built over blank floor');
   assert(JSON.stringify(floors()) === '[[0,10],[11,1],[21,9]]', 'floor kept outside the office: ' + JSON.stringify(floors()));
-  assert(!checkPlacement(g, 'floorpanel', 1, 0, 3).ok, 'floor cannot be laid over floor');
   // Demolishing a room turns its footprint back into blank floor (merging with neighbours), even with a room above.
   place(g, 'floorpanel', 2, 12, 9);
   place(g, 'office', 2, 12, 9);
@@ -65,6 +64,10 @@ test('blank floor: corridor, built over, bulldozed tile by tile; demolished room
   // A floor tile with a room on top cannot be pulled out from under it.
   const under = entityAt(g, 1, 15);
   assert(!demolishTile(g, under, 15), 'tile under a room stays');
+  // Floors replace each other: a planter walk laid over part of the blank floor takes those tiles over.
+  assert(place(g, 'decorplants', 1, 0, 3), 'a decorative floor can be laid over blank floor');
+  assert(entityAt(g, 1, 1).type === 'decorplants' && entityAt(g, 1, 4).type === 'floorpanel', 'only the covered tiles change');
+  assert(place(g, 'floorpanel', 1, 0, 3) && entityAt(g, 1, 1).type === 'floorpanel', 'and blank floor can go back over it');
 });
 
 test('elevators run in front of rooms without breaking up the floor', () => {
@@ -705,11 +708,11 @@ test('express elevators stop only at lobby floors; standard max 30 floors', () =
   place(g, 'lobby', 0, 0, 40);
   utilities(g, 0);
   assert(!checkPlacement(g, 'elevator', 0, 10, 4, 30).ok, 'standard elevator spanning 31 floors refused');
-  for (let f = 1; f <= 30; f++) place(g, f % 15 === 0 ? 'lobby' : 'office', f, 0, f % 15 === 0 ? 40 : 9);
+  for (let f = 1; f <= 30; f++) place(g, f === 20 || f === 30 ? 'skylobby' : 'office', f, 0, f === 20 || f === 30 ? 40 : 9);
   const ex = place(g, 'express', 0, 20, 6, 30);
   assert(ex, 'express placed');
   const stops = Object.entries(ex.served).filter(([, v]) => v).map(([f]) => +f).sort((a, b) => a - b);
-  assert(JSON.stringify(stops) === '[0,15,30]', 'express stops ' + JSON.stringify(stops));
+  assert(JSON.stringify(stops) === '[0,20,30]', 'express stops ' + JSON.stringify(stops));
   assert(findRoute(g, 0, 30)?.[0]?.kind === 'elev', 'express used to reach floor 30');
 });
 
@@ -876,7 +879,7 @@ test('bomb threat: security finds it, the squad clears it, or it detonates and s
   d.difficulty = 'standard'; assert(disasterGap(d) === 1080, 'standard: three years');
 });
 
-test('skill points: $1,000 earned, satisfied hours, new rentable spaces; tier 2 needs 250 people and 200 points', () => {
+test('skill points: $1,000 earned, satisfied hours, new rentable spaces; tier 2 needs 250 people and 1,000 points', () => {
   const g = new Game('climb', 72);
   const p0 = g.points;
   g.earn('rent', 2500);
@@ -888,11 +891,60 @@ test('skill points: $1,000 earned, satisfied hours, new rentable spaces; tier 2 
   place(g, 'office', 1, 0, 9);
   assert(g.points === before + 1, 'a new rentable space: +1 point');
   g.avgSat = 80; g._pop = 10; g._popKey = g.tick * 1e6 + g.agents.length;
-  const b2 = g.points; hourly(g);
-  assert(g.points >= b2 + 1, 'an hour above 75% satisfaction: +1 point');
+  g.avgSat = 78; const b2 = g.points; hourly(g);
+  assert(g.points === b2 + 1, `an hour at 78% satisfaction: +1 point (${g.points - b2})`);
+  g.avgSat = 85; const b2b = g.points; hourly(g);
+  assert(g.points === b2b + 2, `an hour above 80% satisfaction: +2 points (${g.points - b2b})`);
+  const office = [...g.entities.values()].find((e) => e.type === 'office');
+  const b3 = g.points; firstOccupied(g, office); firstOccupied(g, office);
+  assert(g.points === b3 + 1, 'first lease: +1 point, and only once per space');
+  const hub = place(g, 'maintenance', 1, 12, ROOMS.maintenance.w, 1, { free: true });
+  const b4 = g.points; hireStaff(g, hub);
+  assert(g.points === b4 + 1, 'hiring up to a new staff level is an upgrade: +1 point');
+  dismissStaff(g, hub); hireStaff(g, hub);
+  assert(g.points === b4 + 1, 'dismissing and rehiring to the same level earns nothing more');
   const prog = tierProgress(g, 2);
-  assert(prog.items.some((i) => i.label === '200 skill points') && prog.items.some((i) => i.label === 'Population 250'), 'tier 2 asks for 250 people and 200 points');
+  assert(prog.items.some((i) => i.label === '1,000 skill points') && prog.items.some((i) => i.label === 'Population 250'), 'tier 2 asks for 250 people and 1,000 points');
   assert(tierProgress(g, 3).items.some((i) => i.label === '10,000 skill points'), 'tier 3 asks for 10,000 points');
+  // Reaching a tier sends a notification carrying the new tier, which opens the congratulations banner.
+  const seen = []; g.listeners.add((n) => seen.push(n));
+  g.points = 1000; g.population = () => 250;
+  checkTier(g);
+  assert(g.tier === 2 && seen.some((n) => n.tierUp === 2), 'tier 2 reached with a tierUp notification');
+});
+
+test('tier 1: no security patrols and no parking penalty until tier 2', () => {
+  const g = new Game('climb', 73);
+  assert(g.tier === 1, 'starts at tier 1');
+  place(g, 'lobby', 0, 0, 40); utilities(g, 0);
+  const o = place(g, 'office', 1, 0, 9); o.leased = true;
+  for (let i = 0; i < 1440; i++) g.step();
+  assert(!o.unsecured && !o.reasons.some(([r]) => r === 'No security patrol last night'), 'no patrol penalty at tier 1');
+  assert(!o.reasons.some(([r]) => /parking/i.test(r)), 'no parking penalty at tier 1');
+});
+
+test('lobbies: ground floor and floor 1 only; sky lobbies on floors 20, 30 … 90 from Tier 3', () => {
+  const g = new Game('sandbox', 74);
+  assert(checkPlacement(g, 'lobby', 0, 0, 20).ok, 'lobby on the ground floor');
+  place(g, 'lobby', 0, 0, 20);
+  assert(checkPlacement(g, 'lobby', 1, 0, 20).ok, 'and on floor 1 (it needs support underneath)');
+  assert(!checkPlacement(g, 'lobby', 2, 0, 20).ok && !checkPlacement(g, 'lobby', 15, 0, 20).ok, 'not on floor 2 or the old floor 15');
+  assert(checkPlacement(g, 'lobby2', 0, 30, 20).ok, 'grand lobby on floors 0–1');
+  for (const f of [20, 30, 40, 50, 60, 70, 80, 90]) { const c = checkPlacement(g, 'skylobby', f, 0, 20); assert(c.ok || !/Sky lobbies go/.test(c.reason || c.msg || ''), `sky lobby allowed on floor ${f}`); }
+  for (const f of [0, 15, 25]) assert(!checkPlacement(g, 'skylobby', f, 0, 20).ok, `sky lobby refused on floor ${f}`);
+  g.tier = 2;
+  assert(!checkPlacement(g, 'skylobby', 20, 0, 20).ok, 'sky lobby needs Tier 3');
+  assert(ROOMS.skylobby.tier === 3 && ROOMS.salon.tier === 3 && ROOMS.petshop.tier === 3 && ROOMS.bank.tier === 3 && ROOMS.finedining.tier === 3, 'Tier 3 unlocks');
+});
+
+test('calendar: 30-day months from January; December is days 331–360 of each year', () => {
+  const g = new Game('climb', 75);
+  const at = (d) => { g.tick = d * TICKS_PER_DAY + 600; return g; };
+  assert(at(0).month === 0 && !g.isDecember && /Jan 1/.test(g.clock()), 'day 1 is 1 January: ' + g.clock());
+  assert(!at(329).isDecember, 'day 330 is still November');
+  assert(at(330).isDecember && /Dec 1/.test(g.clock()), 'day 331 is 1 December: ' + g.clock());
+  assert(at(359).isDecember && !at(360).isDecember && at(360).year === 2, 'December ends the year');
+  assert(at(690).isDecember, 'December comes round again in year 2');
 });
 
 test('condos sell once; unhappy owners force a buyback', () => {
@@ -966,7 +1018,7 @@ test('Lobby - 2 FLR spans two floors, supports rooms above and is carved by elev
   assert(place(g, 'elevator', 0, 30, 4, 4), 'elevator runs in front of both floors of the lobby');
   const pieces = ents(g, 'lobby2');
   assert(pieces.length === 1 && pieces[0].top === 1, 'lobby stays one double-height piece');
-  assert(!checkPlacement(g, 'lobby2', 3, 60, 10).ok, 'only on ground or sky-lobby floors');
+  assert(!checkPlacement(g, 'lobby2', 3, 60, 10).ok && !checkPlacement(g, 'lobby2', 1, 60, 10).ok, 'only on the ground floor (covering floors 0–1)');
   const d = deserialize(serialize(g));
   assert(ents(d, 'lobby2').every((p) => p.top === 1), 'survives save/load');
 });
