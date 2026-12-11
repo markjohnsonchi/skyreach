@@ -834,54 +834,79 @@ const ROOM_ART = {
   // Parking ramp seen head-on: the left lane climbs away (up), the right lane drops away (down).
   // The street-level ramp (B1) also has a barrier gate and pay station on its up lane.
   ramp(p, W, o) {
-    // The ramps form one helix running through every parking level. Seen from the side, each level shows one
-    // full turn round a central concrete core: the near half-turn (the up lane) climbs left to right in front of
-    // the core to mid-height, and the far half-turn (the down lane) continues behind it, right to left, up to the
-    // level above. Stacked ramps therefore join into one continuous spiral.
-    const { r, box, c, S } = p;
-    shell(p, W, '#8e8a82', { floor: '#4e4b45', wainscot: false, texture: false });
+    // Seen head-on: two curved tunnel lanes either side of a round concrete pier. The left lane's road climbs and
+    // curves away out of sight (up to the level above); the right lane's ceiling sweeps down as the road curves
+    // away below (down to the level beneath). Dark walls with lit vertical strips recede round each curve.
+    const { r, c, S } = p;
+    shell(p, W, '#7c7f86', { floor: '#3f4248', wainscot: false, texture: false });
     const poly = (pts, col) => { c.fillStyle = col; c.beginPath(); pts.forEach(([x, y], i) => (i ? c.lineTo(x * S, y * S) : c.moveTo(x * S, y * S))); c.closePath(); c.fill(); };
     const grad = (x0, y0, x1, y1, stops) => { const g = c.createLinearGradient(x0 * S, y0 * S, x1 * S, y1 * S); for (const [k, col] of stops) g.addColorStop(k, col); return g; };
-    const mid = W / 2, yb = 24.5, top = 3.5, ym = (top + yb) / 2, xl = 4, xr = W - 4;
-    // Dark interior of the ramp well.
-    r(3, top, W - 6, yb - top, '#232428');
-    const slab = 2.6, par = 2.2;   // slab edge depth and parapet height
-    // A sloping half-turn from (x0, y0) to (x1, y1): concrete slab edge with a parapet wall on top.
-    const turn = (x0, y0, x1, y1, shadeK, label) => {
-      const sl = shadeK;
-      poly([[x0, y0 - par], [x1, y1 - par], [x1, y1], [x0, y0]], grad(0, 0, W, 0, [[0, shade('#b9b3a6', sl)], [1, shade('#a39d90', sl)]]));   // parapet
-      poly([[x0, y0], [x1, y1], [x1, y1 + slab], [x0, y0 + slab]], shade('#6e6a62', sl));                                                 // slab edge
-      poly([[x0, y0 + slab], [x1, y1 + slab], [x1, y1 + slab + 0.6], [x0, y0 + slab + 0.6]], 'rgba(0,0,0,0.35)');                       // shadow under
-      poly([[x0, y0 - par], [x1, y1 - par], [x1, y1 - par + 0.35], [x0, y0 - par + 0.35]], shade('#d8d2c4', sl));                        // cap
-      // Yellow safety stripe and painted direction chevrons along the parapet.
-      poly([[x0, y0 - 0.9], [x1, y1 - 0.9], [x1, y1 - 0.5], [x0, y0 - 0.5]], shade('#f2c230', sl));
-      c.save();
-      const lt = 0.24;   // label sits a quarter of the way along, clear of the core
-      c.translate((x0 + (x1 - x0) * lt) * S, (y0 + (y1 - y0) * lt - par / 2 - 0.6) * S);
-      c.rotate(x1 >= x0 ? Math.atan2(y1 - y0, x1 - x0) : Math.atan2(y0 - y1, x0 - x1));   // keep text upright
-      c.fillStyle = shade('#2b2b2b', sl); c.font = `800 ${1.75 * S}px Inter, system-ui, sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle';
-      c.fillText(label, 0, 0);
-      c.restore();
+    const mid = W / 2, yb = 24.5, top = 3.5, pr = 9;            // pier half-width
+    const L0 = 2, L1 = mid - pr, R0 = mid + pr, R1 = W - 6;     // lane extents
+    const strip = o.lit ? '#bfe8cf' : '#7d9a88';
+    // Tunnel walls: dark, with vertical light strips that bunch up as the wall curves away.
+    const walls = (x0, x1, towards) => {
+      c.fillStyle = grad(x0, 0, x1, 0, towards > 0 ? [[0, '#3b3e44'], [1, '#1f2125']] : [[0, '#1f2125'], [1, '#3b3e44']]);
+      c.fillRect(x0 * S, top * S, (x1 - x0) * S, (yb - top) * S);
+      for (let k = 0; k < 9; k++) {
+        const t = Math.pow(k / 9, 1.6), x = towards > 0 ? x0 + 2 + t * (x1 - x0 - 4) : x1 - 2 - t * (x1 - x0 - 4);
+        const h = (yb - top) * (0.55 - 0.25 * t), yc = (top + yb) / 2 - 1;
+        r(x, yc - h / 2, 0.5 - 0.25 * t, h, strip);
+        r(x - 0.6, yc - h / 2, 1.7 - 0.6 * t, h, `rgba(190,232,207,${o.lit ? 0.12 : 0.05})`);
+        r(x + 0.8, top + 0.5, 0.25, yb - top - 1, 'rgba(0,0,0,0.25)');                                   // panel seam
+      }
     };
-    // Far half-turn (behind the core): the down lane, from mid-height on the right up to the level above on the left.
-    turn(xr, ym, xl, top + par + 0.4, -0.3, o.gate ? '‹‹  DOWN  ‹‹' : '‹‹  DOWN  ‹‹');
-    // Central concrete core, shaded like a cylinder, with the P sign.
-    c.fillStyle = grad(mid - 7, 0, mid + 7, 0, [[0, '#6f6b63'], [0.3, '#bdb7aa'], [0.55, '#a49e91'], [1, '#5f5b54']]);
-    c.fillRect((mid - 7) * S, top * S, 14 * S, (yb - top) * S);
-    for (let y = top + 3; y < yb; y += 3.5) r(mid - 7, y, 14, 0.25, 'rgba(0,0,0,0.18)');     // pour lines
-    r(mid - 3, 5.2, 6, 5.5, '#2f6fe4'); r(mid - 1.4, 6, 0.9, 3.9, '#fff'); r(mid - 0.5, 6, 1.5, 0.8, '#fff'); r(mid - 0.5, 7.6, 1.5, 0.8, '#fff'); r(mid + 0.8, 6.4, 0.6, 1.4, '#fff');
-    // Near half-turn (in front of the core): the up lane, from this floor on the left to mid-height on the right.
-    turn(xl, yb - 0.2, xr, ym + par + 0.4, 0, o.gate ? '»»  EXIT  »»' : '»»  UP  »»');
-    // Side walls framing the well.
-    r(0, top, 3, yb - top, '#7d7970'); r(W - 3, top, 3, yb - top, '#7d7970');
-    r(2.6, top, 0.4, yb - top, '#5b5850'); r(W - 3, top, 0.4, yb - top, '#5b5850');
-    if (o.lit) for (const x of [mid - 18, mid + 18]) { r(x - 2, top + 0.2, 4, 0.6, '#ffe7a3'); r(x - 3, top + 0.8, 6, 2.5, 'rgba(255,231,163,0.12)'); }
+    walls(L0, L1, -1);   // left lane recedes toward the outer (left) side
+    walls(R0, R1, 1);    // right lane recedes toward the outer (right) side
+    // UP lane: the road surface rises and curves away toward the left wall.
+    c.fillStyle = grad(0, yb, 0, yb - 11, [[0, '#9a9da3'], [1, '#c9ccd1']]);
+    c.beginPath(); c.moveTo(L1 * S, yb * S); c.lineTo(L0 * S, yb * S); c.lineTo(L0 * S, (yb - 10.5) * S);
+    c.quadraticCurveTo((L0 + (L1 - L0) * 0.45) * S, (yb - 6.8) * S, L1 * S, (yb - 1.2) * S); c.closePath(); c.fill();
+    c.strokeStyle = 'rgba(255,255,255,0.35)'; c.lineWidth = 0.3 * S;
+    c.beginPath(); c.moveTo(L0 * S, (yb - 10.5) * S); c.quadraticCurveTo((L0 + (L1 - L0) * 0.45) * S, (yb - 6.8) * S, L1 * S, (yb - 1.2) * S); c.stroke();
+    c.setLineDash([1.2 * S, 1 * S]); c.strokeStyle = '#f2c230'; c.lineWidth = 0.4 * S;
+    c.beginPath(); c.moveTo(L0 * S, (yb - 5) * S); c.quadraticCurveTo((L0 + (L1 - L0) * 0.5) * S, (yb - 2.6) * S, L1 * S, (yb - 0.4) * S); c.stroke(); c.setLineDash([]);
+    // DOWN lane: a pale ceiling sweeps down toward the far wall as the road drops away below.
+    c.fillStyle = grad(0, top, 0, top + 9, [[0, '#d5d8dd'], [1, '#a7abb2']]);
+    c.beginPath(); c.moveTo(R0 * S, top * S); c.lineTo(R1 * S, top * S); c.lineTo(R1 * S, (top + 3.2) * S);
+    c.quadraticCurveTo((R0 + (R1 - R0) * 0.55) * S, (top + 6) * S, R0 * S, (top + 9) * S); c.closePath(); c.fill();
+    c.strokeStyle = 'rgba(0,0,0,0.3)'; c.lineWidth = 0.3 * S;
+    c.beginPath(); c.moveTo(R1 * S, (top + 3.2) * S); c.quadraticCurveTo((R0 + (R1 - R0) * 0.55) * S, (top + 6) * S, R0 * S, (top + 9) * S); c.stroke();
+    c.fillStyle = grad(0, yb - 2.5, 0, yb, [[0, '#55585e'], [1, '#8d9096']]); c.fillRect(R0 * S, (yb - 2.2) * S, (R1 - R0) * S, 2.2 * S);   // road dropping away
+    // Ceiling lights and lane signs hanging near the pier.
+    const lamp = (x, col) => { r(x - 2.2, top + 0.2, 4.4, 1, '#2a2c31'); r(x - 1.6, top + 0.5, 3.2, 0.6, o.lit ? col : shade(col, -0.5)); if (o.lit) r(x - 3, top + 1.1, 6, 1.6, 'rgba(255,255,255,0.08)'); };
+    lamp(L0 + (L1 - L0) * 0.55, '#5dff8a'); lamp(R0 + (R1 - R0) * 0.45, '#ffb02e');
+    const sign = (x, label) => { r(x - 5, top + 2.2, 10, 3, '#1f2228'); c.fillStyle = '#f2f2f2'; c.font = `700 ${2 * S}px Inter, system-ui, sans-serif`; c.textAlign = 'center'; c.fillText(label, x * S, (top + 4.6) * S); c.textAlign = 'left'; };
+    sign(L1 - 7, o.gate ? 'EXIT ↑' : 'UP ↑'); sign(R0 + 7, 'DOWN ↓');
+    // The round concrete pier: cylinder shading, a sign plate and a hazard band at its foot.
+    const pier = (x0, x1) => {
+      c.fillStyle = grad(x0, 0, x1, 0, [[0, '#8a8d93'], [0.3, '#e1e3e6'], [0.55, '#c8cbcf'], [1, '#7a7d83']]);
+      c.fillRect(x0 * S, top * S, (x1 - x0) * S, (yb - top) * S);
+      for (let x = x0 + 1; x < x1; x += 1.4) r(x, top, 0.12, yb - top, 'rgba(0,0,0,0.06)');                // brushed formwork
+      c.save(); c.beginPath(); c.rect(x0 * S, (yb - 3.4) * S, (x1 - x0) * S, 3.4 * S); c.clip();
+      c.fillStyle = '#1e1e1e'; c.fillRect(x0 * S, (yb - 3.4) * S, (x1 - x0) * S, 3.4 * S);
+      c.fillStyle = '#f2c230';
+      for (let x = x0 - 4; x < x1 + 4; x += 2) { c.beginPath(); c.moveTo(x * S, yb * S); c.lineTo((x + 1) * S, yb * S); c.lineTo((x + 4.4) * S, (yb - 3.4) * S); c.lineTo((x + 3.4) * S, (yb - 3.4) * S); c.closePath(); c.fill(); }
+      c.restore();
+      r(x0, yb - 3.6, x1 - x0, 0.25, 'rgba(255,255,255,0.4)');
+    };
+    pier(mid - pr, mid + pr);
+    pier(W - 6, W);
+    // Sign on the main pier: the blue P (with a red top bar at the street entrance).
+    const sx = mid - 4.5;
+    r(sx - 0.4, 6.6, 9.8, 9, 'rgba(0,0,0,0.25)');
+    r(sx, 6.2, 9, 9, '#2050c8'); if (o.gate) r(sx, 6.2, 9, 0.9, '#e0453a');
+    c.fillStyle = '#fff'; c.font = `800 ${6.6 * S}px Inter, system-ui, sans-serif`; c.textAlign = 'center'; c.fillText('P', (sx + 4.5) * S, 13.8 * S); c.textAlign = 'left';
+    r(0, top, L0, yb - top, '#6c6f76');
     if (o.gate) {
-      // Barrier gate at the street entrance, with a pay station on the left wall.
-      box(3.4, 15.5, 2.4, yb - 15.5, '#e8c22a'); for (let y = 16.5; y < yb; y += 2) r(3.4, y, 2.4, 0.9, '#222');
-      box(3, 14.5, 3.2, 1.6, '#3a3f4c'); r(3.8, 14.9, 1, 0.7, o.lit ? '#e3593d' : '#5a2a22');
-      for (let k = 0; k < 8; k++) r(6 + k * 2, 15, 2.05, 0.9, k % 2 ? '#ffffff' : '#d23b2e');
-      r(3, yb - 0.6, 22, 0.6, '#d23b2e'); for (let x = 3; x < 25; x += 3) r(x, yb - 0.6, 1.5, 0.6, '#fff');
+      // Barrier across the entrance: two posts and a hazard-striped boom.
+      for (const x of [L0 + 0.6, L1 - 2.2]) { r(x, 13, 1.6, yb - 13, '#7a5236'); r(x, 13, 1.6, 0.5, '#9a7050'); }
+      const by = 15.5;
+      c.save(); c.beginPath(); c.rect((L0 + 2.2) * S, by * S, (L1 - L0 - 4.4) * S, 2 * S); c.clip();
+      c.fillStyle = '#1e1e1e'; c.fillRect((L0 + 2.2) * S, by * S, (L1 - L0 - 4.4) * S, 2 * S);
+      c.fillStyle = '#f2c230';
+      for (let x = L0; x < L1 + 2; x += 1.6) { c.beginPath(); c.moveTo(x * S, (by + 2) * S); c.lineTo((x + 0.8) * S, (by + 2) * S); c.lineTo((x + 2.8) * S, by * S); c.lineTo((x + 2) * S, by * S); c.closePath(); c.fill(); }
+      c.restore();
     }
   },
   // Shuttle Stop: a covered bay in the garage with a parked shuttle bus, shelter, bench and timetable.
