@@ -1,11 +1,11 @@
 // DOM user interface: top bar, build palette, inspector, side cards, toasts and modals.
-import { MAIL, MONTH_DAYS, ROOMS, CATEGORIES, TIERS, RENT_LEVELS, SPEEDS, POWER, MAX_CARS, SKY_LOBBY_EVERY, SERVICES, MAX_TIER, MAX_SPEED_LV, SPEED_UPGRADE_RATE, LAND, PARKING_FEES, UTILITY_UPGRADE, utilMult, utilLevel, shuttleLevel, shuttleCutAt, EXTEND_RATE, HOUSEKEEPING, needsNightlyClean, SECURITY, needsPatrol, MAINTENANCE, needsMaintenance, RECEPTION, DECOR_RANGE, DECOR_BONUS, isShaft, stallsOf } from './config.js';
+import { DIFFICULTY, MAIL, MONTH_DAYS, ROOMS, CATEGORIES, TIERS, RENT_LEVELS, SPEEDS, POWER, MAX_CARS, SKY_LOBBY_EVERY, SERVICES, MAX_TIER, MAX_SPEED_LV, SPEED_UPGRADE_RATE, LAND, PARKING_FEES, UTILITY_UPGRADE, utilMult, utilLevel, shuttleLevel, shuttleCutAt, EXTEND_RATE, HOUSEKEEPING, needsNightlyClean, SECURITY, needsPatrol, MAINTENANCE, needsMaintenance, RECEPTION, DECOR_RANGE, DECOR_BONUS, isShaft, stallsOf } from './config.js';
 import { SCENARIOS } from './scenarios.js';
 import { tierProgress, solarExposed, decorNear, receptionStatus, mailStatus } from './economy.js';
 import { canDemolish, demolish, demolishTile, canExpandLot, expandLot, landCost } from './world.js';
 import { newCar, invalidateRoutes, ejectShaft, waitingCount, canStop, speedOf } from './transit.js';
 import { occupantsOf, staffCount, hireStaff, dismissStaff } from './agents.js';
-import { EVENTS, repairCost } from './events.js';
+import { EVENTS, repairCost, respondToThreat, BOMB } from './events.js';
 import { previewSprite } from './sprites.js';
 import { listSaves, saveSlot, loadSlot, deleteSlot, importSave, exportSave } from './save.js';
 
@@ -226,6 +226,7 @@ export class UI {
   update() {
     const g = this.game;
     if (!g) return;
+    if (g.bombThreat && !g.bombThreat.prompted) { g.bombThreat.prompted = true; this.showBombThreat(); }
     if (this.paletteTier !== g.tier) this.buildPalette();
     $('#s-money').textContent = money(g.money);
     $('#s-money').style.color = g.money < 0 ? 'var(--bad)' : '';
@@ -465,7 +466,7 @@ export class UI {
       const cost = repairCost(e);
       if (this.game.money < cost) return this.toast({ msg: 'Not enough money to rebuild.', tone: 'bad' });
       this.game.spend('construction', cost);
-      e.damaged = false; e.sat = 70; e.unhappy = 0;
+      e.damaged = false; e.bombed = false; e.sat = 70; e.unhappy = 0;
       this.game.venueVersion = -1;
       this.refreshInspector();
     };
@@ -876,17 +877,22 @@ export class UI {
   }
 
   // The home screen: only shown with no game running (on launch, or after "Exit to main menu").
-  showStart(campaignOpen = false) {
+  showStart(open = null) {
+    if (open === true) open = 'campaign';                       // older callers passed a boolean
+    const campaignOpen = open === 'campaign', sandboxOpen = open === 'sandbox';
     const last = listSaves().find((x) => x.slot === 'last');
     const card = (sc) => `<button class="scn" data-s="${sc.id}"><span class="tag">${sc.tag}</span><b>${sc.name}</b><p>${sc.desc}</p></button>`;
     const sandbox = SCENARIOS.find((sc) => sc.id === 'sandbox');
     const campaigns = SCENARIOS.filter((sc) => sc.id !== 'sandbox');
-    // Two choices up front; Campaign opens its scenarios underneath.
-    const cards = `<button class="scn mode" data-s="sandbox"><span class="tag">Free build</span><b>Free Build Sandbox</b><p>${sandbox.desc}</p></button>
+    const diffCard = ([id, d]) => `<button class="scn diff-${id}" data-diff="${id}"><span class="tag">Free build</span><b>${d.label}</b>
+      <ul class="diff-list"><li>Starting cash: <b>${money(d.money)}</b></li><li>Disasters: <b class="${d.disasters ? 'on' : 'off'}">${d.disasters ? 'Enabled' : 'Off'}</b></li>${d.perks.map((p) => `<li>${p}</li>`).join('')}</ul></button>`;
+    // Two choices up front: Sandbox opens a difficulty pick, Campaign opens its scenarios.
+    const cards = `<button class="scn mode ${sandboxOpen ? 'open' : ''}" data-a="sandbox" aria-expanded="${sandboxOpen}"><span class="tag">Free build</span><b>Free Build Sandbox <span class="chev">${sandboxOpen ? '▾' : '▸'}</span></b><p>${sandbox.desc}</p></button>
       <button class="scn mode ${campaignOpen ? 'open' : ''}" data-a="campaign" aria-expanded="${campaignOpen}"><span class="tag">Campaign</span><b>Campaign <span class="chev">${campaignOpen ? '▾' : '▸'}</span></b><p>Goal-driven towers with a starting budget and objectives. Pick a scenario.</p></button>
+      ${sandboxOpen ? `<div class="campaign-list">${Object.entries(DIFFICULTY).map(diffCard).join('')}</div>` : ''}
       ${campaignOpen ? `<div class="campaign-list">${campaigns.map(card).join('')}</div>` : ''}`;
     const lastInfo = last ? `${esc(last.meta.scenario || '')}${last.meta.clock ? ' · ' + esc(last.meta.clock) : ''}` : 'No saved game yet';
-    this.openModal(`<div class="hero"><img class="logo-full" src="assets/logo.svg" alt="Skyreach: Vertical City Builder"></div><p class="tagline">Build a vertical city. Keep the elevators moving, the lights on and the tenants happy.</p>
+    this.openModal(`<div class="hero"><img class="logo-full" src="assets/logo.svg" alt="Skyreach: Vertical City Builder"></div><p class="tagline" style="text-align:center">Build a vertical city. Keep the elevators moving, the lights on and the tenants happy.</p>
       <div class="home-cols">
         <section class="home-new">
           <h5 class="home-h">New Game</h5>
@@ -902,12 +908,15 @@ export class UI {
         </section>
       </div>`, 'home');
     const body = $('#modal .modal-body');
-    this.bindMusicControls(body, () => this.showStart(campaignOpen));
+    this.bindMusicControls(body, () => this.showStart(open));
     body.onclick = (e) => {
+      const df = e.target.closest('[data-diff]');
+      if (df) { this.app.newGame('sandbox', false, df.dataset.diff); this.closeModal(); return; }
       const s = e.target.closest('[data-s]');
       if (s) { this.app.newGame(s.dataset.s); this.closeModal(); return; }
       const a = e.target.closest('[data-a]')?.dataset.a;
-      if (a === 'campaign') { this.showStart(!campaignOpen); return; }
+      if (a === 'campaign') { this.showStart(campaignOpen ? null : 'campaign'); return; }
+      if (a === 'sandbox') { this.showStart(sandboxOpen ? null : 'sandbox'); return; }
       if (a === 'continue') { if (this.app.loadGame()) this.closeModal(); }
       if (a === 'load') this.showLoad();
       if (a === 'demo') { this.app.newGame('sandbox', true); this.closeModal(); }
@@ -1123,6 +1132,26 @@ export class UI {
       if (!el || !this.game) { clearInterval(this._finTimer); return; }
       el.innerHTML = this.financeTable();
     }, 1000);
+  }
+
+  // Bomb threat: call the bomb squad, or rely on internal security to check the unit within 24 hours.
+  showBombThreat() {
+    const g = this.game, t = g.bombThreat;
+    if (!t) return;
+    const hasSec = !!g.counts.security, canPay = g.money >= BOMB.squadCost;
+    this.openModal(`<h2 style="color:var(--bad)">⚠ Bomb threat</h2>
+      <p>An anonymous caller says a device has been hidden in one of your rented units. It will go off in <b>24 hours</b>.</p>
+      <div class="threat-opts">
+        <button class="scn" data-r="squad" ${canPay ? '' : 'disabled'}><span class="tag">${money(BOMB.squadCost)}</span><b>Call the bomb squad</b><p>Specialists find and remove the device. Guaranteed, within the hour.</p></button>
+        <button class="scn" data-r="security"><span class="tag">Free</span><b>Use internal security</b><p>${hasSec ? 'Your officers search the units. If they don\'t reach the right one within 24 hours, it detonates.' : 'You have no Security Office: nobody will search. The device will go off.'}</p></button>
+      </div>
+      <p class="sub" style="margin-top:10px">If it detonates, that unit and every space touching it are destroyed, and satisfaction across the tower is halved for 3 days.</p>`);
+    $('#modal .modal-body').onclick = (e) => {
+      const b = e.target.closest('[data-r]');
+      if (!b || b.disabled) return;
+      respondToThreat(this.game, b.dataset.r);
+      this.closeModal();
+    };
   }
 
   showLog() {

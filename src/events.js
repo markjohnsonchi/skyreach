@@ -15,7 +15,8 @@ const BRIGADE_FEE = 60000;
 
 export function tickEvents(game) {
   const minute = game.tick % TICKS_PER_DAY;
-  if (minute === 6 * 60) rollDaily(game);
+  if (minute === 6 * 60) { rollDaily(game); rollDisasters(game); }
+  tickBombThreat(game);
   // Elevators no longer break down: they run whenever the tower has power.
   if (game.fireAt != null && game.tick >= game.fireAt) { game.fireAt = null; igniteRandom(game); }
   if (game.tick % 30 === 0) tickFires(game);
@@ -88,3 +89,97 @@ function tickFires(game) {
 
 export function repairCost(e) { return Math.round(ROOMS[e.type].cost * 0.4); }
 
+
+// ---------- Disasters: bomb threats ----------
+// A random threat names one rented unit. The player calls the bomb squad ($50,000, which finds and removes it)
+// or relies on internal security, who must check that unit within 24 hours. Otherwise it detonates: the unit
+// and every room touching it are destroyed, and satisfaction across the tower halves for three days.
+// Easy sandbox has no disasters; Hard allows one threat every two years at most, everything else every three.
+export const BOMB = { squadCost: 50_000, deadline: TICKS_PER_DAY, squadDelay: 60, shockDays: 3, yearDays: 360, dailyChance: 1 / 120 };
+
+export function disasterGap(game) {
+  if (game.difficulty === 'easy') return null;
+  return (game.difficulty === 'hard' ? 2 : 3) * BOMB.yearDays;
+}
+
+const bombable = (e) => e && !e.damaged && !e.fire && ['office', 'residential', 'datacenter', 'hotel'].includes(ROOMS[e.type]?.kind) && (e.leased || ROOMS[e.type].kind === 'hotel');
+
+function rollDisasters(game) {
+  const gap = disasterGap(game);
+  if (gap == null || game.bombThreat || game.population() < 100) return;
+  const day = Math.floor(game.tick / TICKS_PER_DAY);
+  if (game.lastThreatDay != null && day - game.lastThreatDay < gap) return;
+  if (game.rng.chance(BOMB.dailyChance)) startBombThreat(game);
+}
+
+export function startBombThreat(game, room = null) {
+  const rooms = [...game.entities.values()].filter(bombable);
+  room = room || (rooms.length ? game.rng.pick(rooms) : null);
+  if (!room) return null;
+  room.bomb = true;
+  game.lastThreatDay = Math.floor(game.tick / TICKS_PER_DAY);
+  game.bombThreat = { roomId: room.id, at: game.tick, deadline: game.tick + BOMB.deadline, choice: null, prompted: false };
+  game.notify('Bomb threat! A caller says a device is hidden in one of your rented units. Call the bomb squad, or have security check every unit within 24 hours.', 'bad');
+  return game.bombThreat;
+}
+
+// The player's response: 'squad' (pay; the squad arrives shortly and clears it) or 'security' (a top-priority
+// search job for the security team; any patrol of that unit also finds it).
+export function respondToThreat(game, choice) {
+  const t = game.bombThreat;
+  if (!t || t.choice) return false;
+  if (choice === 'squad') {
+    if (game.money < BOMB.squadCost) return false;
+    game.spend('contractors', BOMB.squadCost);
+    t.choice = 'squad'; t.squadAt = game.tick + BOMB.squadDelay;
+    game.notify(`Bomb squad called ($${BOMB.squadCost.toLocaleString('en-US')}). They're on their way.`, 'warn');
+  } else {
+    t.choice = 'security';
+    game.addJob('bomb', t.roomId);
+    game.notify(game.counts.security ? 'Security is searching the tower for the device.' : 'You have no Security Office: nobody is searching. The device will go off unless the bomb squad is called.', game.counts.security ? 'warn' : 'bad');
+  }
+  return true;
+}
+
+export function bombFound(game, room, by) {
+  const t = game.bombThreat;
+  if (!room?.bomb || !t || t.roomId !== room.id) return;
+  room.bomb = false;
+  game.bombThreat = null;
+  game.jobs = game.jobs.filter((j) => j.type !== 'bomb');
+  game.notify(`${by === 'squad' ? 'The bomb squad' : 'Security'} found the device in the ${ROOMS[room.type].name} on floor ${room.floor} and safely removed it.`, 'good');
+}
+
+function tickBombThreat(game) {
+  const t = game.bombThreat;
+  if (!t) return;
+  const room = game.entities.get(t.roomId);
+  if (!room) { game.bombThreat = null; game.jobs = game.jobs.filter((j) => j.type !== 'bomb'); return; }
+  if (t.choice === 'squad' && game.tick >= t.squadAt) { bombFound(game, room, 'squad'); return; }
+  if (game.tick >= t.deadline) detonate(game, room);
+}
+
+function detonate(game, room) {
+  room.bomb = false;
+  game.bombThreat = null;
+  game.jobs = game.jobs.filter((j) => j.type !== 'bomb');
+  // The unit and every room touching it: beside it, above and below.
+  const hit = new Set([room]);
+  for (const f of [room.floor - 1, room.floor, (room.top ?? room.floor) + 1]) {
+    for (let x = room.x - 1; x <= room.x + room.w; x++) {
+      if (f === room.floor && x >= room.x && x < room.x + room.w) continue;
+      const e = game.entities.get(cellAt(game, f, x));
+      if (e && !isShaft(e) && !PEDESTRIAN.has(e.type) && !['lobby', 'floor'].includes(ROOMS[e.type].kind)) hit.add(e);
+    }
+  }
+  for (const e of hit) {
+    evacuate(game, e);
+    evictRoom(game, e);
+    e.damaged = true; e.bombed = true; e.fire = false; e.dirty = false; e.pests = false;
+    game.jobs = game.jobs.filter((j) => j.targetId !== e.id);
+  }
+  // Shock: satisfaction halves across the tower and is held at half for three days.
+  game.shockUntil = game.tick + BOMB.shockDays * TICKS_PER_DAY;
+  for (const e of game.entities.values()) if (typeof e.sat === 'number') e.sat *= 0.5;
+  game.notify(`The bomb went off in the ${ROOMS[room.type].name} on floor ${room.floor}, destroying ${hit.size} space${hit.size === 1 ? '' : 's'}. Shaken residents and tenants: satisfaction is halved for 3 days. Inspect the ruins to rebuild.`, 'bad');
+}

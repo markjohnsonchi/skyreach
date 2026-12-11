@@ -5,6 +5,12 @@ export const FLOOR_H = 28;          // px per floor at zoom 1
 export const TICKS_PER_DAY = 1440;  // 1 tick = 1 in-game minute
 export const START_MINUTE = 5 * 60;
 export const DAY_NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+// Free Build Sandbox difficulty: starting money, and Easy's permanent satisfaction bonus.
+export const DIFFICULTY = {
+  easy: { label: 'Easy', money: 5_000_000, sat: 5, disasters: false, perks: ['+5 satisfaction on every unit'] },
+  standard: { label: 'Standard', money: 3_500_000, sat: 0, disasters: true, perks: ['Bomb threats at most every 3 years'] },
+  hard: { label: 'Hard', money: 2_000_000, sat: 0, disasters: true, perks: ['Bomb threats at most every 2 years'] },
+};
 export const MONTH_DAYS = 30;        // game days per month (finance ledger)
 export const BASE_TPS = 8;          // ticks per real second at 1x
 export const SPEEDS = [0, 1, 2, 4, 8];
@@ -20,7 +26,7 @@ export const DOOR_TICKS = 2;        // substeps the doors stay open
 export const MAX_CARS = 8;
 // Parking fee per car per day, set on the street-level ramp. $10 costs some demand and goodwill.
 export const PARKING_FEES = [{ fee: 0, label: 'Free', demand: 1, sat: 0 }, { fee: 5, label: '$5', demand: 1, sat: 0 }, { fee: 10, label: '$10', demand: 0.9, sat: 5 }];
-export const LAND = { step: 12, cost: 250000, costStep: 50000, maxWidth: 260 };   // 12 units at a time; each purchase costs $50k more
+export const LAND = { step: 12, cost: 250000, costStep: 100000, maxWidth: 260 };   // 12 units at a time; each purchase costs $100k more
 export const EXTEND_RATE = 0.1;    // extending a shaft costs 10% of its base price per added floor
 export const SPEED_UPGRADE_RATE = 0.1; // each speed upgrade costs 10% of the base price
 export const MAX_SPEED_LV = 4;     // +25% car speed per level

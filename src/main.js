@@ -1,5 +1,5 @@
 // Entry point: wires the simulation, renderer, UI and input together and runs the main loop.
-import { ROOMS, BASE_TPS, SPEEDS } from './config.js';
+import { ROOMS, BASE_TPS, SPEEDS, DIFFICULTY } from './config.js';
 import { Game } from './game.js';
 import { buildDemo } from './demo.js';
 import { Renderer } from './render.js';
@@ -39,7 +39,8 @@ class App {
     if (params.has('camy')) this.renderer.cam.y = -(+params.get('camy') + 0.5) * 28;
     if (params.has('camx')) this.renderer.cam.x = +params.get('camx') * 8;
     if (params.get('screen') === 'load') this.ui.showLoad();
-    if (!this.game && params.get('screen') === 'campaign') this.ui.showStart(true);
+    if (!this.game && params.get('screen') === 'campaign') this.ui.showStart('campaign');
+    if (!this.game && params.get('screen') === 'sandbox') this.ui.showStart('sandbox');
     if (this.game && params.get('screen') === 'save') this.ui.showSave();
     if (this.game && params.has('bigqueue')) {
       // Debug: pile 40 waiting people onto one shaft's ground floor with a range of wait times.
@@ -49,6 +50,8 @@ class App {
       this.speedIndex = 0;
     }
     if (this.game && params.has('maintlate')) for (const e of this.game.entities.values()) if (e.leased && ['office', 'residential'].includes(ROOMS[e.type]?.kind)) e.lastMaint = this.game.tick - 15 * 1440;
+    if (this.game && params.has('bomb')) import('./events.js').then((m) => m.startBombThreat(this.game));
+    if (this.game && params.has('dirtymirror')) for (const e of this.game.entities.values()) if (e.type === 'restroom') e.uses = 30;
     if (this.game && params.has('finance')) setTimeout(() => this.ui.showFinance(), 300);
     if (this.game && params.has('cat')) { this.ui.openCat = params.get('cat'); this.ui.renderCategory(); if (params.has('tool')) this.ui.setTool(params.get('tool')); }
     if (this.game && params.has('shuttlelv')) for (const e of this.game.entities.values()) if (e.type === 'shuttle') e.upgrades = +params.get('shuttlelv');
@@ -92,8 +95,13 @@ class App {
     this.showHome();
   }
 
-  newGame(id, demo = false) {
+  newGame(id, demo = false, difficulty = null) {
     const g = new Game(id);
+    if (difficulty && DIFFICULTY[difficulty]) {                 // Free Build Sandbox: Easy, Standard or Hard
+      g.difficulty = difficulty;
+      g.money = DIFFICULTY[difficulty].money;
+      g.satBonus = DIFFICULTY[difficulty].sat;
+    }
     if (demo) buildDemo(g);
     this.attach(g);
     if (demo) g.notify('Welcome to the demo tower. Try the Mood, Power and Traffic overlays, and click an elevator to change its zoning.', 'info');

@@ -174,8 +174,8 @@ button.icon:hover, .seg button:hover { color: var(--text); }
 .menu-list { display: flex; flex-direction: column; gap: 8px; }
 .menu-list .btn { padding: 10px; font-size: 13px; }
 .menu-list .btn.danger { border-color: rgba(255,107,107,0.4); }
-.hero { margin: -4px 0 4px; padding: 18px 16px 10px; border-radius: 12px; background: radial-gradient(120% 140% at 15% 0%, rgba(79,114,201,0.35), transparent 60%), radial-gradient(90% 120% at 100% 100%, rgba(240,138,108,0.22), transparent 60%); }
-.logo-full { display: block; width: min(440px, 100%); height: auto; }
+.hero { text-align: center; margin: -4px 0 4px; padding: 10px 16px 4px; border-radius: 12px; background: radial-gradient(120% 140% at 15% 0%, rgba(79,114,201,0.35), transparent 60%), radial-gradient(90% 120% at 100% 100%, rgba(240,138,108,0.22), transparent 60%); }
+.logo-full { display: block; width: min(520px, 100%); height: auto; margin: 0 auto; }
 .scenarios { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; }
 .scn { text-align: left; border: 1px solid var(--line); background: rgba(255,255,255,0.03); border-radius: 10px; padding: 14px; }
 .scn:hover { border-color: rgba(127,179,255,0.6); background: rgba(127,179,255,0.08); }
@@ -280,7 +280,15 @@ body.menu #modal { background: rgba(5, 7, 12, 0.15); backdrop-filter: none; }   
 .scn .chev { color: var(--accent); font-size: 13px; margin-left: 4px; }
 .campaign-list { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; padding: 10px; border: 1px dashed rgba(127,179,255,0.35); border-radius: 10px; animation: rise .2s ease-out; }
 .campaign-list .scn { padding: 12px; }
+.scn.diff-easy .tag { color: #59e37d; } .scn.diff-standard .tag { color: #7fb3ff; } .scn.diff-hard .tag { color: #ff8a6b; }
 @media (max-width: 760px) { .campaign-list { grid-template-columns: 1fr; } }
 
 /* Pointer tool: hide the right-hand panels to free up the view */
 body.pointer-mode #side { display: none; }
+
+.threat-opts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+.threat-opts .scn[disabled] { opacity: 0.45; cursor: not-allowed; }
+
+.diff-list { margin: 6px 0 0; padding-left: 16px; color: var(--muted); font-size: 12px; line-height: 1.55; }
+.diff-list b { display: inline; font-size: 12px; margin: 0; color: var(--text); }
+.diff-list b.on { color: #ff8a6b; } .diff-list b.off { color: #59e37d; }

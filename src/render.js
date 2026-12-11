@@ -391,6 +391,9 @@ export class Renderer {
     this.anim = performance.now() / 1000;
     this.lastAlpha = alpha;
     this.seats = new Map();
+    // How many people are inside each room right now (restroom doors animate while it's in use).
+    this.occ = new Map();
+    for (const a of game.agents) if (!a.dead && a.state === 'inRoom' && a.roomId) this.occ.set(a.roomId, (this.occ.get(a.roomId) || 0) + 1);
     if (!this.parkShown) this.parkShown = new Map();
     this.busy = new Map();
     for (const a of game.agents) if (!a.dead && a.job) this.busy.set(a.homeId, (this.busy.get(a.homeId) || 0) + 1);
@@ -557,7 +560,7 @@ export class Renderer {
     const lit = e.powered !== false && occupied && !(kind === 'office' && !workHours) && !(kind === 'commercial' && !isOpenNow(game, def) && night);
 
     if (kind === 'solar') { this.drawSolar(e, x, y, w); return; }
-    if (e.damaged) { this.drawDamaged(e, x, y, w, labels); return; }
+    if (e.damaged) { e.bombed ? this.drawBombed(e, x, y, w, labels) : this.drawDamaged(e, x, y, w, labels); return; }
 
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
@@ -760,6 +763,35 @@ export class Renderer {
         }
         break;
       }
+      case 'restroom': {
+        const vx = w - 16, users = this.occ?.get(e.id) || 0, T = this.anim;
+        // Stall doors swing open and shut while people use the restroom: one active door per person inside.
+        const stalls = []; for (let sx = 1; sx + 6.5 <= vx - 1; sx += 7) stalls.push(sx);
+        for (let i = 0; i < Math.min(users, stalls.length); i++) {
+          const sx = x + stalls[(i * 3 + e.id) % stalls.length], swing = Math.max(0, Math.sin(T * 0.9 + i * 2.1 + e.id));
+          if (swing < 0.05) continue;
+          ctx.fillStyle = '#1e2a32'; ctx.fillRect(sx + 0.3, y + 6.6, 5.9 * swing, 17.2);                 // dark stall interior behind the door
+          ctx.fillStyle = '#e8eef1'; ctx.fillRect(sx + 0.6 + 4.4 * swing * 0.3, y + 15.5, 2.4 * swing, 1.6);   // toilet glimpse
+          const dw = 6.5 * (1 - swing) + 1.2 * swing;                                                       // the door, foreshortened as it opens
+          const g = ctx.createLinearGradient(sx, 0, sx + dw, 0); g.addColorStop(0, '#5a8aa2'); g.addColorStop(1, '#86b2c8');
+          ctx.fillStyle = g; ctx.fillRect(sx, y + 6, dw, 18);
+          ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.fillRect(sx + dw - 0.3, y + 6, 0.3, 18);
+        }
+        // A grubby mirror after 25 uses, until housekeeping cleans it.
+        if ((e.uses || 0) >= 25 && vx + 14 <= w) {
+          const mx = x + vx + 1, my = y + 5, seed = e.id * 7;
+          ctx.save(); ctx.beginPath(); ctx.rect(mx, my, 12, 6.6); ctx.clip();
+          ctx.fillStyle = 'rgba(120,110,90,0.22)'; ctx.fillRect(mx, my, 12, 6.6);
+          for (let k = 0; k < 9; k++) {
+            ctx.fillStyle = `rgba(90,80,60,${0.25 + (k % 3) * 0.1})`;
+            ctx.beginPath(); ctx.ellipse(mx + ((seed + k * 37) % 120) / 10, my + ((seed + k * 23) % 60) / 10, 0.8 + (k % 3) * 0.4, 0.5 + (k % 2) * 0.3, k, 0, Math.PI * 2); ctx.fill();
+          }
+          ctx.strokeStyle = 'rgba(80,70,55,0.35)'; ctx.lineWidth = 0.25;
+          for (let k = 0; k < 4; k++) { const sx2 = mx + 1.5 + k * 3; ctx.beginPath(); ctx.moveTo(sx2, my + 0.5); ctx.lineTo(sx2 + 0.4, my + 6); ctx.stroke(); }   // drip streaks
+          ctx.restore();
+        }
+        break;
+      }
       case 'reception': {
         // Receptionists behind the desk: one per level.
         const n = e.staffCount ?? ROOMS[e.type].staff, dx = w * 0.25, dw = w * 0.5;
@@ -836,6 +868,7 @@ export class Renderer {
       let tag = '';
       if (leasable && !e.leased) tag = def.sale ? 'FOR SALE' : 'FOR LEASE';
       else if (e.fire) tag = 'FIRE!';
+      else if (e.bomb && game.bombThreat) { const left = Math.max(0, game.bombThreat.deadline - game.tick); tag = `BOMB · ${Math.floor(left / 60)}h ${String(left % 60).padStart(2, '0')}m`; }
       else if (e.pests) tag = 'PESTS';
       else if (needsClean) tag = '';
       else if (e.powered === false) tag = 'NO POWER';
@@ -892,6 +925,24 @@ export class Renderer {
       ctx.beginPath(); ctx.moveTo(x + i, y + H - 2); ctx.lineTo(x + i + 2.5, y + H - 2 - h); ctx.lineTo(x + i + 5, y + H - 2); ctx.fill();
     }
     ctx.fillStyle = 'rgba(60,60,60,0.5)'; ctx.fillRect(x, y - 6, w, 6);
+  }
+
+  // Destroyed by a bomb: blackened walls, grey ash drifts, scorch streaks, a cracked slab and rubble.
+  drawBombed(e, x, y, w, labels) {
+    const { ctx } = this, hh = ((e.top ?? e.floor) - e.floor + 1) * H, seed = e.id * 9301;
+    const g = ctx.createLinearGradient(0, y, 0, y + hh); g.addColorStop(0, '#141416'); g.addColorStop(0.6, '#26262a'); g.addColorStop(1, '#3a3a3e');
+    ctx.fillStyle = g; ctx.fillRect(x, y, w, hh);
+    for (let i = 0; i < w / 4; i++) {
+      const rx = x + ((seed + i * 37) % 1000) / 1000 * w, ry = y + 3 + ((seed * 3 + i * 53) % 1000) / 1000 * (hh - 8);
+      ctx.fillStyle = `rgba(${150 + (i % 3) * 25},${150 + (i % 3) * 25},${155 + (i % 3) * 25},${0.12 + (i % 4) * 0.05})`;
+      ctx.beginPath(); ctx.ellipse(rx, ry, 2 + (i % 5), 0.9 + (i % 3) * 0.5, 0, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.strokeStyle = 'rgba(0,0,0,0.55)'; ctx.lineWidth = 0.5;
+    ctx.beginPath(); for (let i = 0; i < w; i += 11) { const s = ((seed + i * 17) % 7) - 3; ctx.moveTo(x + i, y + 2); ctx.lineTo(x + i + 3 + s, y + hh * 0.45); ctx.lineTo(x + i + 1, y + hh - 3); } ctx.stroke();
+    ctx.fillStyle = '#4a4a50'; for (let i = 0; i < w; i += 3) { const rh = 1 + ((seed + i * 13) % 4); ctx.fillRect(x + i, y + hh - 2 - rh, 2.6, rh); }   // rubble
+    ctx.fillStyle = '#8f8f96'; for (let i = 1; i < w; i += 5) ctx.fillRect(x + i, y + hh - 2.6 - ((seed + i) % 3), 1.2, 0.6);   // ash on the rubble
+    ctx.fillStyle = '#2d3038'; ctx.fillRect(x, y + hh - 2, w, 2);
+    if (labels) { ctx.font = '600 6px Inter, system-ui, sans-serif'; ctx.fillStyle = '#c9ced6'; ctx.fillText('DESTROYED: REBUILD', x + 3, y + 10); }
   }
 
   drawDamaged(e, x, y, w, labels) {

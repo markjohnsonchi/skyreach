@@ -5,7 +5,7 @@ import { place, checkPlacement, demolish, demolishTile, canDemolish, entityAt, e
 import { findRoute } from '../src/transit.js';
 import { serialize, deserialize } from '../src/save.js';
 import { TICKS_PER_DAY, ROOMS, UTILITY_UPGRADE, shuttleCutAt } from '../src/config.js';
-import { ignite } from '../src/events.js';
+import { ignite, startBombThreat, respondToThreat, disasterGap, BOMB } from '../src/events.js';
 import { staffCount, hireStaff, dismissStaff, useRestroom, spawnTenants, planDay, spawnGuests, CHECKIN_TICKS } from '../src/agents.js';
 import { computeServices, refreshVenues, parkCars, decorNear, hourly, mailStatus } from '../src/economy.js';
 
@@ -282,7 +282,7 @@ test('land: buy 12 units on either side for $250,000; buying left shifts the tow
   assert(findRoute(g, 0, 10)?.length === routeBefore?.length, 'routes still work');
   const m1 = g.money;
   assert(expandLot(g, 'right') && g.lotWidth === w0 + 24, 'right purchase widens');
-  assert(m1 - g.money === 300000, `the second purchase costs $50,000 more (${m1 - g.money})`);
+  assert(m1 - g.money === 350000, `the second purchase costs $100,000 more (${m1 - g.money})`);
   assert(place(g, 'floorpanel', 0, g.lotWidth - 5, 5) || checkPlacement(g, 'office', 0, g.lotWidth - 9, 9).reason !== 'Outside the lot', 'new land is buildable');
   run(g, 600);
   assert(g.population() > 200, 'tower keeps running');
@@ -817,6 +817,63 @@ test('mailroom: serves 20 units, +20 per upgrade (5 max); units without mail los
   assert(mailStatus(g).cap === 20 && offices.every((o) => o.mailed), '20 mailboxes cover all 18 offices');
   for (let i = 0; i < 5; i++) mr.upgrades = i + 1;
   assert(mailStatus(g).cap === 120, 'five upgrades: 120 mailboxes');
+});
+
+test('easy sandbox: a permanent +5 satisfaction on every unit', () => {
+  const sat = (bonus) => {
+    const g = new Game('sandbox', 69);
+    g.satBonus = bonus;
+    place(g, 'lobby', 0, 0, 60); utilities(g, 0);
+    place(g, 'elevator', 0, 50, 4, 3);
+    const offs = [0, 9, 18, 27].map((x) => place(g, 'office', 1, x, 9));
+    corridor(g, 1, 0, 54);
+    for (const o of offs) o.leased = true;
+    for (let i = 0; i < 6; i++) hourly(g);
+    return offs.reduce((n, o) => n + o.sat, 0) / offs.length;
+  };
+  const easy = sat(5), std = sat(0);
+  assert(easy > std + 1, `easy units are happier (${easy.toFixed(1)} vs ${std.toFixed(1)})`);
+});
+
+test('bomb threat: security finds it, the squad clears it, or it detonates and shakes the tower', () => {
+  const build = (withSecurity) => {
+    const g = new Game('sandbox', 70);
+    place(g, 'lobby', 0, 0, 80); utilities(g, 56);
+    place(g, 'elevator', 0, 70, 4, 3);
+    const offs = [0, 9, 18, 27].map((x) => place(g, 'office', 1, x, 9));
+    for (const o of offs) o.leased = true;
+    if (withSecurity) place(g, 'security', 1, 40, 12);
+    corridor(g, 1, 0, 74);
+    refreshVenues(g);
+    return { g, offs };
+  };
+  // Security finds it in time.
+  let { g, offs } = build(true);
+  startBombThreat(g, offs[1]);
+  assert(g.bombThreat && offs[1].bomb, 'a threat names a rented unit');
+  respondToThreat(g, 'security');
+  for (let i = 0; i < BOMB.deadline && g.bombThreat; i++) g.step();
+  assert(!g.bombThreat && !offs[1].bomb && offs.every((o) => !o.damaged), 'security checked the unit in time: removed safely');
+  // The squad costs $50,000 and clears it within the hour.
+  ({ g, offs } = build(false));
+  startBombThreat(g, offs[2]);
+  const m0 = g.money;
+  assert(respondToThreat(g, 'squad') && m0 - g.money === BOMB.squadCost, 'bomb squad charged');
+  for (let i = 0; i < 70; i++) g.step();
+  assert(!g.bombThreat && !offs[2].damaged, 'squad removed it');
+  // No security and no squad: it detonates, destroying the unit and its neighbours, and satisfaction halves.
+  ({ g, offs } = build(false));
+  for (const o of offs) o.sat = 80;
+  startBombThreat(g, offs[1]);
+  respondToThreat(g, 'security');
+  for (let i = 0; i <= BOMB.deadline; i++) g.step();
+  assert(offs[1].damaged && offs[1].bombed && offs[0].damaged && offs[2].damaged && !offs[3].damaged, 'the unit and both neighbours are destroyed');
+  assert(g.shockUntil > g.tick && offs[3].sat <= 45, `satisfaction halved (${offs[3].sat.toFixed(0)}) for three days`);
+  // Difficulty: none on easy, every 2 years on hard, every 3 otherwise.
+  const d = new Game('sandbox', 71);
+  d.difficulty = 'easy'; assert(disasterGap(d) === null, 'easy: no disasters');
+  d.difficulty = 'hard'; assert(disasterGap(d) === 720, 'hard: two years');
+  d.difficulty = 'standard'; assert(disasterGap(d) === 1080, 'standard: three years');
 });
 
 test('condos sell once; unhappy owners force a buyback', () => {

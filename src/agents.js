@@ -1,11 +1,12 @@
 // People: daily plans, trips through the building, staff jobs and what happens when they arrive.
 import { BASE_TPS, STALL_W, stallsOf, TICKS_PER_DAY, WALK_SPEED, STAIR_TICKS, ESCALATOR_TICKS, WAIT_STRESS_AFTER, ROOMS, isShaft, groupOf, HOUSEKEEPING, SECURITY, MAINTENANCE } from './config.js';
 import { findRoute, enqueue, shaftUsable, invalidateRoutes } from './transit.js';
+import { bombFound } from './events.js';
 import { lobbyExtent } from './world.js';
 
 const clamp100 = (v) => Math.max(0, Math.min(100, v));
 export const STAFF_KINDS = { maintenance: 'mechanic', housekeeping: 'housekeeper', security: 'security' };
-const JOB_FOR = { repair: 'mechanic', maint: 'mechanic', clean: 'housekeeper', fire: 'security', patrol: 'security' };
+const JOB_FOR = { repair: 'mechanic', maint: 'mechanic', clean: 'housekeeper', fire: 'security', patrol: 'security', bomb: 'security' };
 const isStaff = (a) => a.kind === 'mechanic' || a.kind === 'housekeeper' || a.kind === 'security';
 const EVENING = ['restaurant', 'cafe', 'shop', 'eventhall', 'garden', 'spire'];
 
@@ -262,7 +263,7 @@ function arrive(game, a) {
     }
   } else if (a.purpose === 'job') {
     const t = a.job?.type;
-    schedule(a, { at: now + (t === 'repair' ? 90 : t === 'fire' ? 15 : t === 'patrol' ? 8 : t === 'maint' ? 20 : target.pests ? 60 : 25), act: 'finishJob' });
+    schedule(a, { at: now + (t === 'repair' ? 90 : t === 'fire' ? 15 : t === 'patrol' || t === 'bomb' ? 8 : t === 'maint' ? 20 : target.pests ? 60 : 25), act: 'finishJob' });
   }
 }
 
@@ -617,7 +618,7 @@ function takeJob(game, a, now) {
   const jobs = game.jobs.filter((j) => !j.assigned && want.includes(j.type) && !(j.retryAt > now));
   if (!jobs.length) return;
   // Fires first; otherwise the nearest job (staff are physically limited, so spreading hubs out matters).
-  jobs.sort((p, q) => (q.type === 'fire') - (p.type === 'fire') || Math.abs(floorOfJob(game, p) - a.floor) - Math.abs(floorOfJob(game, q) - a.floor));
+  jobs.sort((p, q) => (q.type === 'bomb') - (p.type === 'bomb') || (q.type === 'fire') - (p.type === 'fire') || Math.abs(floorOfJob(game, p) - a.floor) - Math.abs(floorOfJob(game, q) - a.floor));
   for (const job of jobs.slice(0, 6)) {
     const target = game.entities.get(job.targetId);
     if (!target || (job.type === 'clean' && !target.dirty) || (job.type === 'patrol' && !target.patrolDue) || (job.type === 'maint' && !target.maintDue)) { game.jobs.splice(game.jobs.indexOf(job), 1); continue; }
@@ -641,7 +642,8 @@ function finishJob(game, a) {
     if (target) {
       if (job.type === 'clean') { target.dirty = false; target.pests = false; target.overdue = false; target.uses = 0; target.full = false; a.cleaned = (a.cleaned || 0) + 1; }
       else if (job.type === 'maint') { target.maintDue = false; target.lastMaint = game.tick; a.maintained = (a.maintained || 0) + 1; }
-      else if (job.type === 'patrol') { target.patrolDue = false; target.unsecured = false; a.patrols = (a.patrols || 0) + 1; }
+      else if (job.type === 'patrol') { target.patrolDue = false; target.unsecured = false; a.patrols = (a.patrols || 0) + 1; if (target.bomb) bombFound(game, target, 'security'); }
+      else if (job.type === 'bomb') bombFound(game, target, 'security');
       else if (job.type === 'fire') {
         if (target.fire) { target.fire = false; game.notify(`Security put out the fire on floor ${target.floor}.`, 'good'); }
       } else if (job.type === 'repair') {

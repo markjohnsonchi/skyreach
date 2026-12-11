@@ -476,7 +476,9 @@ export function hourly(game) {
       const pf = parkingFee(game);
       if (pf.sat && (kind === 'office' || kind === 'residential') && game.stalls > 0) { mods -= pf.sat; reasons.push(['Parking fees', pf.sat]); }
       if (!e.accessible) { mods -= 40; reasons.push(['No access', 40]); }
-      const target = Math.max(0, Math.min(100, 92 - stress * 1.3 + mods));
+      if (game.satBonus) mods += game.satBonus;                 // Easy difficulty: a permanent boost
+      let target = Math.max(0, Math.min(100, 92 - stress * 1.3 + mods));
+      if (game.shockUntil > game.tick) { reasons.push(['Bomb blast: the tower is shaken', Math.round(target * 0.5)]); target *= 0.5; }   // three days at half
       e.sat += (target - e.sat) * 0.2;
       e.reasons = reasons.filter(([, v]) => v >= 3).sort((p, q) => q[1] - p[1]).slice(0, 4);
       if (e.leased) { satSum += e.sat; satN++; }

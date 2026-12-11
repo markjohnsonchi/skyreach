@@ -388,7 +388,7 @@ export function lobbyExtent(game) {
 
 // Land: buy LAND.step more units on either side of the lot. Buying on the left shifts everything right,
 // so coordinates stay non-negative; people mid-walk and their routes move with the building.
-// Each land purchase costs $50,000 more than the one before it.
+// Each land purchase costs $100,000 more than the one before it.
 export const landCost = (game) => LAND.cost + LAND.costStep * (game.lotExpansions || 0);
 
 export function canExpandLot(game) {

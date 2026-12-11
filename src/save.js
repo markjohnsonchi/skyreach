@@ -25,6 +25,8 @@ export function serialize(game) {
     jobs: game.jobs.map((j) => ({ ...j, assigned: false })), activeEvent: game.activeEvent, goalsDone: game.goalsDone,
     vipApproved: game.vipApproved, vipRetry: game.vipRetry, fireAt: game.fireAt,
     parkingFee: game.parkingFee || 0, lotExpansions: game.lotExpansions || 0, officeLook: game.officeLook ?? -1,
+    difficulty: game.difficulty || null, satBonus: game.satBonus || 0,
+    bombThreat: game.bombThreat || null, lastThreatDay: game.lastThreatDay ?? null, shockUntil: game.shockUntil || 0,
     entities,
   });
 }
@@ -39,6 +41,8 @@ export function deserialize(json) {
     history: d.history || [], jobs: d.jobs || [], activeEvent: d.activeEvent, goalsDone: d.goalsDone,
     vipApproved: d.vipApproved || {}, vipRetry: d.vipRetry || 0, fireAt: d.fireAt ?? null,
     parkingFee: d.parkingFee || 0, lotExpansions: d.lotExpansions || 0, officeLook: d.officeLook ?? -1,
+    difficulty: d.difficulty || null, satBonus: d.satBonus || 0,
+    bombThreat: d.bombThreat || null, lastThreatDay: d.lastThreatDay ?? null, shockUntil: d.shockUntil || 0,
   });
   game.rng.state = d.rng;
   game.power.gridCap = d.gridCap;
@@ -104,7 +108,7 @@ export const SLOT_COUNT = 5;
 const slotKey = (i) => `skyreach.slot.${i}`;
 
 function metaOf(game) {
-  return { scenario: game.scenario.name, clock: game.clock(), population: game.population(), money: Math.round(game.money), savedAt: new Date().toISOString() };
+  return { scenario: game.scenario.name + (game.difficulty ? ` (${game.difficulty[0].toUpperCase() + game.difficulty.slice(1)})` : ''), clock: game.clock(), population: game.population(), money: Math.round(game.money), savedAt: new Date().toISOString() };
 }
 
 // The autosave ("last game") plus each manual slot, with a short description of what is in it.
