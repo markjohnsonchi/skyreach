@@ -1,4 +1,4 @@
-// Background music: two original, calm pieces synthesised live with the Web Audio API (no audio files).
+// Background music: four original pieces synthesised live with the Web Audio API (no audio files).
 // Each track is a fixed composition (built once from a seed, so it plays the same every time) of soft pads,
 // a warm bass, electric-piano melody, arpeggios and bells, arranged into sections that build and recede.
 import { Rng } from './rng.js';
@@ -26,6 +26,16 @@ export const TRACKS = [
     progA: [[43, [59, 62, 66, 67]], [40, [59, 62, 64, 67]], [48, [55, 60, 64, 67]], [50, [57, 60, 62, 66]]],   // Gmaj7 Em7 Cadd9 D7
     progB: [[48, [55, 60, 64, 67]], [50, [57, 62, 66, 69]], [47, [57, 62, 66, 69]], [40, [55, 59, 62, 67]]],   // C D Bm7 Em7
     scale: [67, 69, 71, 74, 76, 79, 81, 83, 86],                // G major pentatonic
+    sections: [['intro', 8], ['A', 16], ['B', 16], ['A2', 16], ['break', 8], ['B2', 16], ['A', 16], ['A2', 16], ['B2', 16], ['outro', 10]],
+  },
+  {
+    // Upbeat, motivational strings: soaring violin melody over driving spiccato violins, sustained low strings,
+    // pulsing cellos and pizzicato in the quieter sections.
+    name: 'Rising Strings', bpm: 118, seed: 83, drive: true,      // D major, I–V–vi–IV
+    voices: { pad: 'strpad', keys: 'violin', arp: 'spicc', bass: 'cello', bell: 'pizz' },
+    progA: [[38, [57, 62, 66, 69]], [45, [57, 61, 64, 69]], [47, [59, 62, 66, 71]], [43, [59, 62, 67, 71]]],   // D A Bm G
+    progB: [[43, [55, 59, 62, 67]], [45, [57, 61, 64, 69]], [42, [57, 61, 66, 69]], [47, [59, 62, 66, 71]]],   // G A F#m Bm
+    scale: [62, 64, 66, 69, 71, 74, 76, 78, 81],                // D major pentatonic: bright and open
     sections: [['intro', 8], ['A', 16], ['B', 16], ['A2', 16], ['break', 8], ['B2', 16], ['A', 16], ['A2', 16], ['B2', 16], ['outro', 10]],
   },
 ];
@@ -219,6 +229,55 @@ const INSTRUMENTS = {
     bg.gain.setValueAtTime(0.0001, t); bg.gain.exponentialRampToValueAtTime(0.06 * ev.vel, t + 0.003); bg.gain.exponentialRampToValueAtTime(0.0001, t + 0.1);
     body.connect(bg); bg.connect(bus); body.start(t); body.stop(t + 0.12);
   },
+  // ---- strings (used by tracks with `voices`) ----
+  violin(ctx, bus, t, ev, beat) {
+    // Bowed violin section: two slightly detuned saws, a gentle bow attack and delayed vibrato.
+    const f = hz(ev.note), dur = ev.beats * beat, g = ctx.createGain();
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 4200; lp.Q.value = 0.7;
+    const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 220;
+    const lfo = osc(ctx, 'sine', 5.6), depth = ctx.createGain();
+    depth.gain.setValueAtTime(0, t); depth.gain.linearRampToValueAtTime(f * 0.007, t + Math.min(0.35, dur * 0.6));
+    lfo.connect(depth);
+    const end = env(g, t, 0.072 * ev.vel, Math.min(0.09, dur * 0.3), Math.max(0, dur - 0.12), 0.28);
+    for (const det of [-7, 7]) { const o = osc(ctx, 'sawtooth', f, det); depth.connect(o.frequency); o.connect(hp); o.start(t); o.stop(end); }
+    hp.connect(lp); lp.connect(g); g.connect(bus); lfo.start(t); lfo.stop(end);
+  },
+  strpad(ctx, bus, t, ev, beat) {
+    // Sustained low strings holding the chord, swelling in.
+    const dur = ev.beats * beat;
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1700; lp.connect(bus);
+    for (const m of ev.notes) for (const det of [-8, 8]) {
+      const o = osc(ctx, 'sawtooth', hz(m - 12), det), g = ctx.createGain();
+      const end = env(g, t, 0.02 * ev.vel, 0.6, Math.max(0, dur - 0.6), 1.4);
+      o.connect(g); g.connect(lp); o.start(t); o.stop(end);
+    }
+  },
+  spicc(ctx, bus, t, ev) {
+    // Spiccato: short, bouncing bow strokes that drive the rhythm.
+    const o = osc(ctx, 'sawtooth', hz(ev.note)), g = ctx.createGain();
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 3200;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.062 * ev.vel, t + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.19);
+    o.connect(lp); lp.connect(g); g.connect(bus); o.start(t); o.stop(t + 0.21);
+  },
+  cello(ctx, bus, t, ev, beat) {
+    // Cellos and basses digging into the pulse.
+    const f = hz(ev.note), dur = ev.beats * beat, g = ctx.createGain();
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 750;
+    const end = env(g, t, 0.15 * ev.vel, 0.02, Math.max(0, dur * 0.8 - 0.02), 0.12);
+    const o = osc(ctx, 'sawtooth', f), sub = osc(ctx, 'sine', f), sg = ctx.createGain(); sg.gain.value = 0.8;
+    o.connect(lp); lp.connect(g); sub.connect(sg); sg.connect(g); g.connect(bus);
+    o.start(t); sub.start(t); o.stop(end); sub.stop(end);
+  },
+  pizz(ctx, bus, t, ev) {
+    // Pizzicato: a plucked string with a quick woody decay.
+    const o = osc(ctx, 'triangle', hz(ev.note - 12)), g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.12 * ev.vel, t + 0.004);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.55);
+    o.connect(g); g.connect(bus); o.start(t); o.stop(t + 0.6);
+  },
   bell(ctx, bus, t, ev) {
     const f = hz(ev.note), g = ctx.createGain();
     for (const [mult, lvl] of [[1, 1], [2.76, 0.18], [5.4, 0.06]]) {
@@ -266,14 +325,18 @@ export function buildMixer(ctx, destination) {
   return {
     master,
     buses: { pad: bus(1500, 0.6), bass: bus(500, 0.1), keys: bus(3200, 0.55), arp: bus(2600, 0.6), bell: bus(5000, 0.8),
-      kick: bus(9000, 0.03), hat: bus(16000, 0.12), snare: bus(9000, 0.18) },
+      kick: bus(9000, 0.03), hat: bus(16000, 0.12), snare: bus(9000, 0.18),
+      violin: bus(5200, 0.5), strpad: bus(2200, 0.6), spicc: bus(4500, 0.3), cello: bus(1000, 0.15), pizz: bus(4000, 0.5) },
     noise,
   };
 }
 
 export function scheduleBar(ctx, mixer, track, barIndex, t0) {
   const beat = 60 / track.bpm;
-  for (const ev of compose(track)[barIndex] || []) INSTRUMENTS[ev.inst](ctx, mixer.buses[ev.inst], t0 + ev.beat * beat, ev, beat, mixer);
+  for (const ev of compose(track)[barIndex] || []) {
+    const inst = track.voices?.[ev.inst] || ev.inst;   // e.g. the strings track plays its melody on violins
+    INSTRUMENTS[inst](ctx, mixer.buses[inst], t0 + ev.beat * beat, ev, beat, mixer);
+  }
 }
 
 // Construction sound: a short jackhammer rattle (noise bursts with a thump each) and a heavy thunk.
@@ -440,7 +503,57 @@ export function phoneSound(ctx, out, noise, t0) {
   }
 }
 
-const INSPECT_SOUNDS = { phone: phoneSound, elevator: elevatorSound, flush: flushSound, typing: typingSound, honk: honkSound, washer: washerSound, hum: humSound, pump: pumpSound, beeps: beepSound };
+// Shops: a cash register: keys tapped, the drawer sliding open with a thunk, the bell, then coins.
+export function registerSound(ctx, out, noise, t0) {
+  for (let k = 0; k < 3; k++) noiseVoice(ctx, out, noise, t0 + k * 0.09, 0.04, { type: 'bandpass', freq: 2600, q: 3, peak: 0.12, attack: 0.002, release: 0.04 });   // keys
+  const slide = noiseVoice(ctx, out, noise, t0 + 0.32, 0.22, { type: 'bandpass', freq: 900, q: 1.2, peak: 0.16, attack: 0.02, release: 0.22 });
+  slide.f.frequency.setValueAtTime(700, t0 + 0.32); slide.f.frequency.linearRampToValueAtTime(1500, t0 + 0.52);
+  tone(ctx, out, t0 + 0.54, 0.12, 110, { peak: 0.2, attack: 0.003 });                                            // drawer stops
+  for (const [f, p] of [[2637, 0.1], [3951, 0.05], [5274, 0.025]]) tone(ctx, out, t0 + 0.56, 1.1, f, { peak: p, attack: 0.002 });   // ka-ching
+  for (let k = 0; k < 6; k++) {                                                                                  // coins
+    const t = t0 + 0.75 + k * 0.05 + Math.random() * 0.03;
+    for (const f of [4200 + Math.random() * 900, 6100 + Math.random() * 900]) tone(ctx, out, t, 0.12, f, { peak: 0.025, attack: 0.001 });
+  }
+}
+
+// Lobbies: a crowd chatting: a murmur bed with many overlapping voices babbling in syllables.
+export function crowdSound(ctx, out, noise, t0) {
+  const dur = 2.8;
+  noiseVoice(ctx, out, noise, t0, dur, { type: 'bandpass', freq: 520, q: 0.8, peak: 0.13, attack: 0.3, release: dur });   // murmur
+  for (let v = 0; v < 9; v++) {
+    const f0 = 95 + Math.random() * 140, start = t0 + Math.random() * 0.4;
+    const voice = osc(ctx, 'sawtooth', f0), formant = ctx.createBiquadFilter(), g = ctx.createGain(), pan = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
+    formant.type = 'bandpass'; formant.Q.value = 4;
+    g.gain.setValueAtTime(0.0001, start);
+    let t = start;
+    while (t < t0 + dur - 0.25) {
+      const syl = 0.08 + Math.random() * 0.16, gap = Math.random() < 0.2 ? 0.25 + Math.random() * 0.3 : 0.03;
+      formant.frequency.setValueAtTime(500 + Math.random() * 1400, t);
+      voice.frequency.setValueAtTime(f0 * (0.85 + Math.random() * 0.4), t);
+      g.gain.linearRampToValueAtTime(0.026 + Math.random() * 0.022, t + syl * 0.3);
+      g.gain.linearRampToValueAtTime(0.0001, t + syl);
+      t += syl + gap;
+    }
+    voice.connect(formant); formant.connect(g);
+    if (pan) { pan.pan.value = Math.random() * 1.6 - 0.8; g.connect(pan); pan.connect(out); } else g.connect(out);
+    voice.start(start); voice.stop(t0 + dur);
+  }
+}
+
+// Recycling: a bag of aluminium cans being shaken: bursts of bright, tinny clinks.
+export function cansSound(ctx, out, noise, t0) {
+  for (let shake = 0; shake < 4; shake++) {
+    const base = t0 + shake * 0.32;
+    noiseVoice(ctx, out, noise, base, 0.2, { type: 'highpass', freq: 3000, q: 0.7, peak: 0.06, attack: 0.01, release: 0.2 });   // rattle
+    const hits = 7 + Math.floor(Math.random() * 5);
+    for (let k = 0; k < hits; k++) {
+      const t = base + Math.random() * 0.22, f = 1800 + Math.random() * 2600;
+      for (const m of [1, 1.47, 2.09]) tone(ctx, out, t, 0.06 + Math.random() * 0.06, f * m, { type: 'triangle', peak: 0.02 / m, attack: 0.001 });
+    }
+  }
+}
+
+const INSPECT_SOUNDS = { register: registerSound, crowd: crowdSound, cans: cansSound, phone: phoneSound, elevator: elevatorSound, flush: flushSound, typing: typingSound, honk: honkSound, washer: washerSound, hum: humSound, pump: pumpSound, beeps: beepSound };
 
 // ---------- player ----------
 const store = {

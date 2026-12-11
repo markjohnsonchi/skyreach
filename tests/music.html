@@ -7,7 +7,7 @@
   // Renders stretches of each track offline and checks they are audible, unclipped and NaN-free, and that
   // each track lasts about 5 minutes. Headless: read the title over --remote-debugging-port (virtual-time
   // modes such as --dump-dom stall offline audio rendering).
-  import { TRACKS, buildMixer, scheduleBar, trackSeconds, compose, buildSound, elevatorSound, flushSound, typingSound, honkSound, washerSound, humSound, pumpSound, beepSound, phoneSound } from '../src/music.js';
+  import { TRACKS, buildMixer, scheduleBar, trackSeconds, compose, buildSound, elevatorSound, flushSound, typingSound, honkSound, washerSound, humSound, pumpSound, beepSound, phoneSound, registerSound, crowdSound, cansSound } from '../src/music.js';
   const out = [];
   let ok = true;
   for (const track of TRACKS) {
@@ -30,7 +30,7 @@
     }
     out.push(`${track.name}: ${(secs / 60).toFixed(2)} min, ${compose(track).flat().length} notes`);
   }
-  for (const [name, fn] of [['elevator', elevatorSound], ['flush', flushSound], ['typing', typingSound], ['honk', honkSound], ['washer', washerSound], ['hum', humSound], ['pump', pumpSound], ['beeps', beepSound], ['phone', phoneSound]]) {
+  for (const [name, fn] of [['elevator', elevatorSound], ['flush', flushSound], ['typing', typingSound], ['honk', honkSound], ['washer', washerSound], ['hum', humSound], ['pump', pumpSound], ['beeps', beepSound], ['phone', phoneSound], ['register', registerSound], ['crowd', crowdSound], ['cans', cansSound]]) {
     const ctx = new OfflineAudioContext(2, 22050 * 4, 22050);
     const mix = buildMixer(ctx, ctx.destination);
     fn(ctx, ctx.destination, mix.noise, 0.05);

@@ -1,5 +1,5 @@
 // Mouse, trackpad and keyboard handling: camera control and the build tools.
-import { ROOMS, UNIT_W, FLOOR_H, LAND, TIERS } from './config.js';
+import { ROOMS, UNIT_W, FLOOR_H, LAND, TIERS, groupOf } from './config.js';
 import { checkPlacement, place, entityAt, findShaftExtension, landCost } from './world.js';
 
 export function attachInput(app) {
@@ -171,7 +171,7 @@ export function attachInput(app) {
       app.ui.inspect(ent);
       // Inspecting makes a sound: elevators chime, restrooms flush, office phones ring, and so on.
       const kind = ent && ROOMS[ent.type].kind;
-      const sfx = ent?.cars ? 'elevator' : { restroom: 'flush', office: 'phone', parking: 'honk', housekeeping: 'washer', substation: 'hum', pump: 'pump', telecom: 'beeps' }[kind] || null;
+      const sfx = ent?.cars ? 'elevator' : ent && groupOf(ent.type) === 'shop' ? 'register' : { lobby: 'crowd', recycling: 'cans', restroom: 'flush', office: 'phone', parking: 'honk', housekeeping: 'washer', substation: 'hum', pump: 'pump', telecom: 'beeps' }[kind] || null;
       if (sfx) app.music?.playSfx(sfx);
     }
     if (drag.mode === 'pan-or-cancel' && !drag.moved) {

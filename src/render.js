@@ -621,6 +621,46 @@ export class Renderer {
           }
         }
         break;
+      case 'recycling': {
+        // Garbage bags pile up through the day and the floor is full by evening; a collection truck backs into
+        // the bay at 06:00, the bags are loaded and it leaves by 06:40.
+        const m = game.minuteOfDay, fl = y + 51.5, bx = w * 0.5, dx = w - 26;
+        let frac;
+        if (m < 360 || m >= 1080) frac = 1;
+        else if (m < 380) frac = 1 - (m - 360) / 20;
+        else if (m < 400) frac = 0;
+        else frac = Math.min(1, (m - 400) / (1080 - 400));
+        const spots = [];
+        for (let row = 0; row < 3; row++) for (let i = 0; i < 16 - row * 2; i++) spots.push([x + 2.5 + row * 1.8 + i * 3.7, fl - 3.2 - row * 2.7]);
+        for (let i = 0; i < 4; i++) spots.push([x + bx + 30 + (i % 2) * 3.4, fl - 3.2 - Math.floor(i / 2) * 2.7]);
+        const n = Math.round(frac * spots.length);
+        for (let i = 0; i < n; i++) {
+          const [bxp, byp] = spots[i], hue = (e.id * 7 + i * 13) % 5;
+          const col = hue === 0 ? '#2f5d3a' : hue === 1 ? '#3a6fa0' : '#1c1d21';
+          ctx.fillStyle = col; ctx.beginPath(); ctx.ellipse(bxp + 2, byp + 1.8, 2.1, 1.75, 0, 0, 7); ctx.fill();
+          ctx.fillStyle = 'rgba(255,255,255,0.18)'; ctx.beginPath(); ctx.ellipse(bxp + 1.3, byp + 1.1, 0.8, 0.5, -0.5, 0, 7); ctx.fill();
+          ctx.fillStyle = col; ctx.fillRect(bxp + 1.6, byp - 0.5, 0.8, 0.8);                    // tied neck
+          ctx.fillStyle = '#e8c22a'; ctx.fillRect(bxp + 1.5, byp - 0.1, 1, 0.25);               // tie
+        }
+        // Collection truck in the bay.
+        if (dx > bx + 30 && m >= 345 && m < 400) {
+          const open = Math.min(1, (m - 345) / 5, (400 - m) / 5);
+          const top = y + 26, bh = fl - top;
+          ctx.fillStyle = '#121316'; ctx.fillRect(x + dx, top + bh * (1 - open), 22, bh * open);
+          ctx.save(); ctx.beginPath(); ctx.rect(x + dx, top + bh * (1 - open), 22, bh * open); ctx.clip();
+          const tx = x + dx + 2, ty = fl - 21;
+          ctx.fillStyle = '#e9ece8'; ctx.fillRect(tx, ty, 18, 19);                                // box body (rear)
+          ctx.fillStyle = '#2f8a4a'; ctx.fillRect(tx, ty + 6, 18, 3);
+          ctx.fillStyle = '#ffffff'; ctx.font = '700 1.8px Inter, system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.fillText('RECYCLE', tx + 9, ty + 8.2); ctx.textAlign = 'left';
+          ctx.fillStyle = '#b9bdb8'; ctx.fillRect(tx + 8.9, ty + 1, 0.3, 17);                  // rear door split
+          ctx.fillStyle = '#9aa09a'; for (const hx of [tx + 1.5, tx + 15.5]) ctx.fillRect(hx, ty + 11, 1, 4);
+          ctx.fillStyle = '#d23b2e'; ctx.fillRect(tx + 0.5, ty + 15.5, 1.6, 1.6); ctx.fillRect(tx + 15.9, ty + 15.5, 1.6, 1.6);
+          ctx.fillStyle = '#3a3d42'; ctx.fillRect(tx - 0.5, ty + 18.5, 19, 1.4);                 // bumper
+          ctx.fillStyle = '#1a1a1a'; ctx.fillRect(tx + 1, ty + 19.9, 3.2, 1.1); ctx.fillRect(tx + 13.8, ty + 19.9, 3.2, 1.1);
+          ctx.restore();
+        }
+        break;
+      }
       case 'reception': {
         // Receptionists behind the desk: one per level.
         const n = e.staffCount ?? ROOMS[e.type].staff, dx = w * 0.25, dw = w * 0.5;
