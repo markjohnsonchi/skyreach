@@ -169,6 +169,10 @@ export const ROOMS = {
                  desc: 'Bright and busy from lunch to late.' },
   finedining:  { name: 'Fine Dining', cat: 'Commerce', group: 'restaurant', variantOf: 'restaurant', w: 16, cost: 140000, tier: 3, kind: 'commercial', spend: 110, capacity: 14, open: [18, 23], visitRate: 0.025, upkeep: 900, power: 8, color: '#2e2a3a',
                  desc: 'White tablecloths and a sommelier. Few covers, huge spend. Critics love it.' },
+  bank:        { name: 'Bank', cat: 'Commerce', w: 10, cost: 120000, tier: 2, kind: 'commercial', spend: 18, capacity: 14, open: [9, 17], visitRate: 0.05, upkeep: 450, power: 4, color: '#2a3a5a',
+                 desc: 'Tellers, a vault and an ATM. Busy over lunch with office workers and on weekdays with visitors; earns a fee per customer.' },
+  printshop:   { name: 'Print & Copy', cat: 'Commerce', w: 10, cost: 45000, tier: 1, kind: 'commercial', spend: 14, capacity: 10, open: [8, 20], visitRate: 0.045, upkeep: 220, power: 6, color: '#2f6fe4',
+                 desc: 'Copiers, wide-format printing and a service counter. Office workers drop in during the day.' },
   eventhall:   { name: 'Event Hall', cat: 'Commerce', w: 20, floors: 2, cost: 150000, tier: 3, kind: 'commercial', noisy: true, spend: 35, capacity: 40, open: [18, 23], visitRate: 0.12, upkeep: 900, power: 10, color: '#c45bb5',
                  desc: 'Double-height hall (2 floors). Evening events draw big outside crowds. Loud: upsets homes and hotels one floor above and below.' },
   ramp:        { name: 'Parking Ramp', cat: 'Services', w: 16, cost: 30000, tier: 2, kind: 'ramp', placement: 'basement', upkeep: 80, power: 0.4, color: '#a39a86',
@@ -192,6 +196,8 @@ export const ROOMS = {
   shuttle:     { name: 'Shuttle Stop', cat: 'Services', w: 16, cost: 60000, tier: 2, kind: 'shuttle', placement: 'b1ramp', upkeep: 200, power: 1, color: '#2f9e8f',
                  parkCut: 0.15, maxUpgrades: 5,
                  desc: 'A shuttle bus stop on B1, placed right next to the B1 Parking Ramp. Cuts the tower\'s total parking demand by 15%. Each of up to 5 upgrades (same price again) adds a shuttle line and cuts another 15% of what is left.' },
+  mailroom:    { name: 'Mailroom & Shipping', cat: 'Services', w: 12, cost: 30000, tier: 1, kind: 'mailroom', maxUpgrades: 5, upkeep: 120, power: 1.5, color: '#c8a06a',
+                 desc: 'Mailboxes and a parcel counter. Serves 20 offices, apartments, studios or condos; each of 5 upgrades (half the build cost) adds 20 more mailboxes and another row on the wall. Units without mail service lose a little satisfaction.' },
   restroom:    { name: 'Restrooms', cat: 'Services', w: 6, cost: 10000, tier: 1, kind: 'restroom', upkeep: 60, power: 0.3, color: '#bfe3ef',
                  uses: 50, desc: 'Everyone working in the tower needs a restroom once a day. Each restroom handles 50 uses, then closes until housekeeping cleans it. Also raises satisfaction of offices on its floor and the floors next to it. Needs water.' },
   garden:      { name: 'Sky Garden', cat: 'Services', w: 10, cost: 20000, tier: 2, kind: 'garden', upkeep: 80, power: 1, color: '#7cc47f',
@@ -237,6 +243,10 @@ export const shuttleCutAt = (lv) => 1 - Math.pow(1 - ROOMS.shuttle.parkCut, lv +
 
 // Reception: each receptionist checks in guests for up to 40 hotel rooms a night.
 export const RECEPTION = { perNight: 40 };
+
+// Mail: each Mailroom & Shipping serves 20 units, +20 per upgrade (up to 5).
+export const MAIL = { base: 20, perUpgrade: 20, penalty: 5 };
+export const needsMail = (e) => ['office', 'residential'].includes(ROOMS[e.type]?.kind) && !!e.leased;
 
 // Maintenance: every rented unit (offices, homes, data centers, hotel rooms) needs a visit once every 7 days.
 export const MAINTENANCE = { everyDays: 7, perDay: 10, start: 8, end: 18, graceDays: 2 };

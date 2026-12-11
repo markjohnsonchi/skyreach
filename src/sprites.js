@@ -139,31 +139,6 @@ const ROOM_ART = {
   lobby2(p, W, o) { grandLobby(p, W, o, 56); },
   // Offices come in four designs, rotated as they are placed (o.look): classic, open studio, executive,
   // creative studio. All office types use tall single-pane windows.
-  apartment(p, W, o) {
-    const { r, box } = p;
-    const wall = o.rnd.pick(['#f3e2c7', '#e9d6f0', '#d9ecd9']);
-    shell(p, W, wall, { floor: '#a87a52' });
-    windows(p, W, o.night, 40, 5, 9, 44);
-    if (!o.leased) return;
-    box(4, 18.5, 20, 6, '#5d7fb0'); box(4, 15, 3, 9.5, '#4d6c99'); box(21, 15, 3, 9.5, '#4d6c99'); r(7, 17, 6.5, 1.5, '#6f8fc0'); r(14, 17, 6.5, 1.5, '#6f8fc0');
-    r(9, 16, 3, 2, '#e8c35a');
-    box(28, 14.5, 10, 7, '#20232b'); r(28.5, 15, 9, 5.5, o.lit ? '#6fb7e6' : '#303846'); if (o.lit) r(29, 15.5, 4, 1, '#bfe6ff');
-    box(29, 22, 8, 2.5, '#5e4630');
-    box(W - 30, 16, 14, 8.5, '#cfd6dc'); r(W - 30.5, 15.5, 15, 1, '#8a6a4a'); r(W - 27, 18, 3, 3, '#b8c0c6'); r(W - 22, 18, 3, 3, '#b8c0c6'); r(W - 26, 13, 2, 2.5, '#c0392b');
-    box(W - 15, 8.5, 7, 16, '#eef2f5'); r(W - 14.5, 15, 6, 0.5, '#bfc6cc'); r(W - 9.5, 10, 0.5, 3, '#8a9aa0'); r(W - 9.5, 17, 0.5, 4, '#8a9aa0');
-    r(W / 2 + 6, 13, 0.5, 11.5, '#333'); r(W / 2 + 4, 10, 5, 3, o.lit ? '#ffe08a' : '#cdb58f'); if (o.lit) r(W / 2 + 3, 13, 7, 2, 'rgba(255,224,138,0.25)');
-    box(44, 6, 10, 7, '#7a4f33'); r(45, 7, 8, 5, o.rnd.pick(['#c96b4a', '#4a8ac9', '#6aa84f'])); r(45, 10, 8, 2, shade('#6aa84f', -0.3));
-  },
-  condo(p, W, o) {
-    const { r, box } = p;
-    shell(p, W, '#f6ead8', { floor: '#7b5136' });
-    windows(p, W, o.night, 36, 4, 12, 50);
-    if (!o.leased) return;
-    box(4, 16.5, 26, 8, '#3c3c46'); box(5, 14, 24, 2.5, '#4a4a56'); r(8, 17.5, 6, 3, '#d9c3a0'); r(20, 17.5, 6, 3, '#d9c3a0');
-    box(34, 19.5, 14, 5, '#ad7a4f'); r(36, 15.5, 1, 4, '#d94b4b'); r(37, 15.5, 1, 4, '#ffd166'); r(42, 16.5, 3, 3, '#ffffff');
-    box(W - 26, 13, 20, 11.5, '#efe9df'); r(W - 26, 13, 20, 2, '#6b4f8a'); r(W - 24, 17, 6, 3, '#ffffff'); r(W - 16, 17, 6, 3, '#ffffff');
-    r(W / 2, 2, 0.5, 3, '#999'); r(W / 2 - 3, 5, 7, 2, o.lit ? '#ffe9a8' : '#d8c8a0'); if (o.lit) r(W / 2 - 4, 7, 9, 2, 'rgba(255,233,168,0.3)');
-  },
   hotel(p, W, o) { hotelRoom(p, W, o, 1); },
   twin(p, W, o) { hotelRoom(p, W, o, 2); },
   suite(p, W, o) { hotelRoom(p, W, o, 3); },
@@ -1388,6 +1363,187 @@ function officeChair(k, x, col, facing = -1) {
 function keyboard(k, x, y, w = 4.2) { k.rr(x, y, w, 0.45, 0.12, '#e6e8ec'); k.F(x + 0.2, y + 0.08, w - 0.4, 0.12, '#c4c8cf'); k.ell(x + w + 0.8, y + 0.25, 0.38, 0.22, '#e6e8ec'); }
 
 const WORK_ART = {
+  mailroom(p, W, o) {
+    // Mailroom & shipping: rows of brass-numbered mailboxes on the left (four, plus one per upgrade), a parcel
+    // counter with a scale, shelves of packages, a cart and a SHIPPING sign.
+    const k = kit(p), rnd = o.rnd, rows = 4 + Math.min(5, o.mailLv || 0);
+    shell(p, W, '#e9e6df', { floor: '#6b7480', wainscot: false });
+    k.rr(43, 5.4, 24, 3, 0.3, '#1d3557'); k.text('MAIL & SHIPPING', 55, 6.95, 1.5, '#ffffff', '800');   // above the counter, clear of the mailbox rows
+    // Mailbox wall: each row is a strip of small doors with brass numbers and keyholes.
+    const mx = 3, mw = 36, rh = 2.05, top = 22.4 - rows * rh;
+    k.F(mx - 0.6, top - 0.6, mw + 1.2, rows * rh + 1.2, '#7a5236');
+    for (let r2 = 0; r2 < rows; r2++) {
+      const y = top + r2 * rh;
+      for (let c2 = 0; c2 < 9; c2++) {
+        const x = mx + c2 * (mw / 9);
+        k.rr(x + 0.15, y + 0.15, mw / 9 - 0.3, rh - 0.3, 0.15, k.lg(x, y, x, y + rh, [[0, '#d9c49a'], [1, '#b8a070']]));
+        k.F(x + 0.5, y + 0.45, 1.1, 0.3, '#5a4630'); k.ell(x + mw / 9 - 0.9, y + rh / 2, 0.22, 0.22, '#3a2a1a');
+      }
+    }
+    k.F(mx - 0.6, 22.4 + 0.6, mw + 1.2, 1.5, '#5a3a24');
+    // Parcel counter with a scale and a label printer, shelves of boxes, and a hand cart.
+    const cx = 44;
+    counterRich(k, cx, 22, '#2f6fe4', '#eef1f4');
+    k.rr(cx + 2, 14.2, 4.6, 1.4, 0.2, '#9aa1ab'); k.F(cx + 2.6, 13.6, 3.4, 0.6, '#cfd5dc'); k.F(cx + 3, 14.5, 1.6, 0.7, o.lit ? '#9be37d' : '#2e6b3c');
+    k.rr(cx + 9, 13.6, 3.4, 2, 0.3, '#2b2f36'); k.F(cx + 9.6, 15.4, 2.2, 0.4, '#ffffff');
+    k.P([[cx + 15, 15.6], [cx + 20, 15.6], [cx + 20, 12.4], [cx + 15, 12.4]], '#c8a06a'); k.F(cx + 15, 13.6, 5, 0.4, '#e8c060');
+    const sx = W - 30;
+    for (const sy of [8, 12.5]) {
+      shelfBoard(k, sx, sy, 26, '#8a6a4a');
+      for (let x = sx + 0.6; x < sx + 25; x += 3.2) { const bw = 2.4 + rnd.next() * 0.6, bh = 2 + rnd.next() * 1.6; k.rr(x, sy - bh, bw, bh, 0.15, rnd.pick(['#c8a06a', '#b8915a', '#d4b07a'])); k.F(x, sy - bh * 0.55, bw, 0.25, '#e8c060'); k.F(x + 0.4, sy - bh + 0.4, 1, 0.6, '#ffffff'); }
+    }
+    k.F(W - 8, 12, 0.5, 12, '#5d646d'); k.F(W - 8, 23.6, 5, 0.5, '#5d646d'); k.ell(W - 7, 24.2, 0.6, 0.6, '#222'); k.ell(W - 3.6, 24.2, 0.6, 0.6, '#222');
+    for (let b = 0; b < 3; b++) k.rr(W - 7.4, 23.6 - (b + 1) * 2.6, 4, 2.4, 0.15, ['#c8a06a', '#b8915a', '#d4b07a'][b]);
+  },
+  apartment(p, W, o) {
+    const k = kit(p), rnd = o.rnd, loft = (o.look ?? 0) % 2 === 1;
+    if (!loft) {
+      // Cozy: painted walls, oak floor, a sofa and TV, a kitchenette with a fridge, a reading lamp and a bookshelf.
+      const wall = ['#f1dfc4', '#e4d3ec', '#d6e8d4', '#dfe6f1'][((o.look ?? 0) >> 1) % 4];
+      shell(p, W, wall, { floor: '#a87a52' });
+      cityWindow(k, 40, 4.5, 12, 10, o.night, '#f4f1ea', 21);
+      if (!o.leased) return;
+      k.ell(16, 24.3, 13, 0.6, rnd.pick(['#c96b4a', '#5d7fb0', '#7a6fd0']));                                          // rug
+      k.rr(4, 15.8, 22, 4, 1.2, k.lg(0, 15.8, 0, 19.8, [[0, '#6f8fc0'], [1, '#4d6c99']]));                             // sofa
+      k.rr(3.4, 19, 23.2, 5, 1.2, k.lg(0, 19, 0, 24, [[0, '#7f9fd0'], [1, '#56759f']]));
+      k.rr(2.4, 17.6, 2.6, 6.4, 1, '#4d6c99'); k.rr(25, 17.6, 2.6, 6.4, 1, '#4d6c99');
+      k.rr(7, 16.6, 3.6, 2.6, 1, '#e8c35a'); k.rr(19, 16.6, 3.6, 2.6, 1, '#f2efe8');
+      painting(k, 7, 6.5, 12, 6.5, rnd);
+      k.rr(29, 20.5, 10, 4, 0.3, '#5e4630'); monitor(k, 29.6, 13.6, 8.8, 5, o.lit, '#4f86d8');                         // TV on a console
+      k.ln([[41.5, 24.4], [41.5, 11.8]], '#2b2b2b', 0.25); k.P([[39.8, 11.8], [43.2, 11.8], [42.6, 9.8], [40.4, 9.8]], '#f2e6c8');
+      if (o.lit) k.glow(41.5, 11, 5, 'rgba(255,214,140,0.35)');
+      // Kitchenette and fridge.
+      const kx = W - 32;
+      k.rr(kx, 3.8, 15, 4, 0.3, '#f4f1ea'); for (const cx of [kx + 3, kx + 8, kx + 12]) k.F(cx, 6.6, 1, 0.25, '#9aa3ad');
+      tiles(k, kx, 7.8, 15, 7.8, '#f4f8fa', '#cfdbe0', 1.5, 1.5, false);
+      counterRich(k, kx, 15, '#cfd6dc', '#8a6a4a');
+      k.F(kx + 2, 15.2, 4, 0.4, '#9aa3ad'); k.ln([[kx + 4, 15.2], [kx + 4, 13], [kx + 5, 13]], '#9aa3ad', 0.25); k.rr(kx + 9, 13.4, 3, 2.2, 0.4, '#c0392b');
+      k.rr(W - 15, 7.4, 7, 17.1, 0.6, k.lg(W - 15, 0, W - 8, 0, [[0, '#e9eef2'], [0.5, '#ffffff'], [1, '#c9d0d6']]));
+      k.F(W - 15, 13.6, 7, 0.2, '#b8c0c6'); k.F(W - 9, 9.2, 0.4, 3.6, '#9aa3ad'); k.F(W - 9, 15.4, 0.4, 4.6, '#9aa3ad');
+      const bx = W - 7;
+      k.F(bx, 6, 6, 18.5, k.lg(bx, 0, bx + 6, 0, [[0, '#6b4a30'], [1, '#4a3020']]));
+      for (const sy of [10.5, 15, 19.5, 24]) { bookRow(k, bx + 0.4, sy, 5.2, 3.6, rnd, ['#8a3b2e', '#2e5a8a', '#c9a24a', '#3d6b3d', '#d9c7a0']); shelfBoard(k, bx + 0.3, sy, 5.4, '#7a5236'); }
+      return;
+    }
+    // Modern loft: exposed brick, steel-framed window, a grey sectional, a dining table under pendants, an island.
+    shell(p, W, '#e8e4dc', { floor: '#6b5a48', wainscot: false });
+    tiles(k, 0, 3, 34, 21.5, '#b05a3c', '#8a4630', 2.4, 1.1);
+    k.F(36, 3.8, 22, 11.4, '#2b2f36'); cityWindow(k, 37, 4.6, 9.5, 9.8, o.night, '#2b2f36', 33); cityWindow(k, 47.5, 4.6, 9.5, 9.8, o.night, '#2b2f36', 41);
+    if (!o.leased) return;
+    k.rr(3, 16.4, 26, 3.6, 1, k.lg(0, 16.4, 0, 20, [[0, '#8a9096'], [1, '#6a7076']]));
+    k.rr(2.4, 19.4, 27.2, 4.6, 1, k.lg(0, 19.4, 0, 24, [[0, '#9aa0a6'], [1, '#6f767c']]));
+    k.rr(1.6, 18, 2.6, 6, 1, '#6a7076'); for (let c2 = 0; c2 < 3; c2++) k.rr(5 + c2 * 7.5, 17.2, 3.6, 2.6, 1, ['#f5a623', '#2bb3a3', '#f2efe8'][c2]);
+    k.ell(16, 22.6, 4.5, 0.4, '#3a3d44'); k.F(15.7, 23, 0.6, 1.5, '#3a3d44'); mug(k, 14.6, 22.2, '#f5f5f5', 0.7);
+    plant(p, 30, 24.5, true);
+    // Dining table and chairs under pendants.
+    const dx = 38;
+    pendant2(k, dx + 5, 8.6, '#2b2f36', o.lit); pendant2(k, dx + 12, 8.6, '#2b2f36', o.lit);
+    deskTop(k, dx, 19, 17, '#8a5a3a', 1);
+    k.F(dx + 1.5, 20, 0.6, 4.5, '#2b2b2b'); k.F(dx + 15, 20, 0.6, 4.5, '#2b2b2b');
+    for (const cx of [dx - 2.6, dx + 17.4]) { k.rr(cx, 15.2, 1, 5.6, 0.4, '#2b2b2b'); k.rr(cx + (cx < dx ? 0 : -1.2), 20.6, 2.2, 0.7, 0.3, '#2b2b2b'); k.F(cx + 0.4, 21.3, 0.3, 3.2, '#2b2b2b'); }
+    // Kitchen island with stools, and open shelving.
+    const ix = W - 26;
+    shelfBoard(k, ix, 8, 22, '#2b2b2b'); for (let x = ix + 1; x < ix + 21; x += 2.6) mug(k, x, 8, rnd.pick(['#f5f5f5', '#2bb3a3', '#c96b4a']), 1);
+    shelfBoard(k, ix, 12, 22, '#2b2b2b'); for (let x = ix + 1; x < ix + 20; x += 3.2) bottle(k, x, 12, 3, rnd.pick(['#2f5d3a', '#c9a24a', '#9fd0f5']));
+    k.F(ix, 17.4, 22, 1.2, k.lg(0, 17.4, 0, 18.6, [[0, '#f4f1ea'], [1, '#c9c2b4']])); k.F(ix + 0.6, 18.6, 20.8, 5.9, k.lg(0, 18.6, 0, 24.5, [[0, '#3a3d44'], [1, '#26282d']]));
+    for (const sx2 of [ix + 4, ix + 11, ix + 18]) stool(k, sx2, '#c96b4a', '#2b2b2b');
+  },
+
+  condo(p, W, o) {
+    const k = kit(p), rnd = o.rnd, modern = (o.look ?? 0) % 2 === 1;
+    if (!modern) {
+      // Classic luxury: cream panelled walls, dark oak floor, tall windows, a chesterfield, a dining table under a
+      // chandelier, a sideboard with art above.
+      shell(p, W, '#f3ead8', { floor: '#5a3c26' });
+      for (let x = 2; x < W - 4; x += 10) { k.ln([[x, 4], [x + 8, 4], [x + 8, 14], [x, 14], [x, 4]], 'rgba(160,130,90,0.35)', 0.12); }
+      cityWindow(k, 30, 4, 10, 11.5, o.night, '#e8e2d4', 51); cityWindow(k, 44, 4, 10, 11.5, o.night, '#e8e2d4', 57);
+      if (!o.leased) return;
+      k.ell(15, 24.3, 14, 0.6, '#7a2e34');
+      k.rr(3, 15.6, 24, 4.2, 1, k.lg(0, 15.6, 0, 19.8, [[0, '#6b3a24'], [1, '#4a2616']]));
+      for (let bx2 = 5; bx2 < 26; bx2 += 2.2) k.ell(bx2, 17.4, 0.16, 0.16, '#2e1408');
+      k.rr(2.2, 19.2, 25.6, 4.8, 1.2, k.lg(0, 19.2, 0, 24, [[0, '#7a4428'], [1, '#4e2a18']]));
+      k.rr(1.4, 17, 3, 7, 1.4, '#5a3020'); k.rr(25.6, 17, 3, 7, 1.4, '#5a3020');
+      k.rr(8, 16.8, 3.4, 2.6, 0.9, '#c9a24a'); k.rr(18.6, 16.8, 3.4, 2.6, 0.9, '#2f4a3a');
+      painting(k, 7, 5.5, 14, 8, rnd);
+      chandelier(p, W - 22, o.lit);
+      const tx = W - 33;
+      deskTop(k, tx, 18.6, 22, '#4a2e1d', 1.2); k.F(tx + 2, 19.8, 1, 4.7, '#3a2418'); k.F(tx + 19, 19.8, 1, 4.7, '#3a2418');
+      for (const cx of [tx + 3.5, tx + 9.5, tx + 15.5]) k.rr(cx - 1.2, 14.4, 2.4, 4.2, 0.8, '#7a2e34');
+      bottle(k, tx + 11, 18.6, 3, '#5a1e2a'); k.ell(tx + 7, 18.4, 0.6, 0.25, 'rgba(220,235,255,0.8)');
+      k.rr(W - 8, 13, 6, 11.5, 0.4, k.lg(W - 8, 0, W - 2, 0, [[0, '#2a2a30'], [1, '#141418']]));              // wine fridge
+      k.F(W - 7.4, 13.6, 4.8, 9, o.lit ? 'rgba(120,180,255,0.25)' : 'rgba(80,90,110,0.3)');
+      for (let y = 14.6; y < 22.6; y += 1.6) for (let x = W - 7; x < W - 3; x += 1.4) k.ell(x, y, 0.45, 0.45, '#5a1e2a');
+      return;
+    }
+    // Contemporary: soft grey walls, pale floor, a full-height glass wall, a linear fireplace, a modular sofa,
+    // a marble island with bar stools, abstract art.
+    shell(p, W, '#e7e8ea', { floor: '#c9b8a0', wainscot: false });
+    k.F(3, 3.6, 30, 20.4, '#3a3f48'); cityWindow(k, 3.8, 4.4, 28.4, 18.6, o.night, '#3a3f48', 63);
+    for (const mx of [13.3, 22.8]) k.F(mx, 4.4, 0.4, 18.6, '#3a3f48');
+    if (!o.leased) return;
+    k.rr(35, 10.6, 20, 5, 0.3, '#2b2b2b'); k.F(36, 12, 18, 2.4, '#111');
+    if (o.lit || o.night) { k.F(36.4, 12.8, 17.2, 1.4, k.lg(0, 12.8, 0, 14.2, [[0, '#ffd23f'], [1, '#ff7a1a']])); k.glow(45, 13.4, 7, 'rgba(255,150,60,0.3)'); }
+    k.F(38, 4.6, 14, 4.8, '#ffffff'); k.ell(42, 7, 2.6, 1.8, '#e85d75'); k.ell(46.5, 6.4, 2, 1.4, '#2bb3a3'); k.F(48.5, 5.2, 2.4, 3.6, '#f5a623');
+    k.rr(34, 18.4, 22, 2.4, 0.6, '#d9d6cf'); k.rr(33.4, 20.4, 23.2, 3.8, 0.8, '#e8e5de'); k.rr(35, 17, 4, 2.6, 0.9, '#9aa0a6'); k.rr(50, 17, 4, 2.6, 0.9, '#c96b4a');
+    k.F(34.4, 24.2, 0.6, 0.3, '#2b2b2b'); k.F(55.6, 24.2, 0.6, 0.3, '#2b2b2b');
+    const ix = W - 30;
+    k.F(ix, 16.8, 26, 1.4, k.lg(ix, 0, ix + 26, 0, [[0, '#f4f4f2'], [0.5, '#ffffff'], [1, '#dcdcda']]));
+    for (let i = 0; i < 4; i++) k.ln([[ix + 2 + i * 6, 16.9], [ix + 5 + i * 6, 18]], 'rgba(150,150,160,0.35)', 0.08);
+    k.F(ix + 0.6, 18.2, 24.8, 6.3, k.lg(0, 18.2, 0, 24.5, [[0, '#ffffff'], [1, '#d8d8d6']]));
+    for (const sx2 of [ix + 5, ix + 13, ix + 21]) stool(k, sx2, '#2b2b2b', '#9aa1ab');
+    pendant2(k, ix + 7, 7.4, '#c9a24a', o.lit); pendant2(k, ix + 19, 7.4, '#c9a24a', o.lit);
+    plant(p, W - 4, 24.5);
+  },
+  bank(p, W, o) {
+    // A bank hall: marble walls and columns, a teller counter with glass screens, a round vault door, an ATM,
+    // a queue rope and the BANK name in brass.
+    const k = kit(p);
+    shell(p, W, '#e9e3d6', { floor: '#3a4150', wainscot: false });
+    for (let i = 0; i < 14; i++) k.ln([[(i * 23) % W, 4 + (i * 7) % 12], [(i * 23) % W + 4, 6 + (i * 7) % 12], [(i * 23) % W + 7, 5 + (i * 7) % 12]], 'rgba(150,140,120,0.18)', 0.1);
+    k.F(0, 15.6, W, 8.9, k.lg(0, 15.6, 0, 24.5, [[0, '#2a3a5a'], [1, '#1d2a44']])); k.F(0, 15.3, W, 0.4, '#c9a24a');
+    for (const cx of [3, W - 6]) { k.F(cx, 3, 3, 21.5, k.lg(cx, 0, cx + 3, 0, [[0, '#cfc6b4'], [0.4, '#f4efe4'], [1, '#bfb49c']])); k.F(cx - 0.4, 3, 3.8, 1, '#d9cdb4'); k.F(cx - 0.4, 23.5, 3.8, 1, '#d9cdb4'); }
+    k.rr(W / 2 - 9, 3.4, 18, 3.6, 0.3, '#1d2a44'); k.text('BANK', W / 2, 5.3, 2.6, '#e3c27a', '800', 'Georgia, serif');
+    // Vault door.
+    const vx = 15, vy = 10.5;
+    k.ell(vx, vy, 4.6, 4.6, k.lg(vx - 4.6, vy - 4.6, vx + 4.6, vy + 4.6, [[0, '#d9dee4'], [1, '#7f868f']])); k.ell(vx, vy, 3.6, 3.6, '#9aa1ab');
+    for (let s2 = 0; s2 < 6; s2++) k.ln([[vx, vy], [vx + Math.cos(s2 * 1.05) * 2.6, vy + Math.sin(s2 * 1.05) * 2.6]], '#5d646d', 0.35);
+    k.ell(vx, vy, 0.9, 0.9, '#c9a24a'); for (let b = 0; b < 8; b++) k.ell(vx + Math.cos(b * 0.785) * 4.1, vy + Math.sin(b * 0.785) * 4.1, 0.25, 0.25, '#5d646d');
+    // Teller counter with glass screens and three windows.
+    const tx = 24, tw = W - 38;
+    counterRich(k, tx, tw, '#5a3a24', '#e8e2d4');
+    for (let i = 0; i < 3; i++) { const gx = tx + 1 + i * (tw - 2) / 3; k.F(gx, 9.2, (tw - 2) / 3 - 0.6, 6.4, 'rgba(200,225,245,0.35)'); k.F(gx, 9.2, (tw - 2) / 3 - 0.6, 0.3, '#c9a24a'); k.F(gx + 1, 9.6, 1, 5.6, 'rgba(255,255,255,0.3)'); k.text(String(i + 1), gx + ((tw - 2) / 3 - 0.6) / 2, 8.4, 1.2, '#1d2a44', '800'); }
+    // ATM by the door, and a queue rope on brass posts.
+    k.rr(W - 12, 11, 5, 13.5, 0.4, k.lg(W - 12, 0, W - 7, 0, [[0, '#3a4150'], [1, '#262c38']])); k.F(W - 11.2, 12.2, 3.4, 2.6, o.lit ? '#6fb3ff' : '#2a3a52'); k.F(W - 11.2, 15.6, 3.4, 1.6, '#1a1e27'); k.F(W - 10.4, 18.2, 1.8, 0.4, '#c9a24a');
+    for (const px of [4, 9, 14, 19]) { k.F(px, 19.5, 0.4, 5, '#c9a24a'); k.ell(px + 0.2, 19.5, 0.5, 0.5, '#e3c27a'); }
+    k.ln([[4.2, 20.2], [6.6, 21.4], [9.2, 20.2], [11.6, 21.4], [14.2, 20.2], [16.6, 21.4], [19.2, 20.2]], '#8a1a22', 0.35);
+  },
+  printshop(p, W, o) {
+    // Print & copy centre: big multifunction copiers, a wide-format printer, a service counter, paper stock
+    // on shelves and sample posters on the wall.
+    const k = kit(p), rnd = o.rnd;
+    shell(p, W, '#eef1f4', { floor: '#5d6b78', wainscot: false });
+    k.F(0, 3, W, 0.7, '#e63946'); k.F(0, 3.7, W, 0.3, '#2f6fe4');
+    k.rr(W / 2 - 14, 4.6, 28, 3.6, 0.4, '#1d2a44'); k.text('PRINT & COPY', W / 2, 6.5, 2.1, '#ffffff', '800');
+    // Sample posters.
+    for (let i = 0; i < 3; i++) { const px = 4 + i * 8; k.F(px, 9.5, 6, 7.5, '#ffffff'); k.F(px + 0.5, 10, 5, 4, ['#f5a623', '#2bb3a3', '#e85d75'][i]); k.F(px + 0.5, 14.6, 4, 0.4, '#3a3f48'); k.F(px + 0.5, 15.4, 3, 0.4, '#9aa1ab'); }
+    // Copiers.
+    for (const cx of [4, 15]) {
+      k.rr(cx, 15.5, 9, 9, 0.5, k.lg(cx, 0, cx + 9, 0, [[0, '#d9dee4'], [0.5, '#f4f6f8'], [1, '#b8bec6']]));
+      k.F(cx + 0.5, 14.2, 8, 1.4, '#c9ced6'); k.F(cx + 1, 13.6, 4, 0.7, '#ffffff');                 // document feeder and a sheet
+      k.F(cx + 6, 16.4, 2.4, 1.4, o.lit ? '#79c7ff' : '#3a4558'); k.ell(cx + 6.6, 18.6, 0.35, 0.35, '#21a36b');
+      for (let d = 0; d < 3; d++) k.F(cx + 0.8, 19.2 + d * 1.7, 7.4, 1.3, '#cfd5dc');
+      k.F(cx - 1.4, 17, 1.6, 0.4, '#ffffff');
+    }
+    // Wide-format printer with a long poster coming out.
+    const wx = 28;
+    k.rr(wx, 16.5, 18, 3.4, 0.5, '#3a4150'); k.F(wx + 1, 17.4, 16, 0.6, '#1a1e27'); k.F(wx + 1.6, 19.9, 0.6, 4.6, '#555'); k.F(wx + 15.8, 19.9, 0.6, 4.6, '#555');
+    k.F(wx + 3, 19.9, 12, 3.4, k.lg(wx + 3, 0, wx + 15, 0, [[0, '#9fd8cf'], [0.5, '#f7d77a'], [1, '#e85d75']]));
+    // Service counter with a paper cutter, and shelves of paper reams.
+    counterRich(k, W - 26, 13, '#2f6fe4', '#eef1f4');
+    k.F(W - 24, 14.8, 5, 0.8, '#3a3f48'); k.ln([[W - 24, 14.8], [W - 20, 13.2]], '#9aa1ab', 0.25);
+    shelfBoard(k, W - 12, 11, 10, '#8a6a4a'); shelfBoard(k, W - 12, 15, 10, '#8a6a4a');
+    for (const sy of [11, 15]) for (let x = W - 11.5; x < W - 2.8; x += 2.2) k.rr(x, sy - 1.6, 2, 1.6, 0.15, rnd.pick(['#ffffff', '#f7d77a', '#cde8f6', '#f6d9e3']));
+  },
   clinic(p, W, o) {
     // Waiting lobby and reception on the left, the red-cross panel, then private patient bays behind frosted
     // glass on the right: one bay, or two once the clinic is upgraded.
@@ -2044,9 +2200,10 @@ export function roomSprite(e, night, lit) {
   const flip = flight && Math.abs(e.floor) % 2 === 1;
   const turn = e.type === 'ramp' && Math.abs(e.floor) % 2 === 0;   // stacked ramps alternate their curve, forming a spiral
   // Level 2+ shuttle stops get a second shelter; an upgraded telecom room a third server rack.
+  const mailLv = e.type === 'mailroom' ? Math.min(5, e.upgrades || 0) : 0;
   const look2 = ((e.type === 'shuttle' || e.type === 'telecom' || e.type === 'recycling' || e.type === 'clinic') && (e.upgrades ?? (e.upgraded ? 1 : 0)) >= 1)
     || ((e.type === 'security' || e.type === 'housekeeping') && (e.staffCount ?? 2) > 2);   // after the first extra hire   // security: two more monitors after the first extra hire
-  const key = `${e.type}|${e.w}|${night ? 1 : 0}|${lit ? 1 : 0}|${leased ? 1 : 0}|${variant}${gate ? '|gate' : ''}${flip ? '|flip' : ''}${turn ? '|turn' : ''}${look2 ? '|l2' : ''}`;
+  const key = `${e.type}|${e.w}|${night ? 1 : 0}|${lit ? 1 : 0}|${leased ? 1 : 0}|${variant}${gate ? '|gate' : ''}${flip ? '|flip' : ''}${turn ? '|turn' : ''}${look2 ? '|l2' : ''}${mailLv ? '|m' + mailLv : ''}`;
   let c = cache.get(key);
   if (c) return c;
   const W = e.w * U;
@@ -2056,7 +2213,7 @@ export function roomSprite(e, night, lit) {
   if (flip) { ctx.translate(W * SCALE, 0); ctx.scale(-1, 1); }
   const paint = ROOM_ART[e.type];
   const p = painter(ctx, SCALE);
-  if (paint) paint(p, W, { night, lit, leased, gate, turn, look2, HH, look: variant, rnd: new Rng(variant * 7919 + e.type.length * 31 + 1) });
+  if (paint) paint(p, W, { night, lit, leased, gate, turn, look2, mailLv, HH, look: variant, rnd: new Rng(variant * 7919 + e.type.length * 31 + 1) });
   else shell(p, W, '#cccccc');
   if (ROOMS[e.type]?.group === 'restaurant') diningSets(p, W);   // tables and chairs are always there
   if (ROOM_SIGNS[e.type]) drawRoomSign(ctx, W, ROOM_SIGNS[e.type], lit);   // named venues get a sign on the wall

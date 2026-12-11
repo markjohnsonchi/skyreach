@@ -467,6 +467,7 @@ export function planDay(game, a) {
       p.push({ at: arrive + r.int(60, 360), act: 'restroom' });   // once a working day
       if (r.chance(0.6)) p.push({ at: base + r.int(705, 780), act: 'visit', kinds: ['cafe', 'restaurant'] });
       if (r.chance(0.1)) p.push({ at: base + r.int(840, 930), act: 'visit', kinds: ['cafe', 'garden'] });
+      if (r.chance(0.12)) p.push({ at: base + r.int(600, 960), act: 'visit', kinds: ['bank', 'printshop'] });   // an errand during the working day
       const late = r.chance(0.15);
       if (late) p.push({ at: base + r.int(1080, 1140), act: 'visit', kinds: ['restaurant'] });
       p.push({ at: base + (flex ? r.int(900, 1260) : late ? r.int(1200, 1320) : r.int(1005, 1110)), act: 'leave' });

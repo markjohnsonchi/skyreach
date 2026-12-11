@@ -815,7 +815,7 @@ export class Renderer {
         break;
     }
 
-    if ((grp === 'shop' || grp === 'cafe' || grp === 'restaurant') && !isOpenNow(game, def)) this.drawShopShutter(x, y, w, e.id, night);   // closed: shutters down
+    if ((grp === 'shop' || grp === 'cafe' || grp === 'restaurant' || e.type === 'bank' || e.type === 'printshop') && !isOpenNow(game, def)) this.drawShopShutter(x, y, w, e.id, night);   // closed: shutters down
     if (!occupied && leasable) { ctx.fillStyle = 'rgba(40,44,56,0.35)'; ctx.fillRect(x, y + 2, w, hh - 4); }
     if (night && !lit) { ctx.fillStyle = 'rgba(8,12,28,0.58)'; ctx.fillRect(x, y, w, hh); }
     if (e.powered === false) { ctx.fillStyle = 'rgba(10,10,20,0.55)'; ctx.fillRect(x, y, w, hh); }

@@ -1,5 +1,5 @@
 // Power grid, market demand, leasing, satisfaction, daily accounting and tier progression.
-import { MONTH_DAYS, ROOMS, POWER, TICKS_PER_DAY, RENT_LEVELS, TIERS, SERVICES, MAX_TIER, isShaft, PEDESTRIAN, groupOf, stallsOf, needsWater, needsData, HOUSEKEEPING, needsNightlyClean, SECURITY, needsPatrol, MAINTENANCE, needsMaintenance, RECEPTION, DECOR_RANGE, DECOR_BONUS, PARKING_FEES, utilMult, parkSpacesOf, shuttleLevel, shuttleCutAt } from './config.js';
+import { MAIL, needsMail, MONTH_DAYS, ROOMS, POWER, TICKS_PER_DAY, RENT_LEVELS, TIERS, SERVICES, MAX_TIER, isShaft, PEDESTRIAN, groupOf, stallsOf, needsWater, needsData, HOUSEKEEPING, needsNightlyClean, SECURITY, needsPatrol, MAINTENANCE, needsMaintenance, RECEPTION, DECOR_RANGE, DECOR_BONUS, PARKING_FEES, utilMult, parkSpacesOf, shuttleLevel, shuttleCutAt } from './config.js';
 import { findRoute, speedOf } from './transit.js';
 import { lobbyExtent, cellAt } from './world.js';
 import { spawnTenants, spawnGuests, spawnVisitor, spawnVip, evictRoom, isOpen, planDay, staffCount } from './agents.js';
@@ -183,6 +183,7 @@ export function tickVisitors(game) {
     let curve;
     const grp = groupOf(v.type);
     if (grp === 'cafe') curve = hour >= 11.5 && hour < 14 ? 1 : hour < 9.5 ? 0.6 : hour >= 18 && hour < 20.5 ? 0.8 : 0.3;
+    else if (v.type === 'bank' || v.type === 'printshop') curve = (hour >= 11.5 && hour < 14 ? 1 : 0.6) * (weekend ? (v.type === 'bank' ? 0.3 : 0.6) : 1);   // weekday business hours
     else if (grp === 'restaurant' || v.type === 'eventhall') curve = (hour >= 18.5 && hour < 21.5 ? 1 : 0.5) * (weekend ? 1.3 : 1);
     else curve = (hour >= 17 && hour < 20 ? 1 : 0.55) * (weekend ? 1.4 : 1);
     // The metro mostly feeds the lower levels; the spire is a tourist magnet on its own.
@@ -344,6 +345,23 @@ function receptionFree(game) {
   return game._reception.cap - game._reception.used;
 }
 
+// Mail: mailrooms together serve MAIL.base units each (+perUpgrade per upgrade). Units are served in order
+// (lowest floors first); those beyond capacity have no mail service.
+export function mailStatus(game) {
+  let cap = 0, need = 0;
+  for (const e of game.entities.values()) {
+    if (e.type === 'mailroom' && !e.damaged && e.powered !== false && e.accessible !== false) cap += MAIL.base + MAIL.perUpgrade * Math.min(5, e.upgrades || 0);
+    else if (needsMail(e)) need++;
+  }
+  return { cap, need };
+}
+function updateMail(game) {
+  let { cap } = mailStatus(game);
+  const units = [...game.entities.values()].filter(needsMail).sort((a, b) => a.floor - b.floor || a.x - b.x);
+  for (const e of units) e.mailed = cap-- > 0;
+  for (const e of game.entities.values()) if (!needsMail(e)) delete e.mailed;
+}
+
 function conferenceNear(game, room) {
   for (const v of game.venues) if (v.type === 'conference' && v.connected !== false && v.powered !== false && !v.overdue && !v.damaged && Math.abs(v.floor - room.floor) <= 5) return true;
   return false;
@@ -397,6 +415,7 @@ export function hourly(game) {
   const hour = Math.floor((game.tick % TICKS_PER_DAY) / 60);
   const r = game.rng;
   const ap = appeal(game);
+  updateMail(game);
   const day = Math.floor(game.tick / TICKS_PER_DAY);
 
   const byHome = new Map();
@@ -453,6 +472,7 @@ export function hourly(game) {
       if (kind === 'office' && restroomNear(game, e)) mods += 5;
       if (decorNear(game, e)) mods += DECOR_BONUS;
       if (kind === 'office' && conferenceNear(game, e)) mods += 6;
+      if (e.mailed === false) { mods -= MAIL.penalty; reasons.push(['No mail service', MAIL.penalty]); }
       const pf = parkingFee(game);
       if (pf.sat && (kind === 'office' || kind === 'residential') && game.stalls > 0) { mods -= pf.sat; reasons.push(['Parking fees', pf.sat]); }
       if (!e.accessible) { mods -= 40; reasons.push(['No access', 40]); }

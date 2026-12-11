@@ -7,7 +7,7 @@ import { serialize, deserialize } from '../src/save.js';
 import { TICKS_PER_DAY, ROOMS, UTILITY_UPGRADE, shuttleCutAt } from '../src/config.js';
 import { ignite } from '../src/events.js';
 import { staffCount, hireStaff, dismissStaff, useRestroom, spawnTenants, planDay, spawnGuests, CHECKIN_TICKS } from '../src/agents.js';
-import { computeServices, refreshVenues, parkCars, decorNear, hourly } from '../src/economy.js';
+import { computeServices, refreshVenues, parkCars, decorNear, hourly, mailStatus } from '../src/economy.js';
 
 const log = globalThis.print || console.log;
 let failures = 0;
@@ -797,6 +797,26 @@ test('hotel guests check in at reception first: 3 s each per receptionist; the l
   assert(times[1] - times[0] >= CHECKIN_TICKS && times[2] - times[1] >= CHECKIN_TICKS, `each check-in takes ${CHECKIN_TICKS} ticks (${times})`);
   const order = [...done.entries()].sort((a, b) => a[1] - b[1]).map(([id]) => guests.find((x) => x.id === id));
   assert(order[2].stress > order[0].stress, `the guest who waited longest in line is the most stressed (${order.map((x) => x.stress.toFixed(1))})`);
+});
+
+test('mailroom: serves 20 units, +20 per upgrade (5 max); units without mail lose satisfaction', () => {
+  const g = new Game('sandbox', 68);
+  place(g, 'lobby', 0, 0, 100);
+  utilities(g, 76);
+  place(g, 'elevator', 0, 60, 4, 4);
+  const offices = [];
+  for (let f = 1; f <= 3; f++) for (let x = 0; x + 9 <= 54; x += 9) { const o = place(g, 'office', f, x, 9); if (o) { o.leased = true; offices.push(o); } }
+  for (let f = 1; f <= 3; f++) corridor(g, f, 0, 64);
+  assert(offices.length === 18, '18 leased offices');
+  hourly(g);
+  assert(offices.every((o) => o.mailed === false) && offices[0].reasons.some(([r]) => r === 'No mail service'), 'no mailroom: no mail service, and it shows as a reason');
+  const mr = place(g, 'mailroom', 4, 0, 12);
+  assert(mr, 'mailroom placed');
+  corridor(g, 4, 0, 64);                                                    // reachable from the elevator
+  refreshVenues(g); hourly(g);
+  assert(mailStatus(g).cap === 20 && offices.every((o) => o.mailed), '20 mailboxes cover all 18 offices');
+  for (let i = 0; i < 5; i++) mr.upgrades = i + 1;
+  assert(mailStatus(g).cap === 120, 'five upgrades: 120 mailboxes');
 });
 
 test('condos sell once; unhappy owners force a buyback', () => {

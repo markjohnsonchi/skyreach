@@ -239,6 +239,8 @@ export function place(game, type, floor, x, w, top = floor, { free = false } = {
   if (hi > lo && !SHAFT_TYPES.has(type)) ent.top = hi;
   // Office suites rotate through four interior designs in the order they are placed.
   if (type === 'office' || type === 'officelg') ent.look = game.officeLook = ((game.officeLook ?? -1) + 1) % 4;
+  // Apartments and condos alternate between their two interior styles.
+  if (type === 'apartment' || type === 'condo') ent.look = game.homeLook = ((game.homeLook ?? -1) + 3) % 8;   // style = look % 2, colour scheme = look >> 1
   if (SHAFT_TYPES.has(type)) {
     ent.top = hi;
     ent.served = defaultServed(type, lo, hi);

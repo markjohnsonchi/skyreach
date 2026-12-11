@@ -1,7 +1,7 @@
 // DOM user interface: top bar, build palette, inspector, side cards, toasts and modals.
-import { MONTH_DAYS, ROOMS, CATEGORIES, TIERS, RENT_LEVELS, SPEEDS, POWER, MAX_CARS, SKY_LOBBY_EVERY, SERVICES, MAX_TIER, MAX_SPEED_LV, SPEED_UPGRADE_RATE, LAND, PARKING_FEES, UTILITY_UPGRADE, utilMult, utilLevel, shuttleLevel, shuttleCutAt, EXTEND_RATE, HOUSEKEEPING, needsNightlyClean, SECURITY, needsPatrol, MAINTENANCE, needsMaintenance, RECEPTION, DECOR_RANGE, DECOR_BONUS, isShaft, stallsOf } from './config.js';
+import { MAIL, MONTH_DAYS, ROOMS, CATEGORIES, TIERS, RENT_LEVELS, SPEEDS, POWER, MAX_CARS, SKY_LOBBY_EVERY, SERVICES, MAX_TIER, MAX_SPEED_LV, SPEED_UPGRADE_RATE, LAND, PARKING_FEES, UTILITY_UPGRADE, utilMult, utilLevel, shuttleLevel, shuttleCutAt, EXTEND_RATE, HOUSEKEEPING, needsNightlyClean, SECURITY, needsPatrol, MAINTENANCE, needsMaintenance, RECEPTION, DECOR_RANGE, DECOR_BONUS, isShaft, stallsOf } from './config.js';
 import { SCENARIOS } from './scenarios.js';
-import { tierProgress, solarExposed, decorNear, receptionStatus } from './economy.js';
+import { tierProgress, solarExposed, decorNear, receptionStatus, mailStatus } from './economy.js';
 import { canDemolish, demolish, demolishTile, canExpandLot, expandLot, landCost } from './world.js';
 import { newCar, invalidateRoutes, ejectShaft, waitingCount, canStop, speedOf } from './transit.js';
 import { occupantsOf, staffCount, hireStaff, dismissStaff } from './agents.js';
@@ -46,7 +46,7 @@ function drawTilePreview(c, k) {
   }
   const w = d.drag === 'h' ? Math.max(d.step ? d.step * 2 : 6, d.w) : d.w, floors = d.floors || 1;
   const spr = previewSprite(k, w, floors);
-  const sw = spr.width, sh = spr.height, sc = Math.min(W / sw, H / sh);
+  const sw = spr.width, sh = spr.height, sc = Math.max(W / sw, H / sh);   // cover: crop to fill the tile, no empty bands
   ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(spr, (W - sw * sc) / 2, (H - sh * sc) / 2, sw * sc, sh * sc);
 }
@@ -140,7 +140,7 @@ export class UI {
     if (!panel || !g) return;
     for (const t of document.querySelectorAll('#palette .cat-tile')) t.classList.toggle('open', t.dataset.cat === this.openCat);
     if (!this.openCat) { panel.classList.add('hidden'); panel.innerHTML = ''; this._stylesGroup = null; return; }
-    // Tiles, three across: a picture of the room with its name and price below.
+    // Tiles, two across: a picture of the room with its name and price below.
     let html = `<h4>${this.openCat}</h4><div class="room-tiles">`;
     for (const [k, d] of Object.entries(ROOMS)) {
       if (d.cat !== this.openCat || d.variantOf || d.hidden) continue;
@@ -148,7 +148,7 @@ export class UI {
       const styles = d.group ? Object.values(ROOMS).filter((r) => r.group === d.group).length : 0;
       const cost = locked ? `Tier ${d.tier}` : styles ? `${styles} styles` : d.drag === 'h' ? `${money(d.cost)}/u` : money(d.cost);
       html += `<button class="tool room-tile ${locked ? 'locked' : ''}" data-t="${k}" title="${esc(d.groupName ? d.groupName : d.desc)}">
-        <canvas width="120" height="72" data-tile="${k}"></canvas><span class="nm">${d.groupName || d.name}</span><span class="cost">${cost}</span></button>`;
+        <canvas width="200" height="120" data-tile="${k}"></canvas><span class="nm">${d.groupName || d.name}</span><span class="cost">${cost}</span></button>`;
     }
     html += `</div>`;
     html += `<div id="styles" class="styles hidden"></div><div class="desc" id="tool-desc"></div>`;
@@ -418,6 +418,13 @@ export class UI {
         <div class="sub" style="margin-top:4px">${k === 'substation' ? 'Every substation adds to the tower\'s grid capacity.' : k === 'pump' ? 'Every pump room adds capacity for the rooms within its reach (30 floors up); put booster pumps higher up for tall towers.' : 'Every telecom room adds to the tower\'s data capacity.'}</div>
         <div class="row"><button class="btn" data-i="upgrade" ${utilLevel(e) >= UTILITY_UPGRADE.max ? 'disabled' : ''}>${utilLevel(e) >= UTILITY_UPGRADE.max ? `Fully upgraded (+${UTILITY_UPGRADE.max * 50}% capacity)` : `⬆ Upgrade ${utilLevel(e) + 1}/${UTILITY_UPGRADE.max}: +50% capacity · ${money(cost)}`}</button></div>`;
     }
+    if (k === 'mailroom') {
+      const lv = Math.min(5, e.upgrades || 0), cost = Math.round(def.cost * 0.5), ms = mailStatus(this.game);
+      html += `<div class="kv"><span>Mailboxes</span><b>${MAIL.base + MAIL.perUpgrade * lv} units</b></div>
+        <div class="kv"><span>Upgrades</span><b>${lv} / 5</b></div>
+        <div class="kv"><span>All mailrooms</span><b style="color:${ms.cap >= ms.need ? 'var(--good)' : 'var(--bad)'}">${ms.cap} boxes for ${ms.need} units</b></div>
+        <div class="row"><button class="btn" data-i="mailup" ${lv >= 5 ? 'disabled' : ''}>${lv >= 5 ? 'Fully upgraded (120 mailboxes)' : `⬆ Upgrade ${lv + 1}/5: +${MAIL.perUpgrade} mailboxes · ${money(cost)}`}</button></div>`;
+    }
     if (k === 'recycling' || k === 'clinic') {
       const lv = Math.min(1, e.upgrades || 0), cost = Math.round(def.cost * 0.5), rec = k === 'recycling';
       const per = rec ? SERVICES.recycling.per : SERVICES.medical.per, what = rec ? 'truck bay' : 'patient bay';
@@ -472,6 +479,18 @@ export class UI {
       delete e.upgraded;
       this.app.music?.playBuild();
       this.toast({ msg: `Shuttle line ${e.upgrades + 1} added: parking demand cut by ${Math.round(shuttleCutAt(e.upgrades) * 100)}%.`, tone: 'good' });
+      this.inspect(e);
+    };
+    const mu = el.querySelector('[data-i=mailup]');
+    if (mu) mu.onclick = () => {
+      const cost = Math.round(def.cost * 0.5), lv = Math.min(5, e.upgrades || 0);
+      if (lv >= 5) return;
+      if (this.game.money < cost) return this.toast({ msg: 'Not enough money.', tone: 'bad' });
+      this.game.spend('construction', cost);
+      e.upgrades = lv + 1;
+      this.game.dirty = true;
+      this.app.music?.playBuild();
+      this.toast({ msg: `Mailroom upgraded (${e.upgrades}/5): ${MAIL.base + MAIL.perUpgrade * e.upgrades} mailboxes.`, tone: 'good' });
       this.inspect(e);
     };
     const ru = el.querySelector('[data-i=recup]');
@@ -693,6 +712,8 @@ export class UI {
     const hkCap = hk * HOUSEKEEPING.perDay, secCap = sec * SECURITY.perNight;
     html += `<div class="kv"><span>Housekeeping (nightly)</span><b style="color:${overdue || hkCap < nightly ? 'var(--bad)' : 'var(--good)'}">${hk} staff · ${hkCap} cleans for ${nightly} rooms${overdue ? ` · ${overdue} missed` : ''}</b></div>`;
     html += `<div class="kv"><span>Security (nightly)</span><b style="color:${unsecured || secCap < patrols ? 'var(--bad)' : 'var(--good)'}">${sec} officers · ${secCap} patrols for ${patrols} spaces${unsecured ? ` · ${unsecured} missed` : ''}</b></div>`;
+    const mst = mailStatus(g);
+    if (mst.need || mst.cap) html += `<div class="kv"><span>Mail</span><b style="color:${mst.cap >= mst.need ? 'var(--good)' : mst.cap ? 'var(--warn)' : 'var(--bad)'}">${mst.cap} mailboxes for ${mst.need} units</b></div>`;
     const rs = receptionStatus(g);
     let hotelRooms = 0; for (const e of g.entities.values()) if (ROOMS[e.type].kind === 'hotel') hotelRooms++;
     if (hotelRooms || rs.cap) html += `<div class="kv"><span>Reception (nightly)</span><b style="color:${!rs.cap ? 'var(--bad)' : rs.cap < hotelRooms ? 'var(--warn)' : 'var(--good)'}">${rs.cap ? `${rs.cap} check-ins for ${hotelRooms} rooms · ${rs.used} occupied` : `none: ${hotelRooms} hotel rooms closed`}</b></div>`;

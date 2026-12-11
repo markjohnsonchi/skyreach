@@ -87,11 +87,11 @@ button.icon:hover, .seg button:hover { color: var(--text); }
   background: var(--panel); backdrop-filter: blur(12px); border: 1px solid var(--line); border-radius: var(--radius); padding: 8px;
 }
 #buildpanel.hidden { display: none; }
-#buildpanel { width: 312px; }
-.room-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+#buildpanel { width: 300px; }
+.room-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
 .room-tiles .room-tile { display: flex; flex-direction: column; align-items: stretch; gap: 2px; padding: 4px; text-align: center; border: 1px solid var(--line); background: rgba(255,255,255,0.03); min-width: 0; }
 .room-tiles .room-tile canvas { width: 100%; height: auto; aspect-ratio: 5 / 3; border-radius: 5px; display: block; }
-.room-tiles .room-tile .nm { font-size: 10.5px; line-height: 1.15; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.room-tiles .room-tile .nm { font-size: 11.5px; line-height: 1.15; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .room-tiles .room-tile .cost { font-size: 9.5px; }
 .room-tiles .room-tile.on { border-color: rgba(127,179,255,0.7); background: rgba(127,179,255,0.16); }
 .room-tiles .styles { grid-column: 1 / -1; margin: 0; }

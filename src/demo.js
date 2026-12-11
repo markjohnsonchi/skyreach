@@ -37,7 +37,7 @@ export function buildDemo(game) {
   put('telecom', -3, 53);                          // data for 60 units, under the pump rooms
   row(1, 53, ['taqueria', 'maintenance', 'eventhall'], R);
   for (let f = 2; f <= 6; f++) {
-    row(f, 0, f % 2 ? ['officelg', 'officelg', 'officelg', 'office'] : ['office', 'office', 'office', 'office', 'office'], L);
+    row(f, 0, f % 2 ? ['officelg', 'officelg', 'officelg', 'office'] : f === 2 ? ['office', 'office', 'office', 'mailroom'] : ['office', 'office', 'office', 'office', 'office'], L);
     if (f === 2) { row(2, 53, ['office', 'office'], 71); place(game, 'decorwall', 2, X + 91, R - 91, 2, { free: true }); continue; }   // the event hall's upper storey sits between; beyond it a living wall
     row(f, 53, f === 5 ? ['officelg', 'conference', 'office'] : f % 2 ? ['officelg', 'office', 'office', 'officelg'] : f === 4 ? ['office', 'datacenter', 'office'] : ['office', 'cowork', 'office', 'office'], R);
   }
@@ -73,6 +73,7 @@ export function buildDemo(game) {
     if (e.type === 'housekeeping') while (hireStaff(game, e));
     if (e.type === 'security') for (let k = 0; k < 4; k++) hireStaff(game, e);
     if (e.type === 'maintenance') hireStaff(game, e);
+    if (e.type === 'mailroom') e.upgrades = 5;   // 120 mailboxes for the whole tower
     if (e.type === 'reception') for (let k = 0; k < 3; k++) hireStaff(game, e);   // four receptionists keep the evening line moving
   }
 
