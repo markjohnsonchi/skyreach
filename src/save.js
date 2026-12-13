@@ -24,9 +24,9 @@ export function serialize(game) {
     avgSat: game.avgSat, cleanDays: game.cleanDays, bestDayProfit: game.bestDayProfit, history: game.history,
     jobs: game.jobs.map((j) => ({ ...j, assigned: false })), activeEvent: game.activeEvent, goalsDone: game.goalsDone,
     vipApproved: game.vipApproved, vipRetry: game.vipRetry, fireAt: game.fireAt,
-    parkingFee: game.parkingFee || 0, lotExpansions: game.lotExpansions || 0, officeLook: game.officeLook ?? -1,
+    parkingFee: game.parkingFee || 0, lotExpansions: game.lotExpansions || 0, officeLook: game.officeLook ?? -1, confLook: game.confLook ?? -1,
     difficulty: game.difficulty || null, satBonus: game.satBonus || 0, points: game.points || 0, pointsFrac: game.pointsFrac || 0,
-    bombThreat: game.bombThreat || null, lastThreatDay: game.lastThreatDay ?? null, shockUntil: game.shockUntil || 0,
+    bombThreat: game.bombThreat || null, lastThreatDay: game.lastThreatDay ?? null, shockUntil: game.shockUntil || 0, hotelNight: game.hotelNight || null, prearrival: !!game.prearrival,
     entities,
   });
 }
@@ -40,9 +40,9 @@ export function deserialize(json) {
     market: d.market, stats: d.stats, ledger: d.ledger || { month: 0, cur: {}, prev: [] }, avgSat: d.avgSat, cleanDays: d.cleanDays, bestDayProfit: d.bestDayProfit,
     history: d.history || [], jobs: d.jobs || [], activeEvent: d.activeEvent, goalsDone: d.goalsDone,
     vipApproved: d.vipApproved || {}, vipRetry: d.vipRetry || 0, fireAt: d.fireAt ?? null,
-    parkingFee: d.parkingFee || 0, lotExpansions: d.lotExpansions || 0, officeLook: d.officeLook ?? -1,
+    parkingFee: d.parkingFee || 0, lotExpansions: d.lotExpansions || 0, officeLook: d.officeLook ?? -1, confLook: d.confLook ?? -1,
     difficulty: d.difficulty || null, satBonus: d.satBonus || 0, points: d.points || 0, pointsFrac: d.pointsFrac || 0,
-    bombThreat: d.bombThreat || null, lastThreatDay: d.lastThreatDay ?? null, shockUntil: d.shockUntil || 0,
+    bombThreat: d.bombThreat || null, lastThreatDay: d.lastThreatDay ?? null, shockUntil: d.shockUntil || 0, hotelNight: d.hotelNight || null, prearrival: !!d.prearrival,
   });
   game.rng.state = d.rng;
   game.power.gridCap = d.gridCap;

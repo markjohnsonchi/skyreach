@@ -1,6 +1,6 @@
 // Mouse, trackpad and keyboard handling: camera control and the build tools.
-import { ROOMS, UNIT_W, FLOOR_H, LAND, TIERS, groupOf } from './config.js';
-import { checkPlacement, place, entityAt, findShaftExtension, landCost } from './world.js';
+import { landStep, ROOMS, UNIT_W, FLOOR_H, LAND, TIERS, groupOf } from './config.js';
+import { checkPlacement, place, entityAt, findShaftExtension, landCost, checkShrink, shrinkShaft } from './world.js';
 
 export function attachInput(app) {
   const r = app.renderer;
@@ -61,12 +61,26 @@ export function attachInput(app) {
     if (items.length > 1 && ev.ok) r.ghost.cost = ev.cost;
   };
 
+  // Dragging an arrow back into its shaft shortens it: the floors the shaft keeps, or null when extending.
+  const shrinkSpan = (s, end, cell) => (end === 'top'
+    ? (cell.floor < s.top ? { lo: s.floor, hi: cell.floor } : null)
+    : (cell.floor > s.floor ? { lo: cell.floor, hi: s.top } : null));
+
   // Arrow-handle extension: the span of new floors between the grabbed end and the pointer.
   const extendSpan = (s, end, cell) => (end === 'top'
     ? { lo: s.top + 1, hi: Math.max(s.top + 1, cell.floor) }
     : { lo: Math.min(s.floor - 1, cell.floor), hi: s.floor - 1 });
 
   const extendGhost = (s, end, cell) => {
+    const sh = shrinkSpan(s, end, cell);
+    if (sh) {
+      const c = checkShrink(app.game, s, sh.lo, sh.hi), n = s.top - s.floor - (sh.hi - sh.lo);
+      // Highlight the floors that will be removed.
+      const rlo = end === 'top' ? sh.hi + 1 : s.floor, rhi = end === 'top' ? s.top : sh.lo - 1;
+      r.ghost = { x: s.x, w: s.w, floor: rlo, top: Math.max(rlo, rhi), ok: c.ok, remove: c.ok, reason: c.reason,
+        label: c.ok ? `−${n} floor${n > 1 ? 's' : ''} · now ${sh.lo}–${sh.hi}` : null };
+      return;
+    }
     const { lo, hi } = extendSpan(s, end, cell);
     const c = checkPlacement(app.game, s.type, lo, s.x, s.w, hi);
     r.ghost = { x: s.x, w: s.w, floor: lo, top: hi, ok: c.ok, reason: c.reason,
@@ -88,8 +102,10 @@ export function attachInput(app) {
   const landSide = (cell) => {
     const g = app.game, t = TIERS[g.tier];
     if (!g || app.ui.tool === 'demolish' || cell.floor < t.minFloor || cell.floor > t.maxFloor) return null;
-    if (cell.ux < 0 && cell.ux >= -LAND.step) return 'left';
-    if (cell.ux >= g.lotWidth && cell.ux < g.lotWidth + LAND.step) return 'right';
+    const st = landStep(g);
+    if (!st) return null;
+    if (cell.ux < 0 && cell.ux >= -st) return 'left';
+    if (cell.ux >= g.lotWidth && cell.ux < g.lotWidth + st) return 'right';
     return null;
   };
 
@@ -142,7 +158,7 @@ export function attachInput(app) {
       r.ghost = null; r.hoverHandle = null;
       canvas.classList.add('extend-land');
       const c = app.ui.landQuote();
-      app.ui.tooltipText(`<b>Buy land: ${LAND.step} units on the ${land}</b><br>$${landCost(app.game).toLocaleString('en-US')} · click to expand the lot${c.ok ? '' : `<br><span style="color:var(--bad)">${c.reason}</span>`}`, e.offsetX, e.offsetY);
+      app.ui.tooltipText(`<b>Buy land: ${landStep(app.game)} units on the ${land}</b><br>$${landCost(app.game).toLocaleString('en-US')} · click to expand the lot${c.ok ? '' : `<br><span style="color:var(--bad)">${c.reason}</span>`}`, e.offsetX, e.offsetY);
       return;
     }
     canvas.classList.remove('extend-land');
@@ -152,7 +168,7 @@ export function attachInput(app) {
     if (h) {
       r.ghost = null;
       const d = ROOMS[h.shaft.type];
-      app.ui.tooltipText(`<b>Extend ${d.name}</b><br>Drag ${h.end === 'top' ? 'up' : 'down'} (or click for one floor)<br>$${Math.round(d.cost * 0.1).toLocaleString('en-US')} per floor · max ${d.maxSpan} floors`, e.offsetX, e.offsetY);
+      app.ui.tooltipText(`<b>Extend or shorten ${d.name}</b><br>Drag ${h.end === 'top' ? 'up' : 'down'} (or click for one floor)<br>Drag ${h.end === 'top' ? 'down' : 'up'} into the shaft to shorten it<br>$${Math.round(d.cost * 0.1).toLocaleString('en-US')} per floor · max ${d.maxSpan} floors`, e.offsetX, e.offsetY);
       return;
     }
     updateGhost(cell);
@@ -168,10 +184,18 @@ export function attachInput(app) {
     canvas.classList.remove('panning');
     if (drag.mode === 'pan-or-select' && !drag.moved) {
       const ent = entityAt(app.game, cell.floor, cell.ux);
+      // Clicking the floor number painted on an elevator's doors switches that stop on or off.
+      const stop = ent?.cars ? r.shaftFloorAt(ent, e.offsetX, e.offsetY) : null;
+      if (stop != null) {
+        app.ui.inspect(ent);
+        if (app.ui.toggleStop(ent, stop)) app.ui.toast({ msg: `${ROOMS[ent.type].name}: floor ${stop === 0 ? 'L' : stop} ${ent.served[stop] ? 'enabled' : 'disabled'}.`, tone: 'good' });
+        drag = null;
+        return;
+      }
       app.ui.inspect(ent);
-      // Inspecting makes a sound: elevators chime, restrooms flush, office phones ring, and so on.
+      // Inspecting makes a sound: elevators chime, restrooms flush, office phones ring, residences ring the doorbell, and so on.
       const kind = ent && ROOMS[ent.type].kind;
-      const sfx = ent?.cars ? 'elevator' : ent && groupOf(ent.type) === 'shop' ? 'register' : { lobby: 'crowd', recycling: 'cans', restroom: 'flush', office: 'phone', parking: 'honk', housekeeping: 'washer', substation: 'hum', pump: 'pump', telecom: 'beeps' }[kind] || null;
+      const sfx = ent?.cars ? 'elevator' : ent && groupOf(ent.type) === 'shop' ? 'register' : { lobby: 'crowd', recycling: 'cans', restroom: 'flush', office: 'phone', parking: 'honk', housekeeping: 'washer', substation: 'hum', pump: 'pump', telecom: 'beeps', residential: 'doorbell' }[kind] || null;
       if (sfx) app.music?.playSfx(sfx);
     }
     if (drag.mode === 'pan-or-cancel' && !drag.moved) {
@@ -182,7 +206,16 @@ export function attachInput(app) {
     }
     if (drag.mode === 'build') commit(app.ui.tool, drag.start, cell);
     if (drag.mode === 'land' && !drag.moved) app.ui.confirmLand(drag.side);
-    if (drag.mode === 'extend') {
+    const shrink = drag.mode === 'extend' && shrinkSpan(drag.shaft, drag.end, cell);
+    if (shrink) {
+      const s = drag.shaft, c = checkShrink(app.game, s, shrink.lo, shrink.hi);
+      if (c.ok && app.game.entities.has(s.id)) {
+        shrinkShaft(app.game, s, shrink.lo, shrink.hi);
+        app.ui.toast({ msg: `${ROOMS[s.type].name} shortened to floors ${s.floor}–${s.top}.`, tone: 'good' });
+        if (app.ui.inspected === s) app.ui.inspect(s);
+      } else app.ui.toast({ msg: c.reason, tone: 'warn' });
+      r.ghost = null;
+    } else if (drag.mode === 'extend') {
       const s = drag.shaft;
       const { lo, hi } = extendSpan(s, drag.end, cell);
       const c = checkPlacement(app.game, s.type, lo, s.x, s.w, hi);

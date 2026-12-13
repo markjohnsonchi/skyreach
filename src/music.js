@@ -553,7 +553,15 @@ export function cansSound(ctx, out, noise, t0) {
   }
 }
 
-const INSPECT_SOUNDS = { register: registerSound, crowd: crowdSound, cans: cansSound, phone: phoneSound, elevator: elevatorSound, flush: flushSound, typing: typingSound, honk: honkSound, washer: washerSound, hum: humSound, pump: pumpSound, beeps: beepSound };
+// Residences: a two-tone "ding-dong" doorbell chime (struck metal bars ringing out with bell-like overtones).
+export function doorbellSound(ctx, out, noise, t0) {
+  for (const [t, f] of [[t0, 659.25], [t0 + 0.55, 523.25]]) {
+    noiseVoice(ctx, out, noise, t, 0.03, { type: 'bandpass', freq: 3000, q: 2, peak: 0.04, attack: 0.001, release: 0.03 });   // striker tap
+    for (const [m, p, d] of [[1, 0.16, 1.8], [2.76, 0.05, 0.7], [5.4, 0.02, 0.35], [2, 0.03, 1.2]]) tone(ctx, out, t, d, f * m, { peak: p, attack: 0.002 });
+  }
+}
+
+const INSPECT_SOUNDS = { register: registerSound, crowd: crowdSound, cans: cansSound, phone: phoneSound, elevator: elevatorSound, flush: flushSound, typing: typingSound, honk: honkSound, washer: washerSound, hum: humSound, pump: pumpSound, beeps: beepSound, doorbell: doorbellSound };
 
 // ---------- player ----------
 const store = {

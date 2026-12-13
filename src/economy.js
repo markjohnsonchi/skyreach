@@ -1,8 +1,8 @@
 // Power grid, market demand, leasing, satisfaction, daily accounting and tier progression.
-import { POINTS, MAIL, needsMail, MONTH_DAYS, ROOMS, POWER, TICKS_PER_DAY, RENT_LEVELS, TIERS, SERVICES, MAX_TIER, isShaft, PEDESTRIAN, groupOf, stallsOf, needsWater, needsData, HOUSEKEEPING, needsNightlyClean, SECURITY, needsPatrol, MAINTENANCE, needsMaintenance, RECEPTION, DECOR_RANGE, DECOR_BONUS, PARKING_FEES, utilMult, parkSpacesOf, shuttleLevel, shuttleCutAt } from './config.js';
+import { solarOutput, BALLROOM_BOOST, MEETING_BOOST, MEETING_MIN_OCC, POINTS, MAIL, needsMail, MONTH_DAYS, ROOMS, POWER, TICKS_PER_DAY, RENT_LEVELS, TIERS, SERVICES, MAX_TIER, isShaft, PEDESTRIAN, groupOf, stallsOf, needsWater, needsData, HOUSEKEEPING, needsNightlyClean, SECURITY, needsPatrol, MAINTENANCE, needsMaintenance, RECEPTION, DECOR_RANGE, DECOR_BONUS, PARKING_FEES, utilMult, parkSpacesOf, shuttleLevel, shuttleCutAt } from './config.js';
 import { findRoute, speedOf } from './transit.js';
 import { lobbyExtent, cellAt } from './world.js';
-import { spawnTenants, spawnGuests, spawnVisitor, spawnVip, evictRoom, isOpen, planDay, staffCount } from './agents.js';
+import { spawnTenants, spawnGuests, spawnVisitor, spawnVip, evictRoom, isOpen, planDay, staffCount, metroStation, METRO_SHARE } from './agents.js';
 
 const SHED_ORDER = ['garden', 'commercial', 'parking', 'metro', 'office', 'escalator', 'recycling', 'maintenance', 'housekeeping', 'hotel', 'residential', 'clinic', 'security', 'datacenter', 'lobby'];
 
@@ -38,7 +38,7 @@ export function tickPower(game) {
     if (isShaft(e)) { for (const c of e.cars) demand += c.moving ? 3.5 * speedOf(e) : 0.3; continue; }
     const def = ROOMS[e.type];
     if (def.kind === 'substation') { if (!e.damaged && !e.fire) { substations++; substationCap += def.capacity * utilMult(e); } continue; }
-    if (def.kind === 'solar') { if (solarExposed(game, e)) solar += POWER.solarPeak * sun; continue; }
+    if (def.kind === 'solar') { if (solarExposed(game, e)) solar += solarOutput(e, sun); continue; }
     if (def.kind === 'battery') { batteryCap += def.storage; banks++; continue; }
     demand += roomDraw(e, hour, weekday, game);
   }
@@ -101,13 +101,13 @@ export function tickPower(game) {
   p.wasOffline = offline;
 }
 
-// Water: each powered pump room supplies a number of rooms up to `lift` floors above itself.
-// Rooms are supplied from the bottom up; anything out of reach or over capacity runs dry.
+// Water: each powered pump room supplies a number of rooms anywhere in the tower (no height limit).
+// Rooms are supplied from the bottom up; anything over capacity runs dry.
 export function computeWater(game) {
   const pumps = [], users = [];
   for (const e of game.entities.values()) {
     if (isShaft(e) || PEDESTRIAN.has(e.type)) continue;
-    if (ROOMS[e.type].kind === 'pump') { if (e.powered !== false && !e.damaged && !e.fire) pumps.push({ reach: e.floor + ROOMS.pump.lift, left: Math.round(ROOMS.pump.serves * utilMult(e)), cap: Math.round(ROOMS.pump.serves * utilMult(e)) }); }
+    if (ROOMS[e.type].kind === 'pump') { if (e.powered !== false && !e.damaged && !e.fire) pumps.push({ reach: Infinity, left: Math.round(ROOMS.pump.serves * utilMult(e)), cap: Math.round(ROOMS.pump.serves * utilMult(e)) }); }
     else if (needsWater(e.type)) users.push(e);
   }
   users.sort((a, b) => a.floor - b.floor);
@@ -123,7 +123,7 @@ export function computeWater(game) {
   const prev = game.water;
   game.water = { pumps: pumps.length, cap: pumps.reduce((n, q) => n + q.cap, 0), users: users.length, served, dry: users.length - served };
   if (prev && prev.dry === 0 && game.water.dry > 0)
-    game.notify(pumps.length ? `${game.water.dry} room(s) have no running water. Add a Water Pump Room (each serves 60 rooms, up to 30 floors above it).` : 'No Water Pump Room: homes, hotels, restaurants and restrooms cannot operate.', 'bad');
+    game.notify(pumps.length ? `${game.water.dry} room(s) have no running water. Add a Water Pump Room (each serves 60 rooms anywhere in the tower).` : 'No Water Pump Room: homes, hotels, restaurants and restrooms cannot operate.', 'bad');
 }
 
 // Data: each powered Telecom Room connects a number of business units anywhere in the building.
@@ -211,17 +211,23 @@ export function linkParking(game) {
     for (const x of [e.x - 1, e.x + e.w]) visit(game.entities.get(cellAt(game, e.floor, x)));   // along the level
     if (e.type === 'ramp') for (const q of parts) if (q.type === 'ramp' && Math.abs(q.floor - e.floor) === 1 && q.x === e.x) visit(q);   // down (or up) a ramp
   }
-  // Rooms trucks must reach (Recycling Centers) work when a linked ramp or space sits beside them.
+  // Rooms trucks must reach (Recycling Centers) work when a linked ramp or space sits beside them, or a linked
+  // Recycling Center does: they daisy-chain like parking spaces, trucks driving through one to the next.
   game.truckLinked = 0;
-  for (const e of game.entities.values()) {
-    if (!ROOMS[e.type].truckAccess) continue;
-    e.linked = false;
-    for (let f = e.floor; f <= (e.top ?? e.floor) && !e.linked; f++) for (const ex of [e.x - 1, e.x + e.w]) {
-      const n = game.entities.get(cellAt(game, f, ex));
-      if (n && n.linked && (n.type === 'ramp' || n.type === 'parking')) e.linked = true;
+  const trucked = [...game.entities.values()].filter((e) => ROOMS[e.type].truckAccess);
+  for (const e of trucked) e.linked = false;
+  for (let changed = true; changed;) {
+    changed = false;
+    for (const e of trucked) {
+      if (e.linked || e.damaged) continue;
+      for (let f = e.floor; f <= (e.top ?? e.floor) && !e.linked; f++) for (const ex of [e.x - 1, e.x + e.w]) {
+        const n = game.entities.get(cellAt(game, f, ex));
+        if (n && n.linked && !n.damaged && (n.type === 'ramp' || n.type === 'parking' || ROOMS[n.type].truckAccess)) e.linked = true;
+      }
+      if (e.linked) changed = true;
     }
-    if (e.linked && !e.damaged && e.type === 'recycling') game.truckLinked += 1 + 0.5 * Math.min(1, e.upgrades || 0);   // an upgraded centre (two bays) handles 50% more
   }
+  for (const e of trucked) if (e.linked && !e.damaged && e.type === 'recycling') game.truckLinked += 1 + 0.5 * Math.min(2, e.upgrades || 0);   // +50% per upgrade
 }
 
 export function refreshVenues(game) {
@@ -384,6 +390,18 @@ function restroomNear(game, room) {
   return false;
 }
 
+// Share of hotel rooms occupied right now (counted at 23:00, after check-in closes).
+export function hotelOccupancy(game) {
+  let rooms = 0, occupied = 0;
+  for (const e of game.entities.values()) if (ROOMS[e.type].kind === 'hotel' && !e.damaged) { rooms++; if (e.leased) occupied++; }
+  return { rooms, occupied, frac: rooms ? occupied / rooms : 0 };
+}
+// Meeting rooms are booked on day `day` only if the previous night's hotel occupancy reached 50%.
+export const meetingDemand = (game, day) => game.hotelNight?.day === day - 1 && game.hotelNight.frac >= MEETING_MIN_OCC;
+
+// Each ballroom in the tower raises hotel demand by 5%, each meeting room by 2%.
+export const hotelBoost = (game) => 1 + BALLROOM_BOOST * (game.counts?.ballroom || 0) + MEETING_BOOST * (game.counts?.meeting || 0);
+
 function locationFactor(room) {
   const kind = ROOMS[room.type].kind;
   if (kind === 'residential' || kind === 'hotel') return room.floor < 0 ? 0.4 : 0.8 + Math.min(room.floor, 60) * 0.012;
@@ -430,6 +448,8 @@ export function hourly(game) {
   updateMail(game);
   if (game.population() > 0 && game.avgSat > POINTS.satAbove) game.points = (game.points || 0) + (game.avgSat > POINTS.satHigh ? 2 : 1);   // skill points for every satisfied hour
   const day = Math.floor(game.tick / TICKS_PER_DAY);
+  // Check-in closes at 23:00: record tonight's hotel occupancy (meeting rooms rent the next day only if ≥ 50%).
+  if (hour === 23) game.hotelNight = { day, ...hotelOccupancy(game) };
 
   const byHome = new Map();
   for (const a of game.agents) {
@@ -448,6 +468,17 @@ export function hourly(game) {
     const kind = def.kind;
     const rl = RENT_LEVELS[e.rentLevel ?? 1];
     if (e.damaged) continue;
+
+    // Meeting rooms: booked (and paying rent) on any day after a night when the hotel was at least 50% full;
+    // in use 09:00–17:00.
+    if (kind === 'meeting') {
+      if (hour === 8 && e.bookedDay !== day && meetingDemand(game, day) && e.powered !== false && e.accessible !== false && !e.fire) {
+        e.bookedDay = day;
+        game.earn('rent', def.rent); e.revenueToday += def.rent;
+      }
+      e.inUse = e.bookedDay === day && hour >= 9 && hour < 17 && e.powered !== false && e.accessible !== false && !e.fire;
+      continue;
+    }
 
     if ((kind === 'office' || kind === 'residential' || kind === 'hotel') && (e.leased || kind === 'hotel')) {
       const occ = byHome.get(e.id) || [];
@@ -514,7 +545,7 @@ export function hourly(game) {
 
     // Hotel check-ins, 17:00–23:00, handled by the reception desk. Guests pay when they check out.
     if (kind === 'hotel' && !e.leased && receptionFree(game) > 0 && !e.dirty && !e.pests && !e.fire && e.accessible && e.watered !== false && hour >= 17 && hour <= 22 && game.vip?.suiteId !== e.id && !(def.suite && game.vip?.state === 'scheduled')) {
-      if (r.chance(0.3 * game.market.hotel * ap * rl.attract * locationFactor(e) * (e.powered ? 1 : 0.2))) {
+      if (r.chance(0.3 * game.market.hotel * hotelBoost(game) * ap * rl.attract * locationFactor(e) * (e.powered ? 1 : 0.2))) {
         e.leased = true; firstOccupied(game, e);
         game._reception.used++;
         e.nightly = def.rent * rl.mult * (e.sat < 40 ? 0.7 : 1);
@@ -569,9 +600,10 @@ export function parkingDemand(game, now = false) {
     } else if (now && !isOpen(game, e)) continue;
     n += sp;
   }
-  return Math.round(n * parkingFee(game).demand * (1 - shuttleCut(game)));
+  return Math.round(n * parkingFee(game).demand * (1 - shuttleCut(game)) * (metroStation(game) ? 1 - METRO_SHARE : 1));
 }
 
+// A working Metro Station cuts total parking demand by METRO_SHARE (a quarter of people come by train).
 // A working Shuttle Stop cuts total parking demand (15%, compounding per upgrade). Stops don't stack: the best applies.
 export function shuttleCut(game) {
   let cut = 0;

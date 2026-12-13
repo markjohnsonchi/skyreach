@@ -1,7 +1,7 @@
 // The building grid: occupancy, placement rules, construction and demolition.
-import { SKY_LOBBY_FLOORS, isSkyLobbyFloor, RENTABLE_KINDS, ROOMS, TIERS, SKY_LOBBY_EVERY, LEASABLE, isShaft, SHAFT_TYPES, PEDESTRIAN, EXTEND_RATE, LAND, isLobbyType, isCarvable } from './config.js';
-import { newCar, invalidateRoutes, ejectShaft, defaultServed } from './transit.js';
-import { evictRoom, spawnStaff } from './agents.js';
+import { landStep, SKY_LOBBY_FLOORS, isSkyLobbyFloor, RENTABLE_KINDS, ROOMS, TIERS, SKY_LOBBY_EVERY, LEASABLE, isShaft, SHAFT_TYPES, PEDESTRIAN, EXTEND_RATE, LAND, isLobbyType, isCarvable } from './config.js';
+import { newCar, invalidateRoutes, ejectShaft, defaultServed, canStop } from './transit.js';
+import { evictRoom, spawnStaff, reroute } from './agents.js';
 
 export function row(game, floor) {
   let r = game.grid.get(floor);
@@ -158,6 +158,12 @@ export function checkPlacement(game, type, floor, x, w, top = floor) {
   if (def.placement === 'lobby' && !(lo >= 0 && hi <= 1))
     return fail(def.floors > 1 ? 'The grand lobby spans the ground floor and floor 1' : 'Lobbies go on the ground floor or floor 1');
   if (def.placement === 'sky' && !isSkyLobbyFloor(floor)) return fail(`Sky lobbies go on floors ${SKY_LOBBY_FLOORS.join(', ')}`);
+  if (def.placement === 'skybridge') {
+    if (floor <= 0) return fail('Skybridges are built above ground');
+    // Each end must meet a Sky Lobby (or a skybridge already anchored to one) on the same floor.
+    const anchor = (cx) => { const n = game.entities.get(cellAt(game, floor, cx)); return !!n && (n.type === 'skylobby' || n.type === type); };
+    if (!anchor(x - 1) || !anchor(x + w)) return fail('A skybridge must connect two Sky Lobbies: drag from one to the other');
+  }
   if (def.placement === 'basement' && hi >= 0) return fail(def.floors > 1 ? `Basement only (both of its ${def.floors} floors)` : 'Basement only');
   if (def.placement === 'low' && floor > 0) return fail('Ground floor or basement only');
   if (def.truckAccess) {
@@ -165,9 +171,9 @@ export function checkPlacement(game, type, floor, x, w, top = floor) {
     let touches = false;
     for (let f = lo; f <= hi && !touches; f++) for (const ex of [x - 1, x + w]) {
       const n = game.entities.get(cellAt(game, f, ex));
-      if (n && (n.type === 'ramp' || n.type === 'parking')) touches = true;
+      if (n && (n.type === 'ramp' || n.type === 'parking' || n.type === type)) touches = true;   // or daisy-chained off another one
     }
-    if (!touches) return fail('Must be placed next to a Parking Ramp or Parking Space (trucks come through the parking)');
+    if (!touches) return fail('Must be placed next to a Parking Ramp, Parking Space or another Recycling Center (trucks come through the parking)');
   }
   if (def.placement === 'b1ramp') {
     if (floor !== -1) return fail('B1 (floor −1) only');
@@ -195,7 +201,7 @@ export function checkPlacement(game, type, floor, x, w, top = floor) {
   // Structural support: above ground needs a full floor below; basements hang from a full floor above.
   // (Shafts need it only where they start: they run in front of whatever is built on each floor.)
   if (!(SHAFT_TYPES.has(type) && ext)) {   // an extension simply continues the existing shaft
-    if (lo > 0 && !spanFilled(game, lo - 1, x, w)) return fail('Needs support below');
+    if (lo > 0 && def.placement !== 'skybridge' && !spanFilled(game, lo - 1, x, w)) return fail('Needs support below');   // a skybridge spans open air
     if (hi < 0 && !spanFilled(game, hi + 1, x, w)) return fail('Basements need a floor above');
   }
   if (cost > game.money) return fail('Not enough money');
@@ -240,6 +246,8 @@ export function place(game, type, floor, x, w, top = floor, { free = false } = {
   if (hi > lo && !SHAFT_TYPES.has(type)) ent.top = hi;
   // Office suites rotate through four interior designs in the order they are placed.
   if (type === 'office' || type === 'officelg') ent.look = game.officeLook = ((game.officeLook ?? -1) + 1) % 4;
+  // Conference rooms alternate between a boardroom and a huddle room.
+  if (type === 'conference') ent.look = game.confLook = ((game.confLook ?? -1) + 1) % 2;
   // Apartments and condos alternate between their two interior styles.
   if (type === 'apartment' || type === 'condo') ent.look = game.homeLook = ((game.homeLook ?? -1) + 3) % 8;   // style = look % 2, colour scheme = look >> 1
   if (SHAFT_TYPES.has(type)) {
@@ -348,6 +356,47 @@ function bridgeGaps(game, f, x, w) {
 
 // Elevator shafts run in front of the floors they pass: any empty space behind them gets blank floor, and short
 // gaps beside that floor are bridged too.
+// Shortening a shaft (dragging an arrow back into it) to floors lo..hi. No refund.
+export function checkShrink(game, s, lo, hi) {
+  if (lo < s.floor || hi > s.top || (lo === s.floor && hi === s.top)) return { ok: false, reason: 'Nothing to remove' };
+  if (hi - lo < 1) return { ok: false, reason: 'An elevator must span at least two floors' };
+  let stops = 0;
+  for (let f = lo; f <= hi; f++) if (canStop(s, f)) stops++;
+  if (stops < 2) return { ok: false, reason: 'Express cars need at least two lobby stops' };
+  return { ok: true, reason: '' };
+}
+
+export function shrinkShaft(game, s, lo, hi) {
+  if (!checkShrink(game, s, lo, hi).ok) return false;
+  const gone = new Set();
+  for (let f = s.floor; f <= s.top; f++) if (f < lo || f > hi) gone.add(f);
+  ejectShaft(game, s, gone);
+  for (const f of gone) { delete s.served[f]; delete s.queues[f]; }
+  const clamp = (f) => Math.max(lo, Math.min(hi, f));
+  for (const car of s.cars) {
+    const outside = car.floor < lo || car.floor > hi;
+    car.floor = clamp(car.floor);
+    if (car.prev != null) car.prev = clamp(car.prev);
+    car.assigned = car.assigned.filter((c) => !gone.has(c.f));
+    // Riders bound for a removed floor (or in a car that was beyond the new ends) step out and re-plan.
+    car.passengers = car.passengers.filter((a) => {
+      if (!outside && !gone.has(a.elevTo)) return true;
+      a.floor = Math.round(car.floor); a.x = s.x + s.w / 2; a.state = 'walking'; reroute(game, a);
+      return false;
+    });
+    if (outside) { car.dir = 0; car.door = 0; car.moving = false; car.stopHere = false; }
+  }
+  s.floor = lo; s.top = hi;
+  if (Object.values(s.served).filter(Boolean).length < 2) {
+    const stops = [];
+    for (let f = lo; f <= hi; f++) if (canStop(s, f)) stops.push(f);
+    s.served[stops[0]] = true; s.served[stops[stops.length - 1]] = true;
+  }
+  invalidateRoutes(game);
+  game.dirty = true;
+  return true;
+}
+
 export function floorBehindShaft(game, s, lo = s.floor, hi = s.top) {
   for (let f = lo; f <= hi; f++) { fillEmpty(game, f, s.x, s.w); bridgeGaps(game, f, s.x, s.w); }
 }
@@ -395,14 +444,14 @@ export const landCost = (game) => LAND.cost + LAND.costStep * (game.lotExpansion
 
 export function canExpandLot(game) {
   if (game.scenario.fixedLot) return { ok: false, reason: `${game.scenario.name} is played on a fixed lot` };
-  if (game.lotWidth + LAND.step > LAND.maxWidth) return { ok: false, reason: `The lot can't grow past ${LAND.maxWidth} units` };
+  if (landStep(game) <= 0) return { ok: false, reason: `The lot can't grow past ${LAND.maxWidth} units` };
   if (game.money < landCost(game)) return { ok: false, reason: 'Not enough money' };
   return { ok: true, reason: '' };
 }
 
 export function expandLot(game, side) {
   if (!canExpandLot(game).ok) return false;
-  const d = LAND.step, shift = side === 'left' ? d : 0;
+  const d = landStep(game), shift = side === 'left' ? d : 0;
   for (const [f, old] of game.grid) {
     const r = new Int32Array(game.lotWidth + d);
     r.set(old, shift);

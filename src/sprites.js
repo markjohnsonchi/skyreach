@@ -1,7 +1,7 @@
 // Procedural pixel-art room interiors, painted once per (type, width, state) and cached.
 // Art is authored in world units (1 unit = 1 world px) but painted at SCALE× density, so half-pixel
 // details (bevels, mullions, faces, wallpaper) survive when the renderer zooms in.
-import { UNIT_W as U, FLOOR_H as H, STALL_W, ROOMS } from './config.js';
+import { UNIT_W as U, FLOOR_H as H, STALL_W, ROOMS, FLIPPABLE, telecomRackCount } from './config.js';
 import { Rng } from './rng.js';
 
 export const SCALE = 6.25;   // art density: 25% finer again than 5× (which was 25% finer than the original 4×)
@@ -180,6 +180,48 @@ const ROOM_ART = {
     k.F(0, fl, W, 1.5, k.lg(0, fl, 0, fl + 1.5, [[0, '#3a414c'], [1, '#262b33']]));
     k.F(0, fl, W, 0.4, o.night ? 'rgba(120,140,200,0.25)' : 'rgba(200,225,245,0.45)');
     k.F(0, 26, W, 2, '#2d3038'); k.F(0, 26, W, 0.5, '#454a55');
+  },
+  skybridge(p, W, o) {
+    // All-glass walkway between two towers: sky and the city far below seen straight through, braced by a
+    // brushed-aluminium Warren truss (top and bottom chords, posts and alternating diagonals) with bolted gussets.
+    const k = kit(p), fl = 24.5, rnd = o.rnd;
+    const sky = o.night ? [[0, '#0b1230'], [0.7, '#1f2d5c'], [1, '#3a3f6e']] : [[0, '#5ea4e0'], [0.7, '#a9d3f2'], [1, '#e3f1fb']];
+    k.F(0, 0, W, 26, k.lg(0, 0, 0, 26, sky));
+    if (o.night) for (let i = 0; i < W / 3; i++) k.ell((i * 37.3) % W, 3 + ((i * 13.7) % 9), 0.12, 0.12, 'rgba(230,235,255,0.8)');
+    else for (let i = 0; i < W / 30; i++) { const cx = (i * 47 + 19) % W, cy = 6 + (i % 3) * 2.2; k.ell(cx, cy, 4, 0.9, 'rgba(255,255,255,0.7)'); k.ell(cx + 2, cy - 0.5, 2.4, 0.8, 'rgba(255,255,255,0.7)'); }
+    for (let x = -2; x < W; ) {
+      const bw = 3 + rnd.next() * 5, bh = 2 + rnd.next() * 5, by = fl - bh;
+      k.F(x, by, bw, bh, o.night ? 'rgba(40,52,90,0.9)' : 'rgba(120,150,180,0.45)');
+      if (o.night) for (let wy = by + 0.8; wy < fl - 0.5; wy += 1.3) for (let wx = x + 0.6; wx < x + bw - 0.6; wx += 1.2) if (rnd.next() < 0.4) k.F(wx, wy, 0.5, 0.5, '#ffd98a');
+      x += bw + 0.8 + rnd.next() * 2;
+    }
+    // Glass skin: a tinted roof light, slim glazing bars and diagonal reflections.
+    k.F(0, 0, W, 26, o.night ? 'rgba(90,140,200,0.10)' : 'rgba(200,235,250,0.16)');
+    k.F(0, 0.6, W, 1.4, 'rgba(170,210,235,0.45)');
+    for (let x = 4; x <= W; x += 8) k.F(x - 0.15, 2, 0.3, fl - 2, 'rgba(210,225,235,0.55)');
+    for (let x = 2; x < W; x += 8) k.P([[x, 2.5], [x + 1.6, 2.5], [x - 1.4, fl], [x - 3, fl]], 'rgba(255,255,255,0.12)');
+    if (o.lit) for (let x = 4; x < W; x += 16) { k.ell(x, 2.6, 0.9, 0.2, '#fff6d8'); k.glow(x, 4, 4, 'rgba(255,245,210,0.16)'); }
+    // Aluminium truss.
+    const al = (x0, x1) => k.lg(x0, 0, x1, 0, [[0, '#8e98a3'], [0.5, '#e6ebf0'], [1, '#7b8590']]);
+    const alH = (y0, y1) => k.lg(0, y0, 0, y1, [[0, '#eef2f5'], [0.5, '#b9c2cb'], [1, '#7b8590']]);
+    const top = 2, bot = fl - 1.2, n = Math.max(1, Math.round(W / 8)), pw = W / n;
+    for (let i = 0; i < n; i++) {
+      const x0 = i * pw, x1 = x0 + pw;
+      const [a, b] = i % 2 ? [[x0, top + 1], [x1, bot]] : [[x0, bot], [x1, top + 1]];
+      k.ln([a, b], '#7b8590', 0.9); k.ln([a, b], '#dfe5ea', 0.45);
+    }
+    for (let i = 0; i <= n; i++) { const x = Math.min(W - 0.6, Math.max(0, i * pw - 0.45)); k.F(x, top, 0.9, bot - top, al(x, x + 0.9)); }
+    k.F(0, top, W, 1.3, alH(top, top + 1.3)); k.F(0, bot - 0.2, W, 1.4, alH(bot - 0.2, bot + 1.2));
+    for (let i = 0; i <= n; i++) for (const gy of [top + 0.65, bot + 0.5]) {
+      const gx = Math.min(W - 1, Math.max(1, i * pw));
+      k.P([[gx - 1.4, gy - 0.9], [gx + 1.4, gy - 0.9], [gx + 1.4, gy + 0.9], [gx - 1.4, gy + 0.9]], 'rgba(120,130,140,0.55)');
+      k.ell(gx - 0.8, gy, 0.18, 0.18, '#4a525c'); k.ell(gx + 0.8, gy, 0.18, 0.18, '#4a525c');
+    }
+    // Walkway: a glass balustrade, a pale stone deck and an aluminium fascia over open air.
+    k.F(0, fl - 4.4, W, 4.4, 'rgba(200,230,245,0.14)'); k.F(0, fl - 4.6, W, 0.3, '#c9d2da');
+    k.F(0, fl, W, 1.5, k.lg(0, fl, 0, fl + 1.5, [[0, '#d8dde2'], [1, '#9aa3ad']]));
+    k.F(0, fl, W, 0.3, o.night ? 'rgba(120,140,200,0.3)' : 'rgba(255,255,255,0.6)');
+    k.F(0, 26, W, 2, alH(26, 28)); k.F(0, 27.6, W, 0.4, 'rgba(0,0,0,0.25)');
   },
   // Offices come in four designs, rotated as they are placed (o.look): classic, open studio, executive,
   // creative studio. All office types use tall single-pane windows.
@@ -569,21 +611,47 @@ const ROOM_ART = {
     r(x1, yt - 7, W - x1, 0.7, '#7a5236');
   },
   escalator(p, W, o) {
-    const { r, c, S } = p;
-    const poly = (pts, col) => { c.fillStyle = col; c.beginPath(); pts.forEach(([x, y], i) => (i ? c.lineTo(x * S, y * S) : c.moveTo(x * S, y * S))); c.closePath(); c.fill(); };
-    const HH = o.HH || 42, yb = HH - 3.5, yt = yb - H, x0 = 3, x1 = W - 4;
-    // Truss with brushed-steel cladding; flat comb sections at the bottom and on the upper landing.
-    poly([[x0 + 1, yb + 1.5], [x1 + 2, yt + 3], [x1 + 2, yt + 7], [x0 + 4, yb + 1.5]], 'rgba(0,0,0,0.16)');
-    poly([[0, yb], [x0, yb], [x1, yt], [W, yt], [W, yt + 3.5], [x1 + 1, yt + 3.5], [x0 + 3, yb + 0.5], [0, yb + 0.5]], '#8d98a5');
-    poly([[0, yb - 1], [x0, yb - 1], [x1, yt - 1], [W, yt - 1], [W, yt], [x1, yt], [x0, yb], [0, yb]], '#2b2f3a');
-    poly([[x0 + 3, yb + 0.5], [x1 + 1, yt + 3.5], [x1 + 1, yt + 4.2], [x0 + 3.8, yb + 0.5]], '#5d6672');
-    // Glass balustrades and the black rubber handrail, rising halfway into the upper floor.
-    poly([[0, yb - 1], [x0, yb - 1], [x1, yt - 1], [W, yt - 1], [W, yt - 7], [x1, yt - 7], [x0, yb - 7], [0, yb - 7]], 'rgba(185,220,240,0.3)');
-    for (let i = 0; i < 80; i++) { const t = i / 80; r(x0 + t * (x1 - x0), yb - 7.6 - t * (yb - yt), (x1 - x0) / 80 + 0.2, 0.9, '#1d2026'); }
-    r(0, yb - 7.6, x0 + 0.2, 0.9, '#1d2026'); r(x1, yt - 7.6, W - x1, 0.9, '#1d2026');
-    r(0, yb - 7.6, 1.2, 7, '#1d2026'); r(W - 1.2, yt - 7.6, 1.2, 7, '#1d2026');
-    for (let i = 0; i < 80; i++) { const t = i / 80; r(x0 + t * (x1 - x0), yb - 6.6 - t * (yb - yt), (x1 - x0) / 80 + 0.2, 0.3, 'rgba(220,240,255,0.7)'); }
+    // Smooth, modern escalator: a brushed-steel truss, a sawtooth band of steps, comb plates at both landings,
+    // glass balustrades with reflections, and a rounded black handrail looping over a newel at each end.
+    const k = kit(p);
+    const HH = o.HH || 42, yb = HH - 3.5, yt = yb - H, x0 = 4, x1 = W - 5;
+    const at = (t) => [x0 + t * (x1 - x0), yb - t * (yb - yt)];   // a point along the incline
+    // Soft shadow under the truss.
+    k.P([[x0 + 2, yb + 1.6], [x1 + 3, yt + 3.4], [x1 + 3, yt + 7.5], [x0 + 5, yb + 1.6]], 'rgba(0,0,0,0.14)');
+    // Truss side cladding (brushed steel) with a darker lower skirt and a bright top edge.
+    k.P([[0, yb], [x0, yb], [x1, yt], [W, yt], [W, yt + 4], [x1 + 1.2, yt + 4], [x0 + 3.6, yb + 1], [0, yb + 1]],
+      k.lg(0, yt, 0, yb + 1, [[0, '#c7ced6'], [0.5, '#9aa4af'], [1, '#7b8591']]));
+    k.P([[x0 + 3.6, yb + 1], [x1 + 1.2, yt + 4], [x1 + 1.2, yt + 4.8], [x0 + 4.6, yb + 1]], '#5d6672');
+    for (let t = 0.12; t < 0.95; t += 0.16) { const [px, py] = at(t); k.ln([[px + 1.2, py + 0.9], [px + 1.6, py + 2.6]], 'rgba(255,255,255,0.22)', 0.12); }
+    // Steps: alternating treads and risers along the incline, with a yellow safety edge on each tread.
+    const n = Math.max(6, Math.round((x1 - x0) / 2.6));
+    for (let s2 = 0; s2 < n; s2++) {
+      const [ax, ay] = at(s2 / n), [bx, by] = at((s2 + 1) / n);
+      k.P([[ax, ay], [ax, by], [bx, by], [bx, by + 0.5], [ax, ay + 0.5]], '#3b4049');
+      k.F(ax, by - 0.05, bx - ax, 0.45, k.lg(0, by, 0, by + 0.45, [[0, '#d7dce2'], [1, '#8d959f']]));
+      k.F(bx - 0.5, by - 0.05, 0.5, 0.3, '#e8c22a');
+    }
+    // Landing comb plates.
+    for (const [lx, ly, lw] of [[0, yb - 0.3, x0 + 0.5], [x1 - 0.5, yt - 0.3, W - x1 + 0.5]]) {
+      k.F(lx, ly, lw, 0.8, k.lg(0, ly, 0, ly + 0.8, [[0, '#e6eaee'], [1, '#9aa3ad']]));
+      for (let gx = lx + 0.4; gx < lx + lw; gx += 0.7) k.F(gx, ly + 0.1, 0.15, 0.6, 'rgba(60,66,75,0.45)');
+    }
+    // Glass balustrade with a gentle tint, top and bottom edges, and diagonal reflections.
+    const gh = 6.6;
+    k.P([[0, yb - 0.8], [x0, yb - 0.8], [x1, yt - 0.8], [W, yt - 0.8], [W, yt - gh], [x1, yt - gh], [x0, yb - gh], [0, yb - gh]],
+      k.lg(0, yt - gh, 0, yb, [[0, 'rgba(200,230,248,0.36)'], [1, 'rgba(160,200,230,0.22)']]));
+    for (let t = 0.08; t < 1; t += 0.22) { const [px, py] = at(t); k.P([[px, py - gh + 0.4], [px + 1.4, py - gh + 0.4 - 1.4 * (yb - yt) / (x1 - x0)], [px - 0.6, py - 1], [px - 2, py - 1 + 1.4 * (yb - yt) / (x1 - x0)]], 'rgba(255,255,255,0.13)'); }
+    k.ln([[0, yb - 0.8], [x0, yb - 0.8], [x1, yt - 0.8], [W, yt - 0.8]], '#c3ccd5', 0.35);
+    // Handrail: a thick rounded rubber band along the top of the glass, curling over a newel at each end.
+    const hy = gh + 0.4, rail = [[1.6, yb - hy], [x0, yb - hy], [x1, yt - hy], [W - 1.6, yt - hy]];
+    k.ln(rail, '#15171c', 1.15);
+    k.ln(rail.map(([px, py]) => [px, py - 0.25]), 'rgba(255,255,255,0.28)', 0.22);
+    k.arc(1.6, yb - hy + 1.5, 1.5, Math.PI * 0.5, Math.PI * 1.5, '#15171c', 1.15);
+    k.arc(W - 1.6, yt - hy + 1.5, 1.5, -Math.PI * 0.5, Math.PI * 0.5, '#15171c', 1.15);
+    k.F(0.6, yb - hy + 2.6, 1.6, hy - 2.6, k.lg(0.6, 0, 2.2, 0, [[0, '#8d959f'], [0.5, '#dfe4e9'], [1, '#7b8591']]));
+    k.F(W - 2.2, yt - hy + 2.6, 1.6, hy - 2.6, k.lg(W - 2.2, 0, W - 0.6, 0, [[0, '#8d959f'], [0.5, '#dfe4e9'], [1, '#7b8591']]));
   },
+
 
 };
 ROOM_ART.officelg = ROOM_ART.office;
@@ -601,7 +669,8 @@ function kit(p) {
   const ln = (pts, col, wd = 0.15) => { c.strokeStyle = col; c.lineWidth = wd * S; c.lineCap = 'round'; path(pts); c.stroke(); };
   const arc = (cx, cy, rad, a0, a1, col, wd = 0.15) => { c.strokeStyle = col; c.lineWidth = wd * S; c.beginPath(); c.arc(cx * S, cy * S, rad * S, a0, a1); c.stroke(); };
   const glow = (x, y, rad, col) => { const g = c.createRadialGradient(x * S, y * S, 0, x * S, y * S, rad * S); g.addColorStop(0, col); g.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = g; c.fillRect((x - rad) * S, (y - rad) * S, 2 * rad * S, 2 * rad * S); };
-  const text = (s, x, y, size, col, weight = '700', font = 'Inter, system-ui, sans-serif') => { c.fillStyle = col; c.font = `${weight} ${size * S}px ${font}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(s, x * S, y * S); c.textAlign = 'left'; c.textBaseline = 'alphabetic'; };
+  // In a mirrored (flipped) room the art is drawn through a mirror transform; lettering is un-mirrored in place so it still reads.
+  const text = (s, x, y, size, col, weight = '700', font = 'Inter, system-ui, sans-serif') => { c.save(); c.translate(x * S, y * S); if (p.mirror) c.scale(-1, 1); c.fillStyle = col; c.font = `${weight} ${size * S}px ${font}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(s, 0, 0); c.restore(); };
   return { P, lg, F, ell, rr, ln, arc, glow, text, c, S };
 }
 
@@ -1479,42 +1548,150 @@ function keyboard(k, x, y, w = 4.2) { k.rr(x, y, w, 0.45, 0.12, '#e6e8ec'); k.F(
 
 const WORK_ART = {
   metro(p, W, o) {
-    // Two levels: the ticket concourse above (gates, machines, departures board, map, station sign, stairs down)
-    // and the platform below (columns, benches, the yellow edge and the track). The renderer runs the trains.
-    const k = kit(p), HH = 56, mid = 28, fl = HH - 3.5;
-    k.F(0, 0, W, 2, '#5a5f69'); k.F(0, 0, W, 0.5, '#757b86');
-    // Upper concourse: white subway tiles with a blue band, terrazzo floor.
-    tiles(k, 0, 2, W, mid - 6, '#f4f2ec', '#d2cdc0', 2, 1);
-    k.F(0, 8.6, W, 1.6, '#1f5fae'); k.F(0, 8.6, W, 0.3, '#5a8fd8');
-    k.rr(W / 2 - 22, 3.2, 44, 4.4, 0.4, '#1d2a44'); k.text('SKYREACH  ·  LINE 1', W / 2, 5.5, 2.2, '#ffffff', '800');
-    k.ell(W / 2 - 26, 5.4, 2.2, 2.2, '#e63946'); k.text('M', W / 2 - 26, 5.5, 2.4, '#ffffff', '900');
-    // Departures board.
-    k.rr(16, 11, 22, 6.4, 0.4, '#111418'); for (let i = 0; i < 3; i++) { k.F(17.4, 12.2 + i * 1.8, 11, 0.9, '#ffb02e'); k.F(31, 12.2 + i * 1.8, 5.6, 0.9, '#ffb02e'); }
-    // Network map.
-    k.rr(W - 44, 11, 18, 9, 0.3, '#ffffff');
-    for (const [col, pts] of [['#e63946', [[W - 42, 18], [W - 36, 14], [W - 30, 14], [W - 28, 12.5]]], ['#1f5fae', [[W - 42, 13], [W - 37, 16], [W - 29, 18.5]]], ['#21a36b', [[W - 35, 11.8], [W - 35, 19.4]]]]) { k.ln(pts, col, 0.45); for (const [px, py] of pts) k.ell(px, py, 0.45, 0.45, '#ffffff'); }
-    // Ticket machines and fare gates on the concourse floor.
-    for (const tx of [44, 51]) { k.rr(tx, 14, 5, 10, 0.4, k.lg(tx, 0, tx + 5, 0, [[0, '#c9ced6'], [1, '#8f969f']])); k.F(tx + 0.8, 15.2, 3.4, 2.4, o.lit ? '#6fb3ff' : '#2a3a52'); k.F(tx + 1.2, 19, 2.6, 0.6, '#2b2b2b'); }
-    for (let g2 = 0; g2 < 5; g2++) { const gx = 66 + g2 * 7; k.rr(gx, 18, 2.2, 6, 0.4, '#5d646d'); k.F(gx + 0.4, 18.4, 1.4, 0.8, g2 % 2 ? '#59e37d' : '#e04848'); k.P([[gx + 2.2, 19.6], [gx + 5, 19.2], [gx + 5, 20.2], [gx + 2.2, 20.4]], 'rgba(200,225,245,0.6)'); }
-    k.F(0, mid - 4, W, 1.2, '#b8b0a0'); for (let x = 0; x < W; x += 6) k.F(x, mid - 4, 3, 1.2, '#cfc8b8');   // terrazzo floor
-    // Stairs down to the platform.
-    const sx = W - 22;
-    k.P([[sx, mid - 2.8], [sx + 4, mid - 2.8], [sx + 16, fl - 0.2], [sx + 12, fl - 0.2]], '#8a8f97');
-    for (let i = 0; i < 9; i++) { const t2 = i / 9; k.F(sx + t2 * 12, mid - 2.8 + t2 * (fl - mid + 2.6), 4, 0.35, '#b8bec6'); }
-    k.ln([[sx - 0.5, mid - 6], [sx + 11.5, fl - 4]], '#c9a24a', 0.35);
-    // Slab between the levels.
-    k.F(0, mid - 2.8, sx, 2.8, k.lg(0, mid - 2.8, 0, mid, [[0, '#6f747c'], [1, '#3a3f46']]));
-    // Platform level: dark curved wall with ad panels, columns, benches, the yellow edge and the track bed.
-    k.F(0, mid, W, fl - mid, k.lg(0, mid, 0, fl, [[0, '#2c323c'], [1, '#3a414c']]));
-    for (let x = 6; x < W - 26; x += 30) { k.rr(x, mid + 4, 16, 8, 0.3, '#d9dee4'); k.F(x + 0.6, mid + 4.6, 14.8, 6.8, ['#f5a623', '#2bb3a3', '#e85d75', '#7a6fd0'][(x / 30 | 0) % 4]); k.F(x + 2, mid + 6, 8, 1, '#ffffff'); k.F(x + 2, mid + 8, 5, 0.6, 'rgba(255,255,255,0.7)'); }
-    for (let x = 2; x < W - 24; x += 24) { k.F(x, mid, 2.4, fl - mid, k.lg(x, 0, x + 2.4, 0, [[0, '#7a828c'], [0.5, '#c9ced6'], [1, '#6a7078']])); }
-    for (let x = 12; x < W - 30; x += 48) { k.rr(x, fl - 6.5, 9, 1, 0.3, '#8a5a3a'); k.F(x + 1, fl - 5.5, 0.5, 2.5, '#3a3a3a'); k.F(x + 7.5, fl - 5.5, 0.5, 2.5, '#3a3a3a'); }
-    k.F(0, fl - 3, W, 0.8, '#f2c230'); for (let x = 0.5; x < W; x += 1.5) k.ell(x, fl - 2.6, 0.2, 0.2, '#c9a227');   // tactile edge
-    k.F(0, fl - 2.2, W, 2.2, '#1a1d22');                                                                         // track bed
-    k.F(0, fl - 1.2, W, 0.35, '#9aa1ab'); k.F(0, fl - 0.4, W, 0.35, '#9aa1ab');
-    for (let x = 0; x < W; x += 2.5) k.F(x, fl - 1.4, 1.2, 1.4, '#3a2a1e');
+    // Two levels. Above, the ticket concourse: a coffered ceiling with light strips, glossy white tile over a
+    // dark tile dado, an enamel name band, a station clock, an LED departures board, ticket machines, glass
+    // paddle fare gates, a framed network map and stairs down. Below, the platform: a vaulted tiled tunnel with a
+    // light strip, name boards between lit ad panels, steel columns, benches, a next-train sign, the tactile
+    // edge and a slab track with a covered third rail. The renderer runs the trains.
+    const k = kit(p), HH = 56, mid = 28, fl = HH - 3.5, sx = W - 22, lit = o.lit;
+    const navy = '#14325f', blue = '#1f5fae', red = '#d62f3a';
+    // ---- concourse ----
+    k.F(0, 0, W, 2.6, k.lg(0, 0, 0, 2.6, [[0, '#4d535d'], [1, '#2e333b']]));                                    // slab
+    for (let x = 0; x < W; x += 8) {                                                                             // coffers
+      k.F(x + 0.3, 2.6, 7.4, 1.6, k.lg(0, 2.6, 0, 4.2, [[0, '#cfd3d8'], [1, '#e9ebee']]));
+      k.F(x + 1.6, 3.1, 4.8, 0.45, lit ? '#fffbe8' : '#c9ccd0');
+      if (lit) k.glow(x + 4, 4.4, 5, 'rgba(255,248,220,0.22)');
+    }
+    k.F(0, 4.2, W, 0.35, '#9aa0a8');
+    tiles(k, 0, 4.55, W, 9.2, '#fbfaf6', '#d8d4ca', 1.6, 0.8);                                                   // glossy wall tile
+    for (let x = 0; x < W; x += 3.2) k.F(x + 0.2, 4.6, 0.5, 9, 'rgba(255,255,255,0.18)');                      // gloss streaks
+    k.F(0, 6.0, W, 3.2, k.lg(0, 6, 0, 9.2, [[0, '#2a6cc0'], [0.5, blue], [1, '#174a8c']]));                    // enamel name band
+    k.F(0, 6.0, W, 0.25, '#7fb0ee'); k.F(0, 8.95, W, 0.25, '#0e2f5c');
+    for (const nx of [W * 0.28, W * 0.72]) {
+      k.ell(nx - 15, 7.6, 1.35, 1.35, '#ffffff'); k.ell(nx - 15, 7.6, 1.05, 1.05, red); k.text('M', nx - 15, 7.65, 1.4, '#ffffff', '900');
+      k.text('SKYREACH', nx, 7.68, 2.1, '#ffffff', '800');
+    }
+    tiles(k, 0, 13.75, W, mid - 4 - 13.75, '#1f4d6b', '#163646', 1.6, 0.8);                                      // dark tile dado
+    k.F(0, 13.6, W, 0.35, '#c9a24a');
+    // Station clock.
+    const ckx = 10, cky = 11.2;
+    k.F(ckx - 0.15, 9.2, 0.3, 0.9, '#3a3f46');
+    k.ell(ckx, cky, 1.9, 1.9, '#2b2f36'); k.ell(ckx, cky, 1.6, 1.6, '#ffffff');
+    for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; k.ln([[ckx + Math.cos(a) * 1.25, cky + Math.sin(a) * 1.25], [ckx + Math.cos(a) * 1.45, cky + Math.sin(a) * 1.45]], '#222', 0.12); }
+    k.ln([[ckx, cky], [ckx + 0.7, cky - 0.6]], '#111', 0.18); k.ln([[ckx, cky], [ckx - 0.1, cky - 1.2]], '#111', 0.12); k.ell(ckx, cky, 0.18, 0.18, red);
+    // LED departures board on a hanger.
+    const bx = 15, by = 10.6, bw = 24, bh = 7.2;
+    k.F(bx + 4, 9.2, 0.3, 1.4, '#3a3f46'); k.F(bx + bw - 4.3, 9.2, 0.3, 1.4, '#3a3f46');
+    k.rr(bx - 0.5, by - 0.5, bw + 1, bh + 1, 0.4, '#3a3f46'); k.rr(bx, by, bw, bh, 0.3, '#07090c');
+    k.F(bx + 0.5, by + 0.4, bw - 1, 1.3, '#1a2433'); k.text('DEPARTURES', bx + 6, by + 1.1, 0.95, '#cfd8e6', '800');
+    const rows = [['1', 'DOWNTOWN', '2 min'], ['1', 'AIRPORT', '9 min'], ['1', 'HARBOUR', '14 min']];
+    rows.forEach(([ln2, dest, t], i) => {
+      const ry = by + 2.6 + i * 1.5;
+      k.ell(bx + 1.4, ry, 0.5, 0.5, red); k.text(ln2, bx + 1.4, ry + 0.03, 0.75, '#fff', '900');
+      k.text(dest, bx + 7.2, ry + 0.05, 0.95, '#ffb02e', '700', 'ui-monospace, Menlo, monospace');
+      k.text(t, bx + bw - 3.4, ry + 0.05, 0.95, i ? '#ffb02e' : '#7dff9a', '700', 'ui-monospace, Menlo, monospace');
+    });
+    if (lit) k.glow(bx + bw / 2, by + bh / 2, 14, 'rgba(255,176,46,0.10)');
+    // Ticket machines: stainless cabinets with touchscreens, card readers, coin slots and a ticket tray.
+    k.rr(43, 10.8, 12.6, 1.6, 0.25, navy); k.text('TICKETS', 49.3, 11.65, 1.0, '#ffffff', '800');
+    for (const tx of [43, 49.6]) {
+      k.rr(tx, 13, 6, 11, 0.5, k.lg(tx, 0, tx + 6, 0, [[0, '#9aa1ab'], [0.3, '#e6e9ed'], [0.7, '#c4c9d0'], [1, '#868d97']]));
+      k.rr(tx + 0.6, 13.6, 4.8, 1.0, 0.2, blue);
+      k.rr(tx + 0.8, 15.0, 4.4, 3.4, 0.25, '#14181e');
+      k.F(tx + 1.0, 15.2, 4.0, 3.0, lit ? k.lg(0, 15.2, 0, 18.2, [[0, '#7fc2ff'], [1, '#3d7fd0']]) : '#22344d');
+      if (lit) { k.F(tx + 1.4, 15.7, 3.2, 0.5, 'rgba(255,255,255,0.8)'); k.F(tx + 1.4, 16.6, 1.4, 1.1, 'rgba(255,255,255,0.5)'); k.F(tx + 3.2, 16.6, 1.4, 1.1, 'rgba(255,255,255,0.5)'); }
+      k.rr(tx + 1.0, 19.0, 1.8, 1.2, 0.2, '#2b2f36'); k.F(tx + 1.3, 19.3, 1.2, 0.2, '#59e37d');                 // card reader
+      k.F(tx + 3.6, 19.2, 1.2, 0.25, '#2b2b2b'); k.F(tx + 3.6, 19.8, 1.2, 0.25, '#2b2b2b');                         // coin & note slots
+      k.rr(tx + 1.2, 21.4, 3.6, 1.2, 0.3, '#3a3f46');                                                              // ticket tray
+      k.F(tx + 0.3, 13.2, 0.25, 10.6, 'rgba(255,255,255,0.35)');
+    }
+    // Fare gates: stainless cabinets with reader pads, status lamps and glass paddles.
+    for (let g2 = 0; g2 < 6; g2++) {
+      const gx = 60 + g2 * 7;
+      k.rr(gx, 17.6, 2.6, 6.4, 0.5, k.lg(gx, 0, gx + 2.6, 0, [[0, '#8a919b'], [0.4, '#e3e6ea'], [1, '#7d848e']]));
+      k.rr(gx + 0.3, 17.2, 2.0, 0.7, 0.3, '#1a1d22'); k.F(gx + 0.6, 17.35, 1.4, 0.35, g2 % 3 === 1 ? '#ff5757' : '#59e37d');
+      k.rr(gx + 0.45, 18.4, 1.7, 1.0, 0.2, '#2f6fe4'); k.F(gx + 0.7, 18.6, 1.2, 0.15, 'rgba(255,255,255,0.7)');
+      if (g2 < 5) {
+        k.P([[gx + 2.6, 19.2], [gx + 4.6, 18.6], [gx + 4.6, 21.8], [gx + 2.6, 22.2]], 'rgba(190,225,250,0.45)');
+        k.P([[gx + 7, 19.2], [gx + 5.0, 18.6], [gx + 5.0, 21.8], [gx + 7, 22.2]], 'rgba(190,225,250,0.45)');
+        k.ln([[gx + 2.6, 19.2], [gx + 4.6, 18.6]], 'rgba(255,255,255,0.7)', 0.12); k.ln([[gx + 7, 19.2], [gx + 5.0, 18.6]], 'rgba(255,255,255,0.7)', 0.12);
+      }
+    }
+    // Hanging wayfinding sign and a help point.
+    k.F(112, 9.2, 0.25, 1.2, '#3a3f46'); k.F(121.8, 9.2, 0.25, 1.2, '#3a3f46');
+    k.rr(108, 10.4, 18, 2.6, 0.3, '#111418'); k.text('↓  Platform  ·  Line 1', 117, 11.75, 1.1, '#ffd23f', '700');
+    k.rr(130, 15, 3, 7, 0.4, '#e2e5e9'); k.F(130.4, 15.5, 2.2, 1.5, red); k.text('HELP', 131.5, 16.3, 0.6, '#fff', '900'); k.ell(131.5, 18.4, 0.6, 0.6, '#2b2f36'); k.F(131.1, 20, 0.8, 0.3, '#59e37d');
+    // Framed network map with a "you are here" dot.
+    const mx = W - 50;
+    k.rr(mx - 0.6, 14.4, 20.2, 9.2, 0.3, '#2b2f36'); k.F(mx, 15, 19, 8, '#fbfbf8');
+    k.text('NETWORK MAP', mx + 9.5, 15.7, 0.7, '#1d2a44', '800');
+    for (const [col, pts] of [[red, [[mx + 1.5, 22], [mx + 6, 18.5], [mx + 12, 18.5], [mx + 17.5, 16.6]]], [blue, [[mx + 1.5, 17], [mx + 7, 20], [mx + 17.5, 22.3]]], ['#21a36b', [[mx + 9.5, 16.4], [mx + 9.5, 22.6]]], ['#f5a623', [[mx + 2.5, 19.8], [mx + 17, 19.8]]]]) {
+      k.ln(pts, col, 0.42); for (const [px, py] of pts) { k.ell(px, py, 0.42, 0.42, '#ffffff'); k.arc(px, py, 0.42, 0, 7, '#333', 0.08); }
+    }
+    k.ell(mx + 9.5, 18.5, 0.6, 0.6, red); k.arc(mx + 9.5, 18.5, 0.95, 0, 7, red, 0.12);
+    // Terrazzo floor with a soft sheen.
+    k.F(0, mid - 4, W, 1.4, k.lg(0, mid - 4, 0, mid - 2.6, [[0, '#d9d2c3'], [1, '#b7ae9c']]));
+    for (let x = 0.4; x < W; x += 0.9) k.F(x, mid - 3.8 + ((x * 7) % 1) * 0.9, 0.15, 0.15, ((x * 13) % 3) < 1 ? '#8a8172' : '#efe9dc');
+    k.F(0, mid - 4, W, 0.2, 'rgba(255,255,255,0.5)');
+    // Slab between the levels, with a fascia.
+    k.F(0, mid - 2.6, sx, 2.6, k.lg(0, mid - 2.6, 0, mid, [[0, '#5d636b'], [0.15, '#80868e'], [1, '#2e333a']]));
+    // ---- platform ----
+    // Vaulted tunnel: tiled wall curving into a dark ceiling, with a continuous light strip.
+    k.F(0, mid, W, fl - mid, k.lg(0, mid, 0, fl, [[0, '#1d222a'], [0.1, '#3a424e'], [0.2, '#e8e6df'], [1, '#d4d0c6']]));
+    tiles(k, 0, mid + 3.2, W, fl - mid - 6.2, '#ece9e1', '#bdb7aa', 1.6, 0.8);
+    k.F(0, mid + 3.2, W, 0.6, k.lg(0, mid + 3.2, 0, mid + 3.8, [[0, 'rgba(20,24,30,0.5)'], [1, 'rgba(20,24,30,0)']]));
+    k.F(0, mid + 0.9, W, 0.55, lit ? '#fff6d8' : '#8d9096');
+    if (lit) for (let x = 6; x < W; x += 12) k.glow(x, mid + 2.2, 9, 'rgba(255,246,216,0.16)');
+    k.F(0, fl - 4.2, W, 0.5, '#1f4d6b');                                                                         // dark tile skirting
+    // Name boards and lit ad panels alternating along the wall.
+    for (let x = 4, i = 0; x < sx - 44; x += 26, i++) {
+      if (i % 2 === 0) {
+        k.rr(x, mid + 4.2, 18, 4.2, 0.4, '#d8dce2'); k.rr(x + 0.4, mid + 4.6, 17.2, 3.4, 0.3, navy);
+        k.ell(x + 2.4, mid + 6.3, 1.2, 1.2, '#fff'); k.ell(x + 2.4, mid + 6.3, 0.95, 0.95, red); k.text('M', x + 2.4, mid + 6.35, 1.2, '#fff', '900');
+        k.text('SKYREACH', x + 10.4, mid + 6.35, 1.9, '#ffffff', '800');
+      } else {
+        const ad = ['#f5a623', '#2bb3a3', '#e85d75', '#7a6fd0'][(i >> 1) % 4];
+        k.rr(x - 0.6, mid + 6.4, 19.2, 10.6, 0.4, '#9aa1ab'); k.rr(x - 0.2, mid + 6.8, 18.4, 9.8, 0.3, '#2b2f36');
+        k.F(x + 0.2, mid + 7.2, 17.6, 9.0, k.lg(x, 0, x + 17.6, 0, [[0, shade(ad, 0.15)], [1, shade(ad, -0.15)]]));
+        k.ell(x + 13, mid + 11.6, 3.2, 3.2, 'rgba(255,255,255,0.28)'); k.ell(x + 13, mid + 11.6, 1.8, 1.8, 'rgba(255,255,255,0.5)');
+        k.F(x + 1.6, mid + 8.6, 8, 1.3, '#ffffff'); k.F(x + 1.6, mid + 10.6, 6, 0.7, 'rgba(255,255,255,0.75)'); k.F(x + 1.6, mid + 11.8, 5, 0.7, 'rgba(255,255,255,0.75)');
+        k.rr(x + 1.6, mid + 13.6, 5, 1.5, 0.6, 'rgba(0,0,0,0.25)');
+        if (lit) k.glow(x + 9, mid + 11.7, 12, 'rgba(255,255,255,0.08)');
+      }
+    }
+    // Steel columns with a capital and a base.
+    for (let x = 2; x < sx - 4; x += 26) {
+      const cx = x + 20.4;
+      if (cx > sx - 3) break;
+      k.F(cx, mid + 1.4, 2.2, fl - mid - 4.4, k.lg(cx, 0, cx + 2.2, 0, [[0, '#5f6670'], [0.45, '#d5dae0'], [1, '#575d66']]));
+      k.F(cx - 0.4, mid + 1.4, 3.0, 0.8, '#8a919b'); k.F(cx - 0.4, fl - 3.6, 3.0, 0.6, '#6a7078');
+    }
+    // Benches and bins.
+    for (let x = 14; x < sx - 20; x += 52) {
+      k.rr(x, fl - 6.4, 10, 0.9, 0.35, k.lg(0, fl - 6.4, 0, fl - 5.5, [[0, '#c98b4a'], [1, '#8a5a2e']]));
+      k.rr(x, fl - 8.2, 10, 0.8, 0.35, '#a8723c');
+      for (const lx of [x + 1, x + 8.4]) k.F(lx, fl - 8, 0.5, 4.4, '#3a3f46');
+      k.rr(x + 12, fl - 7, 2.2, 3.4, 0.3, '#3a3f46'); k.F(x + 12.2, fl - 6.6, 1.8, 0.4, '#59e37d');
+    }
+    // Next-train LED sign hanging from the vault.
+    k.F(sx - 30, mid + 1.4, 0.25, 2.2, '#3a3f46'); k.F(sx - 19.5, mid + 1.4, 0.25, 2.2, '#3a3f46');
+    k.rr(sx - 32, mid + 3.6, 15, 2.6, 0.3, '#07090c'); k.text('Next train  2 min', sx - 24.5, mid + 4.95, 1.0, '#ffb02e', '700', 'ui-monospace, Menlo, monospace');
+    // Stairs down to the platform with a glass balustrade and a steel handrail.
+    k.P([[sx, mid - 2.8], [sx + 4.4, mid - 2.8], [sx + 16.4, fl - 0.2], [sx + 12, fl - 0.2]], '#6c727b');
+    for (let i = 0; i <= 12; i++) { const t2 = i / 12, y2 = mid - 2.8 + t2 * (fl - mid + 2.6); k.F(sx + t2 * 12, y2, 4.4, 0.42, '#c3c8cf'); k.F(sx + t2 * 12, y2 + 0.42, 4.4, 0.18, '#f2c230'); }
+    k.P([[sx - 0.4, mid - 6.4], [sx + 0.4, mid - 6.4], [sx + 12.4, fl - 4.4], [sx + 11.6, fl - 4.4], [sx + 11.6, fl - 0.4], [sx - 0.4, mid - 2.6]], 'rgba(190,225,250,0.28)');
+    k.ln([[sx - 0.4, mid - 6.4], [sx + 12, fl - 4.4]], '#d9dde2', 0.35); k.ln([[sx - 0.4, mid - 6.4], [sx + 12, fl - 4.4]], 'rgba(0,0,0,0.3)', 0.1);
+    // Platform edge: concrete with a yellow tactile strip and a white safety line, then the platform face.
+    k.F(0, fl - 3.6, W, 0.9, k.lg(0, fl - 3.6, 0, fl - 2.7, [[0, '#b9b4aa'], [1, '#9b968c']]));
+    k.F(0, fl - 3.3, W, 0.55, '#f2c230'); for (let x = 0.4; x < W; x += 0.9) k.ell(x, fl - 3.02, 0.17, 0.17, '#c9a227');
+    k.F(0, fl - 2.7, W, 0.25, '#ffffff'); k.F(0, fl - 2.45, W, 0.3, '#5a5f66');
+    // Slab track in a pit: concrete trough, sleepers, polished rails and a covered third rail.
+    k.F(0, fl - 2.15, W, 2.15, k.lg(0, fl - 2.15, 0, fl, [[0, '#121418'], [1, '#262a31']]));
+    for (let x = 0.3; x < W; x += 2.2) k.F(x, fl - 1.25, 1.3, 1.25, k.lg(0, fl - 1.25, 0, fl, [[0, '#6b6f75'], [1, '#45484d']]));
+    k.F(0, fl - 1.5, W, 0.4, '#8f969f'); k.F(0, fl - 1.5, W, 0.12, '#e6eaee');
+    k.F(0, fl - 0.65, W, 0.35, '#7d848d'); k.F(0, fl - 0.65, W, 0.1, '#d5dae0');
+    k.F(0, fl - 2.0, W, 0.35, '#e8b923'); k.F(0, fl - 1.65, W, 0.12, '#7a6418');                                 // third-rail cover
     k.F(0, fl, W, 1.5, '#24282f'); k.F(0, HH - 2, W, 2, '#2d3038');
-    if (o.lit) for (let x = 10; x < W; x += 20) { k.F(x - 3, mid + 0.4, 6, 0.5, '#fff6d8'); k.glow(x, mid + 2, 6, 'rgba(255,245,210,0.18)'); }
   },
   mailroom(p, W, o) {
     // Mailroom & shipping: rows of brass-numbered mailboxes on the left (four, plus one per upgrade), a parcel
@@ -1764,6 +1941,7 @@ const WORK_ART = {
     if (o.lit) k.glow(27, 6, 6, 'rgba(255,214,140,0.2)');
   },
   conference(p, W, o) {
+    if ((o.look ?? 0) % 2 === 1) return ROOM_ART.huddle(p, W, o);
     // Compact meeting room: a city window, slatted acoustic panels with a presentation screen, and a boardroom
     // table with chairs, under pendant lights.
     const k = kit(p), fl = 24.5;
@@ -1784,6 +1962,131 @@ const WORK_ART = {
     for (let x = tx0 + 4; x < tx1 - 3; x += 6) k.rr(x - 0.9, ty - 0.45, 1.8, 0.45, 0.12, '#f2f2f2');
     bottle(k, W / 2 - 0.4, ty, 2.4, '#9fd0f5', '#e8eef2'); mug(k, W / 2 + 6, ty, '#f5f5f5', 0.8);
     for (const [cx, dir] of [[tx0 - 2.6, 1], [tx1 + 0.2, -1]]) { k.rr(cx + (dir > 0 ? 0 : 1.6), ty - 4.4, 1, 5, 0.4, '#2b2f3a'); k.rr(cx, ty + 0.6, 2.6, 0.9, 0.3, '#2b2f3a'); k.F(cx + 1.15, ty + 1.5, 0.3, fl - ty - 1.8, '#3a3d44'); }
+  },
+  huddle(p, W, o) {
+    // Second conference style: a bright huddle room with a glass whiteboard of sticky notes, a wall TV on a
+    // video call, a round light-wood table with colourful chairs, a rug and a plant.
+    const k = kit(p), fl = 24.5;
+    shell(p, W, '#eef3f1', { floor: '#b9a27e', wainscot: false, texture: false });
+    k.F(0, 2, 3, 21.5, '#2bb3a3');   // accent wall strip
+    // Glass whiteboard with marker sketches and sticky notes.
+    k.rr(5, 3.6, 24, 11, 0.4, '#9aa3ad'); k.F(5.4, 4, 23.2, 10.2, k.lg(5, 4, 29, 14, [[0, '#ffffff'], [1, '#e6eef3']]));
+    k.ln([[7, 12], [10, 9], [13, 10.5], [17, 6.5]], '#2f6fe4', 0.2); k.arc(22, 8, 2.2, 0, Math.PI * 2, '#e85d75', 0.2);
+    k.ln([[19.6, 11.8], [25.5, 11.8]], '#21a36b', 0.2);
+    const notes = ['#ffe066', '#ff9fb2', '#9fe0c9', '#ffb86b', '#b5c8ff'];
+    for (let i = 0; i < 7; i++) { const nx = 7 + (i % 4) * 2.6 + (i > 3 ? 12 : 0), ny = 4.6 + Math.floor(i / 4) * 2.4 + (i > 3 ? 1 : 0); k.F(nx, ny, 2, 1.9, notes[i % 5]); k.F(nx, ny + 1.6, 2, 0.3, 'rgba(0,0,0,0.08)'); }
+    k.F(8, 14.2, 18, 0.5, '#7a828c'); k.F(10, 13.7, 1.6, 0.5, '#2f6fe4'); k.F(12.2, 13.7, 1.6, 0.5, '#e85d75');
+    // Wall TV with a video call grid.
+    const tx = W - 25, tw = 20;
+    k.rr(tx - 0.4, 4.2, tw + 0.8, 11.4, 0.4, '#111318');
+    if (o.lit) { const cols = ['#3d5a80', '#6b4a7a', '#2f6d5a', '#7a5a3a']; for (let i = 0; i < 4; i++) { const cx = tx + 0.4 + (i % 2) * (tw / 2), cy = 4.6 + Math.floor(i / 2) * 5.3; k.F(cx, cy, tw / 2 - 0.8, 5, cols[i]); k.ell(cx + tw / 4 - 0.4, cy + 2, 1, 1.1, '#e8c4a0'); k.ell(cx + tw / 4 - 0.4, cy + 4.6, 2, 1.4, ['#e85d75', '#f2f2f2', '#f5a623', '#2bb3a3'][i]); } }
+    else k.F(tx, 4.6, tw, 10.6, '#1d2230');
+    k.F(tx + tw / 2 - 1.2, 15.6, 2.4, 0.6, '#2b2f3a');
+    pendant2(k, W / 2, 1.2, '#f5a623', o.lit);
+    // Rug, round table and chairs.
+    k.ell(W / 2, fl - 0.1, 20, 0.7, '#2bb3a3');
+    const cx = W / 2, ty = 18.2;
+    const chairs = ['#e85d75', '#f5a623', '#7a6fd0', '#2bb3a3'];
+    for (const [dx, i] of [[-13, 0], [13, 1]]) { k.rr(cx + dx - 1.6, ty - 4, 3.2, 3.6, 1, chairs[i]); k.rr(cx + dx - 2, ty + 0.4, 4, 1, 0.4, chairs[i]); k.ln([[cx + dx - 1.4, ty + 1.4], [cx + dx - 1.8, fl]], '#555', 0.18); k.ln([[cx + dx + 1.4, ty + 1.4], [cx + dx + 1.8, fl]], '#555', 0.18); }
+    for (const [dx, i] of [[-5, 2], [5, 3]]) k.rr(cx + dx - 1.6, ty - 4.6, 3.2, 3.4, 1, chairs[i]);
+    k.ell(cx, ty, 10, 1, k.lg(cx - 10, 0, cx + 10, 0, [[0, '#d8b88a'], [0.5, '#f0d6a8'], [1, '#c9a87a']]));
+    k.F(cx - 0.6, ty + 0.8, 1.2, fl - ty - 1.6, '#3a3d44'); k.ell(cx, fl - 0.5, 3.5, 0.5, '#3a3d44');
+    k.rr(cx - 6, ty - 1.4, 4, 0.7, 0.2, '#2b2f3a'); k.F(cx - 5.6, ty - 1.25, 3.2, 0.4, o.lit ? '#9fd0f5' : '#3a4250');
+    mug(k, cx + 3, ty - 0.4, '#f2f2f2', 0.9); k.F(cx + 5.2, ty - 0.9, 2.4, 0.5, '#ffe066');
+    plant(p, W - 3, 24.5, false);
+  },
+  meeting(p, W, o) {
+    // Hotel meeting room. Empty: bare carpet, a rolled-up projector screen and a stack of chairs in the corner.
+    // In use (o.leased): set out classroom-style with rows of narrow tables and chairs facing the screen.
+    const k = kit(p), fl = 24.5, used = o.leased;
+    shell(p, W, '#ece6da', { floor: '#6c7486', wainscot: false, texture: false });
+    k.F(0, 16, W, 0.5, '#d2c8b4');   // chair rail
+    for (const x of [W * 0.45, W * 0.8]) { k.F(x - 2, 3.4, 4, 0.8, '#d9d2c2'); if (o.lit) k.glow(x, 5, 6, 'rgba(255,240,200,0.25)'); }   // ceiling lights
+    // Projector screen on the left wall: rolled up when empty, down with a slide when in use.
+    k.rr(3, 3, 20, 1.2, 0.5, '#4a4f5a');
+    if (used) {
+      k.F(4, 4.2, 18, 10, o.lit ? '#f7f9fc' : '#c9ccd2'); k.F(4, 14, 18, 0.5, '#4a4f5a');
+      if (o.lit) { k.F(6, 5.6, 10, 1, '#1d3557'); for (let i = 0; i < 3; i++) { k.ell(6.6, 8.4 + i * 1.8, 0.35, 0.35, '#e85d75'); k.F(7.6, 8.1 + i * 1.8, 8 - i * 1.5, 0.6, '#5a6270'); } k.F(16.5, 7.8, 4, 5, '#9fd0f5'); }
+      // Lectern at the front.
+      k.P([[1.6, fl], [5.4, fl], [5, fl - 7], [2, fl - 7]], '#6b4630'); k.F(1.4, fl - 7.6, 4.2, 0.8, '#8a5a3a');
+    } else {
+      // Stacked banquet chairs and a folded table leaning on the back wall.
+      for (let i = 0; i < 6; i++) { k.rr(W - 6 - i * 0.25, fl - 9 - i * 1.3, 2.4, 4, 0.8, '#3d4a6a'); k.F(W - 9.4 - i * 0.25, fl - 5 - i * 1.3, 5.4, 0.9, '#4a5a80'); k.F(W - 9.4 - i * 0.25, fl - 4.1 - i * 1.3, 5.4, 0.2, 'rgba(0,0,0,0.25)'); }
+      k.ln([[W - 8.6, fl], [W - 8.6, fl - 5]], '#999', 0.2); k.ln([[W - 4.4, fl], [W - 4.4, fl - 5]], '#999', 0.2);
+      k.P([[W - 16, fl], [W - 14.6, fl], [W - 12, fl - 12], [W - 13.4, fl - 12]], '#e8e2d2');
+    }
+    if (used) {
+      // Classroom rows: narrow tables, each with chairs behind it facing the screen, notepads and water.
+      const rows = Math.max(2, Math.floor((W - 16) / 13));
+      for (let i = 0; i < rows; i++) {
+        const x = 13 + i * 13, ty = 18.6;
+        k.rr(x + 7.2, ty - 4.6, 2.8, 4.4, 0.8, '#3d4a6a'); k.F(x + 6.2, ty + 0.4, 3.8, 0.9, '#4a5a80');
+        k.ln([[x + 6.6, ty + 1.3], [x + 6.6, fl]], '#888', 0.18); k.ln([[x + 9.6, ty + 1.3], [x + 9.6, fl]], '#888', 0.18);
+        k.F(x, ty, 8, 0.9, '#f4f1ea'); k.F(x, ty + 0.9, 8, 2.2, '#2b4a7a');   // table with a navy skirt
+        k.F(x + 0.6, ty + 3.1, 0.5, fl - ty - 3.1, '#666'); k.F(x + 6.9, ty + 3.1, 0.5, fl - ty - 3.1, '#666');
+        k.F(x + 1.5, ty - 0.25, 2.2, 0.25, '#ffffff'); k.ln([[x + 4, ty - 0.2], [x + 5.2, ty - 0.35]], '#2b2f3a', 0.12);
+        k.rr(x + 5.6, ty - 2, 0.8, 2, 0.3, '#9fd0f5');
+      }
+    }
+  },
+  ballroom(p, W, o) {
+    // Double-height hotel ballroom: cream walls with gilded pilasters, tall arched windows with swagged drapes,
+    // crystal chandeliers, a parquet floor, round banquet tables in white linen and a small dais with a lectern.
+    const k = kit(p), rnd = o.rnd, HH = 56, fl = HH - 3.5;
+    k.F(0, 0, W, 2, '#5a5f69'); k.F(0, 0, W, 0.5, '#757b86');
+    k.F(0, 2, W, fl - 2, k.lg(0, 2, 0, fl, o.lit ? [[0, '#f4ead6'], [1, '#e2d2b0']] : [[0, '#a89c86'], [1, '#8f8370']]));
+    // Coffered ceiling band and crown moulding.
+    k.F(0, 2, W, 3, '#e9dcc0'); k.F(0, 5, W, 0.6, '#c9a24a'); k.F(0, 5.6, W, 0.3, 'rgba(0,0,0,0.12)');
+    for (let x = 4; x < W - 4; x += 12) k.rr(x, 2.6, 9, 1.8, 0.3, 'rgba(160,130,80,0.18)');
+    // Wainscot with panels.
+    k.F(0, fl - 9, W, 9, k.lg(0, fl - 9, 0, fl, [[0, '#ece0c6'], [1, '#d6c49e']])); k.F(0, fl - 9, W, 0.5, '#c9a24a');
+    for (let x = 3; x < W - 6; x += 10) { k.ln([[x, fl - 7.5], [x + 7, fl - 7.5], [x + 7, fl - 1.5], [x, fl - 1.5], [x, fl - 7.5]], 'rgba(150,120,70,0.35)', 0.15); }
+    // Arched windows with drapes, separated by gilded pilasters.
+    const bays = Math.max(3, Math.round(W / 26)), bw = W / bays;
+    for (let i = 0; i < bays; i++) {
+      const cx = bw * (i + 0.5), wx = cx - 5, wt = 11, wb = fl - 11;
+      const glass = o.night ? k.lg(0, wt, 0, wb, [[0, '#0e1a33'], [1, '#26375a']]) : k.lg(0, wt, 0, wb, [[0, '#9fd0f5'], [1, '#dcefff']]);
+      k.ell(cx, wt + 5, 5, 5, glass, 0, Math.PI, Math.PI * 2); k.F(wx, wt + 5, 10, wb - wt - 5, glass);
+      k.arc(cx, wt + 5, 5, Math.PI, Math.PI * 2, '#c9a24a', 0.5); k.ln([[wx, wt + 5], [wx, wb], [wx + 10, wb], [wx + 10, wt + 5]], '#c9a24a', 0.5);
+      k.ln([[cx, wt], [cx, wb]], 'rgba(201,162,74,0.7)', 0.25); for (let y = wt + 8; y < wb; y += 6) k.ln([[wx, y], [wx + 10, y]], 'rgba(201,162,74,0.6)', 0.2);
+      // Drapes: swag across the top and panels either side.
+      for (const [dx, dir] of [[wx - 2.5, 1], [wx + 10 + 2.5, -1]]) {
+        k.P([[dx - 1.6 * dir, wt - 1], [dx + 2 * dir, wt - 1], [dx + 1.2 * dir, wb + 1], [dx - 1.6 * dir, wb + 1]], k.lg(dx - 2, 0, dx + 2, 0, [[0, '#6a1424'], [0.5, '#a3202b'], [1, '#6a1424']]));
+        k.ell(dx + 0.2 * dir, wb - 6, 1.6, 0.5, '#c9a24a');
+      }
+      k.P([[wx - 3, wt - 1.5], [wx + 13, wt - 1.5], [wx + 13, wt + 0.5], [cx, wt + 2.6], [wx - 3, wt + 0.5]], '#a3202b'); k.F(wx - 3, wt - 1.9, 16, 0.5, '#c9a24a');
+    }
+    // Crystal chandeliers.
+    for (let i = 0; i < bays - 1; i++) {
+      const cx = bw * (i + 1), cy = 16;
+      k.ln([[cx, 5.9], [cx, cy - 2]], '#9a8a60', 0.2);
+      if (o.lit) k.glow(cx, cy + 1, 12, 'rgba(255,225,150,0.35)');
+      k.P([[cx - 5, cy], [cx + 5, cy], [cx + 3, cy + 2.5], [cx - 3, cy + 2.5]], k.lg(cx - 5, 0, cx + 5, 0, [[0, '#b8942e'], [0.5, '#f5dc8e'], [1, '#b8942e']]));
+      k.P([[cx - 2.4, cy - 2], [cx + 2.4, cy - 2], [cx + 1.6, cy], [cx - 1.6, cy]], '#d8b85a');
+      for (let j = -4; j <= 4; j += 1) { const dy = 3.4 + (Math.abs(j) % 2) * 1.2; k.ln([[cx + j, cy + 2], [cx + j * 0.9, cy + dy]], 'rgba(230,240,255,0.8)', 0.12); k.ell(cx + j * 0.9, cy + dy + 0.3, 0.35, 0.5, o.lit ? '#fff7dc' : '#cfd6e0'); }
+      for (const j of [-4.5, -1.5, 1.5, 4.5]) { k.F(cx + j - 0.2, cy - 1.2, 0.4, 1.2, '#f5f0e0'); k.ell(cx + j, cy - 1.5, 0.3, 0.5, o.lit ? '#ffd36b' : '#8a8070'); }
+    }
+    // Parquet floor in a herringbone-like pattern.
+    k.F(0, fl - 1.4, W, 1.4, '#8a5a32');
+    for (let x = 0, i = 0; x < W; x += 1.6, i++) k.P([[x, fl - 1.4], [x + 1.6, fl - 1.4], [x + 1.6 + (i % 2 ? 0.5 : -0.5), fl], [x + (i % 2 ? 0.5 : -0.5), fl]], i % 2 ? '#a8723e' : '#93602f');
+    // Dais with a lectern and flowers on the right.
+    const dx = W - 26;
+    k.F(dx, fl - 3, 24, 3, k.lg(0, fl - 3, 0, fl, [[0, '#7a1424'], [1, '#4a0c16']])); k.F(dx, fl - 3, 24, 0.4, '#c9a24a');
+    k.P([[dx + 10, fl - 3], [dx + 14, fl - 3], [dx + 13.4, fl - 9], [dx + 10.6, fl - 9]], '#6b4630'); k.F(dx + 10, fl - 9.6, 4, 0.8, '#8a5a3a');
+    k.ln([[dx + 12, fl - 9.6], [dx + 12.8, fl - 11]], '#333', 0.12);
+    for (const fx of [dx + 3, dx + 21]) { k.rr(fx - 1, fl - 6, 2, 3, 0.4, '#e9e4d8'); for (let j = 0; j < 6; j++) k.ell(fx + Math.cos(j) * 1.4, fl - 7 + Math.sin(j * 1.7) * 0.8, 0.8, 0.8, ['#f2b6c8', '#ffffff', '#f7d77a'][j % 3]); }
+    // Banquet tables with white cloths, centrepieces and chairs.
+    for (let x = 12; x < dx - 8; x += 17) {
+      const ty = fl - 8;
+      for (const cx2 of [x - 6.6, x + 6.6]) { k.F(cx2 - 1, ty - 2.5, 2, 10.1, '#c9a24a'); k.rr(cx2 - 1.3, ty - 4, 2.6, 2, 0.6, '#f5efe2'); k.F(cx2 - 1, ty + 1.5, 2, 0.5, '#a3202b'); }
+      k.ell(x, ty, 5.6, 1.2, '#fbf8f1');
+      k.P([[x - 5.6, ty], [x + 5.6, ty], [x + 6.2, fl - 0.4], [x - 6.2, fl - 0.4]], k.lg(0, ty, 0, fl, [[0, '#fbf8f1'], [1, '#e6e0d2']]));
+      for (let f2 = -4; f2 <= 4; f2 += 2) k.ln([[x + f2, ty + 0.8], [x + f2 * 1.1, fl - 0.5]], 'rgba(0,0,0,0.06)', 0.15);
+      k.F(x - 0.2, ty - 4, 0.4, 3, '#d8d8d8'); k.ell(x, ty - 4.4, 1.6, 1.2, rnd.pick(['#f2b6c8', '#f7d77a', '#c4b5f0', '#ffffff']));
+      if (o.lit) { k.glow(x - 2.6, ty - 0.8, 1.4, 'rgba(255,210,120,0.6)'); k.glow(x + 2.6, ty - 0.8, 1.4, 'rgba(255,210,120,0.6)'); }
+      for (const g of [-3.2, -1, 1.2, 3.4]) { k.ell(x + g, ty - 0.2, 0.35, 0.18, '#e3ebf2'); }
+    }
+    k.F(0, fl, W, 1.5, '#4a2e1a'); k.F(0, HH - 2, W, 2, '#2d3038');
   },
   eventhall(p, W, o) {
     // Double-height event hall: a stage with tall velvet curtains, a lighting truss, speaker stacks and a band
@@ -2028,6 +2331,19 @@ const UTILITY_ART = {
     k.rr(bx + 15, 32.2, 4, 3, 0.3, '#2b2f36'); k.ell(bx + 16.2, 33.7, 0.45, 0.45, '#59e37d'); k.ell(bx + 17.8, 33.7, 0.45, 0.45, '#e04848');
     const bale = (x, y) => { k.rr(x, y, 9, 5.6, 0.3, k.lg(0, y, 0, y + 5.6, [[0, '#c9a87a'], [1, '#9a7a4a']])); for (let l = 0; l < 6; l++) k.F(x + 0.3, y + 0.5 + l * 0.85, 8.4, 0.18, 'rgba(90,60,30,0.35)'); k.F(x + 2.4, y, 0.25, 5.6, '#2b2f36'); k.F(x + 6.4, y, 0.25, 5.6, '#2b2f36'); };
     bale(bx + 22, fl - 5.6); bale(bx + 22, fl - 11.2);
+    if (o.mailLv >= 2) {
+      // Second baling line (upgrade 2): a compact press on the mezzanine deck and a taller bale stack.
+      bale(bx + 22, fl - 16.8);
+      // The mezzanine deck runs on over the truck bays to carry it.
+      const px = mw + 3, dw = 22;
+      k.F(mw, 24, dw, 1.4, k.lg(0, 24, 0, 25.4, [[0, '#6b7563'], [1, '#3d4538']])); k.F(mw, 25.4, dw, 0.6, 'rgba(0,0,0,0.3)');
+      k.F(mw, 15, dw, 0.45, '#e8c22a'); k.F(mw, 17.6, dw, 0.3, '#e8c22a'); k.F(mw + dw - 0.5, 15, 0.45, 9, '#e8c22a');
+      k.rr(px, 14, 14, 10, 0.4, k.lg(px, 0, px + 14, 0, [[0, '#5f8a5a'], [0.4, '#86b07e'], [1, '#4a6e46']]));
+      k.F(px + 5.6, 10, 2.4, 4, k.lg(px + 5.6, 0, px + 8, 0, [[0, '#c9ced6'], [0.5, '#eef1f4'], [1, '#9aa3ad']]));
+      k.F(px + 1, 17, 12, 4.6, '#2a3428'); k.F(px + 1, 17, 12, 0.3, '#e8c22a');
+      k.rr(px + 11, 14.6, 2.4, 1.8, 0.2, '#2b2f36'); k.ell(px + 11.8, 15.5, 0.35, 0.35, '#59e37d');
+      k.rr(px + 1.5, 19.4, 6, 3.2, 0.2, k.lg(0, 19.4, 0, 22.6, [[0, '#c9a87a'], [1, '#9a7a4a']]));
+    }
     // A small forklift parked by the bales.
     const fx = bx + 33;
     k.rr(fx, fl - 12.6, 6, 5.2, 0.6, '#f2a541'); k.F(fx + 0.6, fl - 16.4, 0.3, 4, '#2b2b2b'); k.F(fx + 5.1, fl - 16.4, 0.3, 4, '#2b2b2b'); k.F(fx + 0.6, fl - 16.6, 4.8, 0.35, '#2b2b2b');
@@ -2049,6 +2365,52 @@ const UTILITY_ART = {
     for (let i = 0; i < 10; i++) k.F(rn.next() * (W - 8), 27 + rn.next() * 10, 3 + rn.next() * 5, 1.5 + rn.next() * 2, 'rgba(80,72,50,0.1)');
     k.F(0, fl - 2.5, W, 2.5, 'rgba(60,55,40,0.18)');
     k.rr(W - 4, 6, 2.6, 3.6, 0.4, '#3d7a45'); for (let a = 0; a < 3; a++) k.arc(W - 2.7, 7.8, 0.8, a * 2.09 + 0.3, a * 2.09 + 1.6, '#fff', 0.18);
+  },
+  solar(p, W, o) {
+    // Rooftop solar array, open to the sky: a gravel roof slab with a parapet edge, and tilted photovoltaic
+    // panels (blue cells, silver frames, a sky reflection) on galvanised A-frame racks with ballast blocks.
+    // Bi-facial upgrade: frameless glass-glass panels whose cells are spaced so light passes between them,
+    // over a bright white reflective roof membrane that bounces sunlight onto the panels' backs.
+    const k = kit(p), fl = 24.5, bi = !!o.bifacial;
+    if (bi) {
+      k.F(0, fl, W, 1.5, k.lg(0, fl, 0, fl + 1.5, [[0, '#f4f6f8'], [1, '#c9ced6']]));
+      for (let x = 0.8; x < W; x += 2.6) k.F(x, fl + 0.25, 1.2, 0.2, 'rgba(255,255,255,0.7)');
+    } else {
+      k.F(0, fl, W, 1.5, k.lg(0, fl, 0, fl + 1.5, [[0, '#8a8f98'], [1, '#5b606b']]));
+      for (let x = 0.5; x < W; x += 1.3) k.F(x, fl + 0.2, 0.4, 0.3, 'rgba(255,255,255,0.12)');
+    }
+    k.F(0, 26, W, 2, '#2d3038'); k.F(0, 26, W, 0.4, '#454a55');
+    const n = Math.max(1, Math.round(W / 16)), pw = W / n;
+    for (let i = 0; i < n; i++) {
+      const cx = i * pw + pw / 2, lw = pw - 2.4, lh = 9;
+      // Rack: rear post, front post, brace and ballast blocks.
+      k.F(cx + lw * 0.3, fl - 9.2, 0.7, 9.2, '#9aa3ad'); k.F(cx - lw * 0.35, fl - 3.6, 0.7, 3.6, '#9aa3ad');
+      k.ln([[cx - lw * 0.35, fl - 0.4], [cx + lw * 0.3 + 0.35, fl - 8.5]], '#7b8590', 0.3);
+      for (const bx of [cx - lw * 0.35 - 1.2, cx + lw * 0.3 - 1]) k.rr(bx, fl - 1.4, 3, 1.4, 0.2, '#b0aca2');
+      // Tilted panel.
+      k.c.save(); k.c.translate(cx * k.S, (fl - 6.6) * k.S); k.c.rotate(-0.42);
+      const x0 = -lw / 2, y0 = -lh / 2;
+      if (bi) {
+        const ph = lh * 0.42, cols = 6, rows = 2, gx = 0.22;
+        k.rr(x0 - 0.25, y0 - 0.25, lw + 0.5, ph + 0.5, 0.25, 'rgba(225,240,255,0.35)');        // clear glass sheet, no frame
+        k.F(x0 - 0.25, y0 + ph + 0.25, lw + 0.5, 0.35, 'rgba(255,250,220,0.55)');             // underside catching reflected light
+        const cw = (lw - gx * (cols + 1)) / cols, ch = (ph - gx * (rows + 1)) / rows;
+        for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+          const cx3 = x0 + gx + c * (cw + gx), cy3 = y0 + gx + r * (ch + gx);
+          k.F(cx3, cy3, cw, ch, k.lg(cx3, cy3, cx3 + cw, cy3 + ch, [[0, '#1b2f5e'], [0.5, '#2f5fb3'], [1, '#1a2c58']]));
+          k.F(cx3, cy3 + ch * 0.5 - 0.04, cw, 0.08, 'rgba(190,215,255,0.4)');
+        }
+        k.P([[x0 + lw * 0.15, y0], [x0 + lw * 0.32, y0], [x0 + lw * 0.2, y0 + ph], [x0 + lw * 0.03, y0 + ph]], 'rgba(255,255,255,0.22)');
+        k.c.restore();
+        continue;
+      }
+      k.rr(x0 - 0.4, y0 - 0.4, lw + 0.8, lh * 0.42 + 0.8, 0.3, '#c9d0d8');
+      k.F(x0, y0, lw, lh * 0.42, k.lg(x0, y0, x0 + lw, y0 + lh * 0.42, [[0, '#1d3a72'], [0.5, '#2b5aa8'], [1, '#1a3466']]));
+      for (let cx2 = x0 + lw / 6; cx2 < x0 + lw - 0.1; cx2 += lw / 6) k.F(cx2 - 0.06, y0, 0.12, lh * 0.42, 'rgba(180,210,255,0.45)');
+      k.F(x0, y0 + lh * 0.21 - 0.06, lw, 0.12, 'rgba(180,210,255,0.45)');
+      k.P([[x0 + lw * 0.15, y0], [x0 + lw * 0.32, y0], [x0 + lw * 0.2, y0 + lh * 0.42], [x0 + lw * 0.03, y0 + lh * 0.42]], 'rgba(255,255,255,0.18)');
+      k.c.restore();
+    }
   },
   substation(p, W, o) {
     const k = kit(p);
@@ -2140,7 +2502,7 @@ const UTILITY_ART = {
       k.arc(x + 2, 10.2, 1, 0, 6.3, fibre[i], 0.2); k.ell(x + 2, 12.2, 0.45, 0.45, o.lit ? '#59e37d' : '#2e6b3c');
     }
     // Patch racks (the renderer pulses their port lights): frames, patch panels, cable fingers and patch cords.
-    for (const x of telecomRacks(W, o.look2 ? 3 : 2)) {
+    for (const x of telecomRacks(W, o.racks || 2)) {
       k.rr(x - 0.2, 5, 8.4, 19.5, 0.3, k.lg(x, 0, x + 8, 0, [[0, '#14161d'], [0.5, '#262a35'], [1, '#121419']]));
       for (let y = 6.5; y < 22; y += 2.2) {
         k.rr(x + 0.8, y, 6.4, 1.4, 0.15, '#363b48'); k.F(x + 0.8, y, 6.4, 0.2, '#4a5060');
@@ -2345,7 +2707,7 @@ export function telecomRacks(W, n) {
 
 export function roomSprite(e, night, lit) {
   const variant = e.look ?? e.id % 3;
-  const leased = !!e.leased || !['office', 'officelg', 'cowork', 'apartment', 'condo', 'studio', 'datacenter'].includes(e.type);
+  const leased = e.type === 'meeting' ? !!e.inUse : !!e.leased || !['office', 'officelg', 'cowork', 'apartment', 'condo', 'studio', 'datacenter'].includes(e.type);
   const gate = e.type === 'ramp' && e.floor === -1;   // the street-level ramp has the barrier gate
   // Stairs and escalators are 1.5 floors tall (up to the landing above, railing halfway into that floor),
   // mirrored on alternate floors so stacked flights zigzag like a real stairwell.
@@ -2353,21 +2715,26 @@ export function roomSprite(e, night, lit) {
   const flip = flight && Math.abs(e.floor) % 2 === 1;
   const turn = e.type === 'ramp' && Math.abs(e.floor) % 2 === 0;   // stacked ramps alternate their curve, forming a spiral
   // Level 2+ shuttle stops get a second shelter; an upgraded telecom room a third server rack.
-  const mailLv = e.type === 'mailroom' ? Math.min(5, e.upgrades || 0) : 0;
+  const mailLv = e.type === 'mailroom' ? Math.min(5, e.upgrades || 0) : e.type === 'recycling' ? Math.min(2, e.upgrades || 0) : 0;
   const look2 = ((e.type === 'shuttle' || e.type === 'telecom' || e.type === 'recycling' || e.type === 'clinic') && (e.upgrades ?? (e.upgraded ? 1 : 0)) >= 1)
     || ((e.type === 'security' || e.type === 'housekeeping') && (e.staffCount ?? 2) > 2);   // after the first extra hire   // security: two more monitors after the first extra hire
-  const key = `${e.type}|${e.w}|${night ? 1 : 0}|${lit ? 1 : 0}|${leased ? 1 : 0}|${variant}${gate ? '|gate' : ''}${flip ? '|flip' : ''}${turn ? '|turn' : ''}${look2 ? '|l2' : ''}${mailLv ? '|m' + mailLv : ''}`;
+  const mirror = !!e.flipped && FLIPPABLE.has(e.type);   // flipped from the inspector
+  const racks = e.type === 'telecom' ? telecomRackCount(e) : 0;
+  const key = `${e.type}|${e.w}|${night ? 1 : 0}|${lit ? 1 : 0}|${leased ? 1 : 0}|${variant}${gate ? '|gate' : ''}${flip ? '|flip' : ''}${mirror ? '|mir' : ''}${racks ? '|r' + racks : ''}${turn ? '|turn' : ''}${look2 ? '|l2' : ''}${mailLv ? '|m' + mailLv : ''}${e.bifacial ? '|bi' : ''}`;
   let c = cache.get(key);
   if (c) return c;
   const W = e.w * U;
   const HH = flight ? H * 1.5 : ((e.top ?? e.floor) - e.floor + 1) * H;
   c = makeCanvas(Math.ceil(W * SCALE), Math.ceil(HH * SCALE));
   const ctx = c.getContext('2d');
-  if (flip) { ctx.translate(W * SCALE, 0); ctx.scale(-1, 1); }
+  ctx.save();
+  if (flip !== mirror) { ctx.translate(W * SCALE, 0); ctx.scale(-1, 1); }
   const paint = ROOM_ART[e.type];
   const p = painter(ctx, SCALE);
-  if (paint) paint(p, W, { night, lit, leased, gate, turn, look2, mailLv, HH, look: variant, rnd: new Rng(variant * 7919 + e.type.length * 31 + 1) });
+  p.mirror = mirror;
+  if (paint) paint(p, W, { bifacial: !!e.bifacial, night, lit, leased, gate, turn, look2, mailLv, racks, HH, look: variant, rnd: new Rng(variant * 7919 + e.type.length * 31 + 1) });
   else shell(p, W, '#cccccc');
+  ctx.restore();
   if (ROOMS[e.type]?.group === 'restaurant') diningSets(p, W);   // tables and chairs are always there
   if (ROOM_SIGNS[e.type]) drawRoomSign(ctx, W, ROOM_SIGNS[e.type], lit);   // named venues get a sign on the wall
   if (!OPEN_AIR.has(e.type)) finish(ctx, W, HH, { night, lit, seed: variant + e.type.length });
@@ -2458,11 +2825,25 @@ const SKIN = ['#e8bf9c', '#d6a682', '#b98260', '#8a5a3e', '#5f3d28', '#f0cfb2'];
 const HAIR = ['#2a2018', '#4a3424', '#8a6a42', '#1c1c1c', '#9a9a9a', '#6a3a22', '#c9a66b'];
 const CASUAL = ['#5b6f8a', '#8a5a4a', '#6f7d5a', '#a08a6a', '#4a5a6a', '#7a6a8a', '#b0a090', '#3f5f5a', '#9a6a5a', '#d0ccc4'];
 const SUITS = ['#2b3346', '#3a3d44', '#4a4f5a', '#2f3a33', '#3d3530'];
+const DRESSES = ['#7a1f3a', '#1f3a5f', '#2b2f36', '#5a2a6a', '#2f5a4a', '#8a3a2a'];
+const BLOUSES = ['#f2efe8', '#e8eef6', '#f4e4e8', '#e6f0e8', '#fbf3dc'];
+// One office worker in four is a woman, in one of two styles: a sheath dress (with long hair), or a blouse
+// with tailored trousers and tall, swept-up hair.
+export function workerStyle(kind, id) {
+  if (kind !== 'worker' || id % 4 !== 1) return null;
+  return (id >> 2) % 2 === 0 ? 'dress' : 'blouse';
+}
 function personColors(kind, id) {
   const skin = SKIN[id % SKIN.length], hair = HAIR[(id >> 2) % HAIR.length];
   let top, bottom, accent = null;
   switch (kind) {
-    case 'worker': top = SUITS[id % SUITS.length]; bottom = top; accent = 'shirt'; break;
+    case 'worker': {
+      const ws = workerStyle(kind, id);
+      if (ws === 'dress') { top = DRESSES[(id >> 3) % DRESSES.length]; bottom = top; }
+      else if (ws === 'blouse') { top = BLOUSES[(id >> 3) % BLOUSES.length]; bottom = SUITS[(id >> 5) % SUITS.length]; accent = 'blouse'; }
+      else { top = SUITS[id % SUITS.length]; bottom = top; accent = 'shirt'; }
+      break;
+    }
     case 'vip': top = '#1a1a1e'; bottom = '#1a1a1e'; accent = 'shirt'; break;
     case 'security': top = '#20252e'; bottom = '#20252e'; break;
     case 'mechanic': top = '#3a4a62'; bottom = '#3a4a62'; break;
@@ -2475,6 +2856,83 @@ function personColors(kind, id) {
 }
 
 // A shuttle bus seen side-on, front to the right, with its line number on the destination sign.
+// A metro train of stainless-steel cars, 14 units tall, wheels on the rails at ty + 14. It runs left to right, so
+// the right-hand end is the driving cab. `doors` (0–1) slides the doors open.
+export function drawMetroTrain(ctx, tx, ty, tl, doors, night) {
+  const cars = Math.ceil(tl / 60), cl = tl / cars;
+  const lg = (x0, y0, x1, y1, stops) => { const g = ctx.createLinearGradient(x0, y0, x1, y1); stops.forEach(([k, c]) => g.addColorStop(k, c)); return g; };
+  const rr = (x, y, w, h, r, fill) => { ctx.fillStyle = fill; ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x, y, w, h, r); else ctx.rect(x, y, w, h); ctx.fill(); };
+  const F = (x, y, w, h, fill) => { ctx.fillStyle = fill; ctx.fillRect(x, y, w, h); };
+  const dot = (x, y, r, fill) => { ctx.fillStyle = fill; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); };
+  const glass = night ? lg(0, ty + 3, 0, ty + 7.4, [[0, '#ffe7a8'], [1, '#e8c47a']]) : lg(0, ty + 3, 0, ty + 7.4, [[0, '#2a3a4e'], [0.5, '#1b2633'], [1, '#121a24']]);
+  for (let c = 0; c < cars; c++) {
+    const cx = tx + c * cl + 0.7, cw = cl - 1.4, lead = c === cars - 1, tail = c === 0, n = cx + cw;
+    // Gangway bellows to the next car.
+    if (!lead) { F(n - 0.2, ty + 2.6, 1.8, 9, '#1c1f24'); for (let i = 0; i < 4; i++) F(n + 0.05 + i * 0.4, ty + 2.6, 0.15, 9, '#33373e'); }
+    // Bogies and wheels.
+    for (const bx of [cx + cw * 0.16, cx + cw * 0.84]) {
+      F(bx - 4.4, ty + 12.4, 8.8, 0.9, '#2a2d33');
+      for (const wx of [bx - 2.6, bx + 2.6]) { dot(wx, ty + 13.05, 0.95, '#16181c'); dot(wx, ty + 13.05, 0.4, '#6b717a'); }
+      F(bx - 0.6, ty + 12.2, 1.2, 1.4, '#4a4f57');
+    }
+    // Body: brushed stainless steel with fine fluting, a rounded roof and a dark skirt; the lead car has a sloped cab.
+    ctx.save();
+    ctx.beginPath();
+    if (lead) { ctx.moveTo(cx, ty + 1.2); ctx.lineTo(n - 4.2, ty + 1.2); ctx.quadraticCurveTo(n - 1.4, ty + 1.4, n - 0.6, ty + 5); ctx.lineTo(n, ty + 9.5); ctx.lineTo(n, ty + 12.4); ctx.lineTo(cx, ty + 12.4); ctx.closePath(); }
+    else if (ctx.roundRect) ctx.roundRect(cx, ty + 1.2, cw, 11.2, [1.6, 1.6, 0.4, 0.4]);
+    else ctx.rect(cx, ty + 1.2, cw, 11.2);
+    ctx.fillStyle = lg(0, ty + 1.2, 0, ty + 12.4, [[0, '#f4f6f8'], [0.25, '#d6dbe1'], [0.6, '#b9c0c8'], [1, '#8f969f']]);
+    ctx.fill();
+    ctx.clip();
+    ctx.fillStyle = 'rgba(255,255,255,0.13)'; for (let fx = cx + 0.4; fx < n; fx += 0.7) ctx.fillRect(fx, ty + 8.6, 0.18, 3.0);
+    F(cx, ty + 11.6, cw, 0.8, '#3a3f47');                                                           // skirt
+    F(cx, ty + 1.2, cw, 0.5, 'rgba(255,255,255,0.55)');                                            // roof highlight
+    // Window band of tinted glass with pillars, passengers silhouetted inside.
+    F(cx + 1, ty + 3, cw - 2, 4.4, glass);
+    for (let wx = cx + 1, i = 0; wx < n - 2; wx += 5.2, i++) {
+      F(wx, ty + 3, 0.5, 4.4, '#c9ced6');
+      if ((c * 31 + i * 17) % 7 < 4) { const sil = night ? 'rgba(70,45,30,0.55)' : 'rgba(0,0,0,0.45)'; dot(wx + 2.6, ty + 5.1, 0.85, sil); F(wx + 1.6, ty + 5.9, 2, 1.5, sil); }
+      F(wx + 1, ty + 3.2, 1.2, 4, 'rgba(255,255,255,0.08)');                                          // reflection
+    }
+    // Livery: a red band with a navy pinstripe, the line roundel and the car number.
+    F(cx, ty + 8.1, cw, 1.1, '#d62f3a'); F(cx, ty + 9.35, cw, 0.3, '#14325f');
+    dot(cx + cw * 0.5, ty + 10.6, 0.85, '#ffffff'); dot(cx + cw * 0.5, ty + 10.6, 0.62, '#d62f3a');
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#fff'; ctx.font = '900 0.8px Inter, system-ui, sans-serif'; ctx.fillText('1', cx + cw * 0.5, ty + 10.65);
+    ctx.fillStyle = '#4a5058'; ctx.font = '700 0.7px Inter, system-ui, sans-serif'; ctx.fillText(String(4100 + c * 7), cx + cw * 0.5 + 3, ty + 10.65);
+    if (lead) {                                                                                     // cab: windscreen, destination display, headlight
+      ctx.fillStyle = night ? '#2a3442' : lg(n - 4, 0, n, 0, [[0, '#1b2633'], [1, '#3a5068']]);
+      ctx.beginPath(); ctx.moveTo(n - 4.6, ty + 2.6); ctx.lineTo(n - 2.0, ty + 2.6); ctx.quadraticCurveTo(n - 0.9, ty + 3.2, n - 0.5, ty + 6.8); ctx.lineTo(n - 4.6, ty + 6.8); ctx.closePath(); ctx.fill();
+      F(n - 8.6, ty + 1.75, 3.6, 0.75, '#0a0c10'); ctx.fillStyle = '#ffb02e'; ctx.font = '700 0.5px ui-monospace, Menlo, monospace'; ctx.fillText('1 DOWNTOWN', n - 6.8, ty + 2.15);
+      F(n - 1.2, ty + 9.9, 1.2, 0.7, '#fff6cf');
+    }
+    ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+    if (tail) { F(cx, ty + 9.9, 0.9, 0.7, '#ff3b3b'); F(cx, ty + 3, 0.8, 4.4, '#2b3440'); }
+    ctx.restore();
+    if (lead) { const g = ctx.createRadialGradient(n, ty + 10.2, 0, n, ty + 10.2, 3); g.addColorStop(0, 'rgba(255,246,207,0.5)'); g.addColorStop(1, 'rgba(255,246,207,0)'); ctx.fillStyle = g; ctx.fillRect(n - 3, ty + 7.2, 6, 6); }
+    // Two sets of doors: framed, with windows in each leaf; they part to show the lit interior.
+    for (const dx of [cx + cw * 0.28, cx + cw * 0.72]) {
+      F(dx - 2.9, ty + 2.2, 5.8, 9.6, '#7d848d');
+      const gap = 2.4 * doors;
+      F(dx - gap, ty + 2.4, gap * 2, 9.2, night ? '#e9cf8f' : '#cfc7b3');
+      if (gap > 0.6) { F(dx - gap, ty + 9.6, gap * 2, 2, '#8a8f97'); F(dx - 0.15, ty + 2.6, 0.3, 7, '#b0b6be'); }
+      for (const [lx, edge] of [[dx - 2.7 - gap, 2.5], [dx + gap, 0]]) {
+        F(lx, ty + 2.4, 2.7, 9.2, lg(lx, 0, lx + 2.7, 0, [[0, '#cfd4da'], [1, '#aab1ba']]));
+        rr(lx + 0.45, ty + 3.2, 1.8, 3.8, 0.4, glass);
+        F(lx + edge, ty + 2.4, 0.2, 9.2, '#2b2f36');
+        F(lx + 0.4, ty + 8.1, 1.9, 1.1, '#d62f3a');
+      }
+      F(dx - 2.9, ty + 2.0, 5.8, 0.35, doors > 0 ? '#ffb02e' : '#59e37d');                            // door-status lamp strip
+    }
+    // Roof equipment: air-conditioning pods.
+    for (const ax of [cx + cw * 0.18, cx + cw * 0.6]) {
+      if (lead && ax > n - 14) continue;
+      rr(ax, ty + 0.2, 9, 1.2, 0.4, lg(0, ty + 0.2, 0, ty + 1.4, [[0, '#9aa1ab'], [1, '#5d646d']]));
+      for (let gx = ax + 1; gx < ax + 8.5; gx += 1) F(gx, ty + 0.5, 0.3, 0.6, '#454b53');
+    }
+  }
+}
+
 export function drawShuttleBus(ctx, bx, y, bw, line, color, lit) {
   // A modern low-floor shuttle seen side-on, front to the right: rounded body, raked windscreen, tinted
   // windows with pillars, a livery stripe, glazed doors, wheel arches, hubcaps and lights.
@@ -2532,8 +2990,10 @@ export function drawSeated(ctx, x, y, kind, id, sip = false, facing = 1) {
   sh.rnd('#3a2a20', Math.min(F(-1.6), F(-1)), y - 9.6, 0.6, 4.4, 0.25);
   sh.rnd('#2a1e16', Math.min(F(-1.2), F(-0.8)), y - 4.6, 0.4, 4.6, 0.1);
   // Thigh, shin and shoe.
+  const dress = workerStyle(kind, id) === 'dress';
   sh.limb(bottom, F(-0.3), y - 5.6, F(2.4), y - 5.5, 1.35, 1.15);
-  sh.limb(shade(bottom, -0.2), F(2.6), y - 5.3, F(2.75), y - 0.7, 1.05, 0.85);
+  if (dress) sh.limb(shade(skin, -0.1), F(2.55), y - 5.1, F(2.75), y - 0.7, 0.62, 0.5);   // bare shin below the hem
+  else sh.limb(shade(bottom, -0.2), F(2.6), y - 5.3, F(2.75), y - 0.7, 1.05, 0.85);
   sh.oval('#141414', F(3.05), y - 0.3, 0.95, 0.35);
   // Torso, leaning in slightly.
   sh.poly(top, [[F(-0.9), y - 5.4], [F(-1.05), y - 9.6], [F(-0.6), y - 10.5], [F(1.3), y - 10.5], [F(1.75), y - 9.6], [F(1.9), y - 5.4]]);
@@ -2571,7 +3031,8 @@ function shapes(ctx) {
 }
 
 function drawHead(ctx, sh, cx, cy, skin, hair, id, kind, facing = 0) {
-  const style = kind === 'worker' && id % 11 === 0 ? 'bald' : ['short', 'long', 'short', 'bun', 'curly', 'short'][(id >> 4) % 6];
+  const ws = workerStyle(kind, id);
+  const style = ws === 'dress' ? 'long' : ws === 'blouse' ? 'high' : kind === 'worker' && id % 11 === 0 ? 'bald' : ['short', 'long', 'short', 'bun', 'curly', 'short'][(id >> 4) % 6];
   if (style === 'long') sh.rnd(hair, cx - 1.25, cy - 0.8, 2.5, 1.8, 0.6);                    // hair behind the head
   if (facing) sh.oval(shade(skin, -0.1), cx - facing * 0.3, cy + 0.1, 0.3, 0.42);           // ear (side view)
   else { sh.oval(shade(skin, -0.1), cx - 1.05, cy + 0.1, 0.3, 0.42); sh.oval(shade(skin, -0.1), cx + 1.05, cy + 0.1, 0.3, 0.42); }
@@ -2581,6 +3042,11 @@ function drawHead(ctx, sh, cx, cy, skin, hair, id, kind, facing = 0) {
     sh.half(hair, cx + facing * 0.05, cy - 0.15, 1.15, 1.3, Math.PI, Math.PI * 2);           // crown
     if (style === 'curly') for (let k = -2; k <= 2; k++) sh.oval(hair, cx + k * 0.5, cy - 1.05 + Math.abs(k) * 0.18, 0.42, 0.38);
     if (style === 'bun') sh.oval(hair, cx + facing * -0.4, cy - 1.55, 0.55, 0.5);
+    if (style === 'high') {   // tall, swept-up hair: a rounded pompadour rising well above the crown
+      sh.oval(hair, cx + facing * -0.1, cy - 1.45, 1.2, 1.05);
+      sh.oval(hair, cx + facing * -0.25, cy - 2.25, 0.95, 0.75);
+      sh.oval(shade(hair, 0.18), cx - 0.3 + facing * -0.2, cy - 2.45, 0.45, 0.22, -0.3);
+    }
     if (style === 'long') { sh.rnd(hair, cx - 1.2, cy - 0.5, 0.45, 2.2, 0.2); sh.rnd(hair, cx + 0.75, cy - 0.5, 0.45, 2.2, 0.2); }
     else sh.poly(hair, [[cx - 1.15, cy - 0.2], [cx - 1.1, cy + 0.35], [cx - 0.85, cy - 0.45]]);
     sh.oval('rgba(255,255,255,0.12)', cx - 0.35, cy - 1, 0.45, 0.18, -0.3);                 // sheen
@@ -2594,7 +3060,8 @@ function drawHead(ctx, sh, cx, cy, skin, hair, id, kind, facing = 0) {
 export function drawPerson(ctx, x, y, kind, id, stress, frame) {
   const { skin, hair, top, bottom, accent } = personColors(kind, id);
   const sh = shapes(ctx);
-  const skirt = (kind === 'resident' || kind === 'guest' || kind === 'visitor') && id % 5 === 0;
+  const ws = workerStyle(kind, id);
+  const skirt = ws === 'dress' || ((kind === 'resident' || kind === 'guest' || kind === 'visitor') && id % 5 === 0);
   const sp = frame ? 0.45 : 0, sw = frame ? 0.55 : 0;
   const topD = shade(top, -0.28);
   // Shoes and legs (tapered, a little apart when walking).
@@ -2613,6 +3080,12 @@ export function drawPerson(ctx, x, y, kind, id, stress, frame) {
   sh.poly(top, [[x - 1.55, y - 10.6], [x - 1.1, y - 11.55], [x + 1.1, y - 11.55], [x + 1.55, y - 10.6], [x + 1.35, y - 7], [x - 1.35, y - 7]]);
   sh.poly(topD, [[x + 0.75, y - 11.55], [x + 1.1, y - 11.55], [x + 1.55, y - 10.6], [x + 1.35, y - 7], [x + 0.9, y - 7]]);
   sh.rnd(shade(skirt ? top : bottom, -0.15), x - 1.35, y - 7.5, 2.7, 0.5, 0.2);              // belt / waistband
+  if (accent === 'blouse') {   // open collar and a row of buttons
+    sh.poly(shade(top, -0.12), [[x - 0.6, y - 11.55], [x + 0.6, y - 11.55], [x, y - 10.5]]);
+    sh.poly(shade(skin, -0.05), [[x - 0.35, y - 11.55], [x + 0.35, y - 11.55], [x, y - 10.85]]);
+    for (let b = 0; b < 3; b++) sh.oval(shade(top, -0.3), x, y - 10.1 + b * 0.9, 0.12, 0.12);
+  }
+  if (ws === 'dress') sh.poly(shade(top, 0.18), [[x - 1.1, y - 11.55], [x + 1.1, y - 11.55], [x + 0.5, y - 10.9], [x - 0.5, y - 10.9]]);   // neckline highlight
   if (accent === 'shirt') {
     sh.poly('#e9ebee', [[x - 0.55, y - 11.55], [x + 0.55, y - 11.55], [x, y - 10.2]]);
     sh.poly(kind === 'vip' ? '#b08a2a' : '#7a2a2a', [[x - 0.2, y - 11.3], [x + 0.2, y - 11.3], [x + 0.32, y - 8.9], [x, y - 8.5], [x - 0.32, y - 8.9]]);

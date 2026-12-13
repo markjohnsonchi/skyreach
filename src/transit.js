@@ -1,6 +1,6 @@
 // Vertical transport: route planning across stairs, escalators and elevators, plus the elevator car controller.
 import {
-  ROOMS, CAR_SPEED, DOOR_TICKS, ELEV_SUBSTEPS, SKY_LOBBY_EVERY, isSkyLobbyFloor, TICKS_PER_DAY,
+  ROUTING, ROOMS, CAR_SPEED, DOOR_TICKS, ELEV_SUBSTEPS, SKY_LOBBY_EVERY, isSkyLobbyFloor, TICKS_PER_DAY,
   MAX_STAIR_RUN, MAX_ESCALATOR_RUN, MAX_VEHICLE_LEGS, isShaft,
 } from './config.js';
 import { reroute } from './agents.js';
@@ -16,8 +16,8 @@ export function invalidateRoutes(game) {
 
 export const shaftUsable = (s) => s.cars.some((c) => !c.broken);
 export const capacityOf = (s) => ROOMS[s.type].capacity;
-// Car speed multiplier: the shaft type's base speed, +25% per purchased speed upgrade.
-export const speedOf = (s) => ROOMS[s.type].speed * (1 + 0.25 * (s.speedLv || 0));
+// Car speed multiplier: the shaft type's base speed, +25% per purchased speed upgrade, then +10% with Optimized Routing.
+export const speedOf = (s) => ROOMS[s.type].speed * (1 + 0.25 * (s.speedLv || 0)) * (s.routing ? 1 + ROUTING.bonus : 1);
 
 // Express cars only open their doors at lobby floors (ground, sky lobbies) and in the basement.
 export function canStop(s, f) {
@@ -32,7 +32,8 @@ export function defaultServed(type, lo, hi) {
 }
 
 const STAIR_COST = 10;
-const ESC_COST = 0.8;   // per flight: 50% quicker than an elevator's 1.2 per floor, and no waiting
+const ESC_COST = 1.2 / 1.25;   // per flight: 25% quicker than an elevator's 1.2 per floor, and no waiting, so a
+                              // 1–2 floor hop always beats an elevator's 14 boarding cost
 const ELEV_BASE = 14;
 const ELEV_PER_FLOOR = 1.2;
 const CONGESTION = 0.6;  // extra cost per person already queued, per working car
@@ -221,6 +222,15 @@ export function tickElevators(game) {
       s.cars.forEach((car, i) => stepCar(game, s, car, i, rushHour));
       // Speed upgrades: each level gives moving cars one extra movement step in four.
       if (k < (s.speedLv || 0)) s.cars.forEach((car, i) => { if (car.moving && !car.door && !car.stopHere) stepCar(game, s, car, i, rushHour); });
+    }
+  }
+  // Optimized Routing: 10% more movement steps, banked fractionally and spent on moving cars.
+  for (const s of shafts) {
+    if (!s.routing) continue;
+    s.routeAcc = (s.routeAcc || 0) + ROUTING.bonus * (ELEV_SUBSTEPS + (s.speedLv || 0));
+    while (s.routeAcc >= 1) {
+      s.routeAcc -= 1;
+      s.cars.forEach((car, i) => { if (car.moving && !car.door && !car.stopHere) stepCar(game, s, car, i, rushHour); });
     }
   }
 }

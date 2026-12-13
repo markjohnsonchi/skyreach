@@ -1,10 +1,10 @@
 // Canvas renderer: sky, skyline, the cut-away tower, people, overlays and build previews.
-import { needsMaintenance, UNIT_W as U, FLOOR_H as H, ROOMS, TICKS_PER_DAY, TIERS, isShaft, STALL_W, stallsOf, PEDESTRIAN, LAND, groupOf, WAIT_WARN, WAIT_BAD, shuttleLevel } from './config.js';
+import { landStep, FLIPPABLE, telecomRackCount, needsMaintenance, UNIT_W as U, FLOOR_H as H, ROOMS, TICKS_PER_DAY, TIERS, isShaft, STALL_W, stallsOf, PEDESTRIAN, LAND, groupOf, WAIT_WARN, WAIT_BAD, shuttleLevel } from './config.js';
 import { solarExposed } from './economy.js';
-import { waitingCount, capacityOf } from './transit.js';
+import { waitingCount, capacityOf, canStop } from './transit.js';
 import { Rng } from './rng.js';
 import { landCost } from './world.js';
-import { roomSprite, drawPerson, drawSeated, drawShuttleBus, dirtPattern, shade, drawCarRear, telecomRacks } from './sprites.js';
+import { roomSprite, drawPerson, drawSeated, drawShuttleBus, drawMetroTrain, dirtPattern, shade, drawCarRear, telecomRacks } from './sprites.js';
 
 const SKY = [ // minute, top, horizon
   [0, '#070b1d', '#18203f'], [300, '#0d1330', '#2b2d57'], [370, '#33427a', '#f0a080'],
@@ -129,6 +129,22 @@ export class Renderer {
     this.w = r.width; this.h = r.height; this.dpr = dpr;
     this.canvas.width = Math.round(r.width * dpr);
     this.canvas.height = Math.round(r.height * dpr);
+  }
+
+  // Where a shaft paints a floor's number on its landing doors (world units); null when zoomed too far out to show it.
+  shaftLabel(s, f) {
+    if (this.cam.zoom * H < 18) return null;
+    const x = s.x * U, w = s.w * U, label = floorLabel(f), fy = -(f + 1) * H;
+    return { label, cx: x + w / 2, cy: fy + 7 + (H - 10) * 0.42, fs: Math.min(w * (label.length > 2 ? 0.3 : 0.4), 9), w };
+  }
+
+  // The floor whose painted number on this elevator shaft is under the screen point, if any.
+  shaftFloorAt(s, sx, sy) {
+    const p = this.toWorld(sx, sy), f = Math.floor(-p.y / H);
+    if (f < s.floor || f > s.top || !canStop(s, f)) return null;
+    const L = this.shaftLabel(s, f);
+    if (!L) return null;
+    return Math.abs(p.x - L.cx) <= L.w / 2 - 1 && Math.abs(p.y - L.cy) <= Math.max(L.fs * 0.75, 3) ? f : null;
   }
 
   toWorld(sx, sy) {
@@ -398,6 +414,9 @@ export class Renderer {
     this.busy = new Map();
     for (const a of game.agents) if (!a.dead && a.job) this.busy.set(a.homeId, (this.busy.get(a.homeId) || 0) + 1);
     this.fireOn = game.jobs.some((j) => j.type === 'fire');
+    // Any emergency (a fire burning or a bomb threat in progress) puts every security monitor into red alert.
+    this.fireAny = this.fireOn || [...game.entities.values()].some((e) => e.fire);
+    this.alertOn = this.fireAny || !!game.bombThreat;
     // Rooms first, then stairs/escalators standing in front of them.
     for (const pass of [false, true]) for (const e of game.entities.values()) {
       if (isShaft(e) || PEDESTRIAN.has(e.type) !== pass) continue;
@@ -516,8 +535,8 @@ export class Renderer {
     ctx.stroke();
     ctx.setLineDash([]);
     // Land for sale on either side: a faint marker, highlighted on hover.
-    if (this.showHandles && !game.scenario.fixedLot) {
-      const z = this.cam.zoom, sw = LAND.step * U, yTop = -(t.maxFloor + 1) * H, yBot = -t.minFloor * H;
+    if (this.showHandles && !game.scenario.fixedLot && landStep(game) > 0) {
+      const z = this.cam.zoom, sw = landStep(game) * U, yTop = -(t.maxFloor + 1) * H, yBot = -t.minFloor * H;
       for (const side of ['left', 'right']) {
         const x0 = side === 'left' ? -sw : lw, hot = this.landHover === side;
         if (hot) {
@@ -527,7 +546,7 @@ export class Renderer {
         }
         const fs = Math.min(9, 12 / z);
         ctx.font = `700 ${fs}px Inter, system-ui, sans-serif`;
-        const label = hot ? `Buy ${LAND.step} units · $${landCost(game).toLocaleString('en-US')}` : '+ Buy land';
+        const label = hot ? `Buy ${landStep(game)} units · $${landCost(game).toLocaleString('en-US')}` : '+ Buy land';
         const tw = ctx.measureText(label).width, lx = x0 + sw / 2 - tw / 2, ly = -H * 1.2;
         ctx.fillStyle = hot ? 'rgba(255,200,87,0.95)' : 'rgba(20,24,34,0.55)';
         ctx.fillRect(lx - fs * 0.5, ly - fs * 1.1, tw + fs, fs * 1.6);
@@ -620,7 +639,7 @@ export class Renderer {
     const occupied = e.leased || !(leasable || kind === 'hotel');
     const hourNow = game.minuteOfDay / 60;
     const workHours = hourNow >= 7 && hourNow < 20 && (Math.floor(game.tick / TICKS_PER_DAY) % 7 < 5 || def.flex);
-    const lit = e.powered !== false && occupied && !(kind === 'office' && !workHours) && !(kind === 'commercial' && !isOpenNow(game, def) && night);
+    const lit = e.powered !== false && occupied && !(kind === 'meeting' && !e.inUse) && !(kind === 'office' && !workHours) && !(kind === 'commercial' && !isOpenNow(game, def) && night);
 
     if (kind === 'solar') { this.drawSolar(e, x, y, w); return; }
     if (e.damaged) { e.bombed ? this.drawBombed(e, x, y, w, labels) : this.drawDamaged(e, x, y, w, labels); return; }
@@ -651,15 +670,18 @@ export class Renderer {
         ctx.fillStyle = '#c9ced6'; ctx.fillRect(wx + 1.3, fy0 - 11.2, 3, 0.5); ctx.fillStyle = '#f5f5f5'; ctx.fillRect(wx + 1.9, fy0 - 12.2, 1.8, 1);
       }
     }
+    // Flipped rooms: their live details (trucks, lights, bins …) are mirrored to match the sprite.
+    const mirrored = !!e.flipped && FLIPPABLE.has(e.type);
+    if (mirrored) { ctx.save(); ctx.translate(2 * x + w, 0); ctx.scale(-1, 1); }
     switch (e.type) {
       case 'escalator': {
-        ctx.fillStyle = '#e9eef3';
-        // Moving steps along the incline (mirrored on odd floors like the sprite).
-        const n = 10, x0 = 3, x1 = w - 4, yb = H * 1.5 - 3.7, flip = Math.abs(e.floor) % 2 === 1;
+        // Moving step edges gliding up the incline: a soft highlight on each tread (mirrored on odd floors like the sprite).
+        const x0 = 4, x1 = w - 5, yb = H * 1.5 - 3.5, flip = Math.abs(e.floor) % 2 === 1;
+        const n = Math.max(6, Math.round((x1 - x0) / 2.6)), sw = (x1 - x0) / n, ph = ((this.anim * 0.8) % 1);
+        ctx.fillStyle = 'rgba(255,255,255,0.55)';
         for (let i = 0; i < n; i++) {
-          const f = ((i / n + (t % 12) / 12 / n) % 1);
-          const px = x0 + f * (x1 - x0);
-          ctx.fillRect(x + (flip ? w - px - 1.4 : px), y + yb - f * H, 1.4, 0.4);
+          const f = (i + ph) / n, px = x0 + f * (x1 - x0), py = yb - f * H - H / n;
+          ctx.fillRect(x + (flip ? w - px - sw : px), y + py, sw, 0.22);
         }
         break;
       }
@@ -694,29 +716,14 @@ export class Renderer {
       case 'metro': {
         // A train calls every 3 hours: it glides in, stands with its doors open, then pulls away.
         const m = game.minuteOfDay + (this.lastAlpha || 0), cyc = 180, ph = ((m % cyc) + cyc) % cyc;
-        const tl = Math.max(w + 40, 240), stopX = x + (w - tl) / 2, ty = y + H + 12.2;   // wheels on the rails
+        const tl = Math.max(w + 40, 240), stopX = x + (w - tl) / 2, ty = y + H + 9.2;   // 14 tall, wheels on the rails
         let tx = null, doors = 0;
         if (ph < 8) { const u = ph / 8; tx = x - tl - 20 + (stopX - (x - tl - 20)) * (1 - (1 - u) * (1 - u)); }       // braking in
         else if (ph < 20) { tx = stopX; doors = Math.min(1, (ph - 8) / 1.5, (20 - ph) / 1.5); }                       // at the platform
         else if (ph < 28) { const u = (ph - 20) / 8; tx = stopX + (x + w + 20 - stopX) * u * u; }                       // pulling away
         if (tx != null) {
           ctx.save(); ctx.beginPath(); ctx.rect(x, y + H, w, H); ctx.clip();
-          const cars = Math.ceil(tl / 60), cl = tl / cars;
-          for (let c = 0; c < cars; c++) {
-            const cx = tx + c * cl;
-            const g = ctx.createLinearGradient(0, ty, 0, ty + 11); g.addColorStop(0, '#eef1f4'); g.addColorStop(0.5, '#c9ced6'); g.addColorStop(1, '#8f969f');
-            ctx.fillStyle = g; ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(cx + 0.6, ty, cl - 1.2, 11, 1.4); else ctx.rect(cx + 0.6, ty, cl - 1.2, 11); ctx.fill();
-            ctx.fillStyle = '#e63946'; ctx.fillRect(cx + 0.6, ty + 7, cl - 1.2, 1.1);
-            ctx.fillStyle = night ? '#ffe9b0' : '#9fd0f5';
-            for (let wx = cx + 4; wx < cx + cl - 6; wx += 7.5) ctx.fillRect(wx, ty + 2, 5, 3.4);
-            for (const dx of [cx + cl * 0.3, cx + cl * 0.7]) {                                                         // doors slide open
-              ctx.fillStyle = '#6f767e'; ctx.fillRect(dx - 2.6, ty + 1.4, 5.2, 8.6);
-              const gap = 2.2 * doors;
-              ctx.fillStyle = '#1d2230'; ctx.fillRect(dx - gap, ty + 1.6, gap * 2, 8.2);
-              ctx.fillStyle = '#b8bec6'; ctx.fillRect(dx - 2.5 - gap, ty + 1.6, 2.5, 8.2); ctx.fillRect(dx + gap, ty + 1.6, 2.5, 8.2);
-            }
-          }
-          ctx.fillStyle = '#fff3c4'; ctx.fillRect(tx + tl - 2, ty + 8, 1.2, 1.2); ctx.fillStyle = '#ff4d4d'; ctx.fillRect(tx + 0.8, ty + 8, 1.2, 1.2);
+          drawMetroTrain(ctx, tx, ty, tl, doors, night);
           ctx.restore();
         }
         break;
@@ -775,7 +782,7 @@ export class Renderer {
         // A quarter of the port lights on the patch racks slowly pulse on and off.
         if (e.powered !== false) {
           const T = this.anim;
-          for (const [rk, rx] of telecomRacks(w, (e.upgrades ?? (e.upgraded ? 1 : 0)) >= 1 ? 3 : 2).entries()) {
+          for (const [rk, rx] of telecomRacks(w, telecomRackCount(e)).entries()) {
             let n = 0;
             for (let yy = 6.5; yy < 22; yy += 2.2) for (let k = 0; k < 5; k++, n++) {
               if ((n * 7 + rk * 3) % 4) continue;
@@ -901,14 +908,26 @@ export class Renderer {
         }
         break;
       case 'security':
-        // CCTV wall comes alive while officers are on patrol or at a fire.
-        if ((this.busy.get(e.id) || this.fireOn) && e.powered !== false) {
-          const T = this.anim, alarm = this.fireOn && Math.floor(T * 3) % 2;
+        // CCTV wall comes alive while officers are on patrol; during a fire or bomb threat every screen
+        // turns red and flashes.
+        if ((this.busy.get(e.id) || this.alertOn) && e.powered !== false) {
+          const T = this.anim, alert = this.alertOn, on = Math.floor(T * 3) % 2 === 0;
           const screens = [0, 1, 2, 3].map((i) => [x + 3.5 + (i % 2) * 11, y + 4.5 + Math.floor(i / 2) * 7]);
           if ((e.staffCount ?? 2) > 2) screens.push([x + w - 25, y + 4.5], [x + w - 25, y + 11.5]);
           for (let i = 0; i < screens.length; i++) {
             const [sx, sy] = screens[i];
-            if (alarm) { ctx.fillStyle = 'rgba(230,50,40,0.45)'; ctx.fillRect(sx, sy, 9, 5); }
+            if (alert) {
+              const g2 = ctx.createRadialGradient(sx + 4.5, sy + 2.5, 0.5, sx + 4.5, sy + 2.5, 5.5);
+              g2.addColorStop(0, on ? '#ff5a4a' : '#7a1410'); g2.addColorStop(1, on ? '#d01e14' : '#3a0806');
+              ctx.fillStyle = g2; ctx.fillRect(sx, sy, 9, 5);
+              if (on) {
+                ctx.fillStyle = '#fff2f0'; ctx.font = '800 2px Inter, system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+                ctx.fillText(this.fireAny ? 'FIRE' : 'BOMB', sx + 4.5, sy + 2.6);
+                ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+                ctx.fillStyle = 'rgba(255,90,70,0.25)'; ctx.fillRect(sx - 1, sy - 1, 11, 7);   // glow onto the wall
+              }
+              continue;
+            }
             const ly = sy + ((T * 3 + i * 1.3) % 5);
             ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.fillRect(sx, ly, 9, 0.4);
             ctx.fillStyle = 'rgba(20,30,40,0.5)'; ctx.fillRect(sx + ((T * 4 + i * 3) % 7), sy + 2, 1.2, 2.2);   // someone on camera
@@ -929,6 +948,7 @@ export class Renderer {
         ctx.fillStyle = t % 40 < 20 ? '#ff4d4d' : '#992222'; ctx.fillRect(x + w / 2 - 1.5, y - H * 3 - 3, 3, 3);
         break;
     }
+    if (mirrored) ctx.restore();
 
     if ((grp === 'shop' || grp === 'cafe' || grp === 'restaurant' || e.type === 'bank' || e.type === 'printshop') && !isOpenNow(game, def)) this.drawShopShutter(x, y, w, e.id, night);   // closed: shutters down
     if (!occupied && leasable) { ctx.fillStyle = 'rgba(40,44,56,0.35)'; ctx.fillRect(x, y + 2, w, hh - 4); }
@@ -1044,31 +1064,24 @@ export class Renderer {
 
   drawSolar(e, x, y, w) {
     const { ctx, game } = this;
-    const on = solarExposed(game, e);
-    ctx.fillStyle = '#5b606b';
-    ctx.fillRect(x, y + H - 3, w, 3);
-    for (let i = 0; i < e.w; i += 2) {
-      ctx.save();
-      ctx.translate(x + i * U + U, y + H - 6);
-      ctx.rotate(-0.45);
-      ctx.fillStyle = on ? '#24427a' : '#3c3f47';
-      ctx.fillRect(-U, -6, U * 2 - 1, 9);
-      ctx.strokeStyle = 'rgba(160,200,255,0.5)';
-      ctx.lineWidth = 0.5;
-      ctx.strokeRect(-U, -6, U * 2 - 1, 9);
-      ctx.restore();
-      ctx.fillStyle = '#777';
-      ctx.fillRect(x + i * U + U - 0.5, y + H - 7, 1, 4);
-    }
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    // Shaded panels (something built above them) produce nothing: draw them greyed out.
+    const shaded = !solarExposed(game, e);
+    if (shaded) ctx.filter = 'grayscale(1) brightness(0.65)';
+    ctx.drawImage(roomSprite(e, false, true), x, y, w, H);
+    if (shaded) ctx.filter = 'none';
   }
+
 
   drawShaft(s, view, labels, alpha) {
     const { ctx, game } = this;
     const x = s.x * U, w = s.w * U;
     const yTop = -(s.top + 1) * H, yBot = -s.floor * H;
     if (x > view.x1 || x + w < view.x0 || yTop - H > view.y1 || yBot < view.y0) return;   // (includes the machine room above)
-    const et = ROOMS[s.type].etype;
-    const wall = et === 'service' ? '#2e2a26' : et === 'express' ? '#22232f' : '#262a33';
+    // Express shafts share the standard elevator's metallic shaft, doors and cabs; only service shafts differ.
+    const et = ROOMS[s.type].etype === 'service' ? 'service' : 'standard';
+    const wall = et === 'service' ? '#2e2a26' : '#262a33';
     // The shaft runs in front of the rooms: a tinted glass enclosure, so whatever is built behind shows through.
     ctx.globalAlpha = 0.5;
     ctx.fillStyle = wall;
@@ -1083,7 +1096,7 @@ export class Renderer {
       const lg = (x0, y0, x1, y1, st) => { const g = ctx.createLinearGradient(x0, y0, x1, y1); st.forEach(([k, c]) => g.addColorStop(k, c)); return g; };
       ctx.fillStyle = lg(0, my, 0, yTop, [[0, '#7d828a'], [1, '#5d636c']]); ctx.fillRect(x, my, w, mh);              // concrete housing
       ctx.fillStyle = 'rgba(0,0,0,0.12)'; for (let yy = my + 4; yy < yTop - 1; yy += 4) ctx.fillRect(x, yy, w, 0.25);
-      ctx.fillStyle = et === 'express' ? '#8a7020' : '#3a3f48'; ctx.fillRect(x - 1, my - 1, w + 2, 2);              // roof slab
+      ctx.fillStyle = '#3a3f48'; ctx.fillRect(x - 1, my - 1, w + 2, 2);              // roof slab
       ctx.fillStyle = '#2d3038'; ctx.fillRect(x - 1, yTop - 1, w + 2, 1.2);                                       // floor slab
       ctx.fillStyle = '#3a3f48'; ctx.fillRect(x + 2, my + 3, w * 0.4, 5);                                         // louvred vent
       ctx.fillStyle = '#9aa0aa'; for (let yy = my + 3.6; yy < my + 7.6; yy += 1) ctx.fillRect(x + 2.3, yy, w * 0.4 - 0.6, 0.35);
@@ -1108,10 +1121,22 @@ export class Renderer {
       ctx.fillStyle = '#1d1f24'; ctx.beginPath(); ctx.arc(sx + rad, sy, 0.6, 0, 7); ctx.fill();
       ctx.fillStyle = '#6b717c'; ctx.fillRect(sx + rad * 0.3, sy, 0.3, yTop - sy); ctx.fillRect(sx + rad * 1.7, sy, 0.3, yTop - sy);   // hoist ropes into the shaft
     }
-    if (et === 'express') { ctx.fillStyle = '#c9a227'; ctx.fillRect(x, yTop, 1, yBot - yTop); ctx.fillRect(x + w - 1, yTop, 1, yBot - yTop); }
     for (let f = s.floor; f <= s.top; f++) {
       const fy = -(f + 1) * H;
       ctx.fillStyle = '#2d3038'; ctx.fillRect(x, -f * H - 2, w, 2);
+      if (!s.served[f] && canStop(s, f)) {
+        // A floor this elevator skips: its number stays faintly visible, struck through; click it to switch the stop back on.
+        const L = this.shaftLabel(s, f);
+        if (L) {
+          ctx.font = `800 ${L.fs}px Inter, system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          ctx.lineWidth = Math.max(0.35, L.fs * 0.12); ctx.strokeStyle = 'rgba(20,22,28,0.5)'; ctx.strokeText(L.label, L.cx, L.cy);
+          ctx.fillStyle = 'rgba(190,198,210,0.6)'; ctx.fillText(L.label, L.cx, L.cy);
+          const tw = ctx.measureText(L.label).width / 2 + 0.8;
+          ctx.strokeStyle = 'rgba(255,110,90,0.9)'; ctx.lineWidth = Math.max(0.35, L.fs * 0.1);
+          ctx.beginPath(); ctx.moveTo(L.cx - tw, L.cy + L.fs * 0.3); ctx.lineTo(L.cx + tw, L.cy - L.fs * 0.3); ctx.stroke();
+          ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+        }
+      }
       if (s.served[f]) {
         const q = s.queues[f];
         const calling = q && (q.up.length || q.down.length);
@@ -1144,8 +1169,9 @@ export class Renderer {
       ctx.fillStyle = '#1a1d24'; ctx.fillRect(x + w / 2 - 3, fy + 3, 6, 2.5);
       if (big) { ctx.font = '700 2.2px Inter, system-ui, sans-serif'; ctx.fillStyle = '#ffb347'; ctx.textAlign = 'center'; ctx.fillText(floorLabel(f), x + w / 2, fy + 5); ctx.textAlign = 'left'; }
       // The floor number painted large across the landing doors, readable at normal zoom.
-      if (this.cam.zoom * H >= 18) {
-        const label = floorLabel(f), fs = Math.min(w * (label.length > 2 ? 0.3 : 0.4), 9);
+      const L = this.shaftLabel(s, f);
+      if (L) {
+        const { label, fs } = L;
         ctx.font = `800 ${fs}px Inter, system-ui, sans-serif`;
         ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
         const cy = fy + 7 + (H - 10) * 0.42;
@@ -1171,13 +1197,13 @@ export class Renderer {
         ctx.fillStyle = '#4a4f59'; ctx.fillRect(cx + cw - 1.6, Math.min(cwY, yBot - 8), 1.2, 7);
         ctx.fillStyle = '#6b717c'; ctx.fillRect(cx + cw - 1.15, yTop, 0.3, Math.max(0, Math.min(cwY, yBot - 8) - yTop));
       }
-      const body = et === 'express' ? '#c9a24a' : et === 'service' ? '#8a7a66' : '#b8bec8';
+      const body = et === 'service' ? '#8a7a66' : '#b8bec8';
       // Cab: a cutaway of the inside of the car, so riders are always visible.
       ctx.fillStyle = shade(body, -0.55); ctx.fillRect(cx + 0.25, cy - 1, cw - 0.5, ch + 1.5);   // frame
       ctx.fillStyle = shade(body, -0.2); ctx.fillRect(cx + 0.25, cy - 1, cw - 0.5, 1.2);          // crosshead
       const ix = cx + 1, iw = cw - 2, iy = cy + 1.5, ih = ch - 2.5;
-      // Back wall panels: brushed steel (standard), walnut with brass trim (express), padded quilts (service).
-      const wall = et === 'express' ? ['#6b4a2f', '#7d5737', '#c9a24a'] : et === 'service' ? ['#7c7462', '#8a826f', '#5b5446'] : ['#aab1bb', '#bcc3cc', '#8d949e'];
+      // Back wall panels: brushed steel (standard and express), padded quilts (service).
+      const wall = et === 'service' ? ['#7c7462', '#8a826f', '#5b5446'] : ['#aab1bb', '#bcc3cc', '#8d949e'];
       ctx.fillStyle = wall[0]; ctx.fillRect(ix, iy, iw, ih);
       const pw = iw / Math.max(2, Math.round(iw / 6));
       for (let px = ix; px < ix + iw - 0.1; px += pw) {
@@ -1193,12 +1219,12 @@ export class Renderer {
       pool.addColorStop(0, 'rgba(255,240,200,0.35)'); pool.addColorStop(0.6, 'rgba(255,240,200,0.06)'); pool.addColorStop(1, 'rgba(0,0,0,0.12)');
       ctx.fillStyle = pool; ctx.fillRect(ix, iy + 1.8, iw, ih - 1.8);
       // Handrail across the back wall, and a call-button panel by the door.
-      ctx.fillStyle = et === 'express' ? '#e0be6a' : '#d9dde3'; ctx.fillRect(ix + 0.4, iy + ih - 7.2, iw - 0.8, 0.45);
+      ctx.fillStyle = '#d9dde3'; ctx.fillRect(ix + 0.4, iy + ih - 7.2, iw - 0.8, 0.45);
       ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.fillRect(ix + 0.4, iy + ih - 6.75, iw - 0.8, 0.2);
       ctx.fillStyle = '#2d3139'; ctx.fillRect(ix + iw - 1.6, iy + ih - 11, 1.1, 3.6);
       ctx.fillStyle = '#ffd98a'; for (let by = 0; by < 3; by++) ctx.fillRect(ix + iw - 1.3, iy + ih - 10.5 + by * 1.1, 0.5, 0.5);
       // Floor.
-      ctx.fillStyle = et === 'express' ? '#3a2d24' : et === 'service' ? '#4a4c50' : '#5a5f68'; ctx.fillRect(ix, iy + ih - 1, iw, 1);
+      ctx.fillStyle = et === 'service' ? '#4a4c50' : '#5a5f68'; ctx.fillRect(ix, iy + ih - 1, iw, 1);
       ctx.fillStyle = 'rgba(255,255,255,0.12)'; ctx.fillRect(ix, iy + ih - 1, iw, 0.2);
       // Riders, facing out.
       const shown = Math.max(0, Math.min(Math.floor((iw - 2) / 3.6), c.passengers.length));
@@ -1369,9 +1395,9 @@ export class Renderer {
     const { ctx } = this;
     const lo = Math.min(gh.floor, gh.top ?? gh.floor), hi = Math.max(gh.floor, gh.top ?? gh.floor);
     const x = gh.x * U, y = -(hi + 1) * H, w = gh.w * U, h = (hi - lo + 1) * H;
-    ctx.fillStyle = gh.ok ? 'rgba(90,220,140,0.30)' : 'rgba(240,80,80,0.30)';
+    ctx.fillStyle = gh.remove ? 'rgba(255,170,60,0.35)' : gh.ok ? 'rgba(90,220,140,0.30)' : 'rgba(240,80,80,0.30)';
     ctx.fillRect(x, y, w, h);
-    ctx.strokeStyle = gh.ok ? '#5adc8c' : '#f05050';
+    ctx.strokeStyle = gh.remove ? '#ffaa3c' : gh.ok ? '#5adc8c' : '#f05050';
     ctx.lineWidth = 1.5 / this.cam.zoom;
     ctx.strokeRect(x, y, w, h);
     const z = this.cam.zoom;
@@ -1380,7 +1406,7 @@ export class Renderer {
     const tw = ctx.measureText(text).width;
     ctx.fillStyle = 'rgba(12,14,20,0.85)';
     ctx.fillRect(x, y - 18 / z, tw + 10 / z, 15 / z);
-    ctx.fillStyle = gh.ok ? '#bff5d2' : '#ffb3b3';
+    ctx.fillStyle = gh.remove ? '#ffd9a8' : gh.ok ? '#bff5d2' : '#ffb3b3';
     ctx.fillText(text, x + 5 / z, y - 7 / z);
   }
 

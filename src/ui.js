@@ -1,11 +1,11 @@
 // DOM user interface: top bar, build palette, inspector, side cards, toasts and modals.
 const MONTH_NAMES_FULL = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-import { SKY_LOBBY_FLOORS, isSkyLobbyFloor, TIER2_CATEGORIES, DIFFICULTY, MAIL, MONTH_DAYS, ROOMS, CATEGORIES, TIERS, RENT_LEVELS, SPEEDS, POWER, MAX_CARS, SKY_LOBBY_EVERY, SERVICES, MAX_TIER, MAX_SPEED_LV, SPEED_UPGRADE_RATE, LAND, PARKING_FEES, UTILITY_UPGRADE, utilMult, utilLevel, shuttleLevel, shuttleCutAt, EXTEND_RATE, HOUSEKEEPING, needsNightlyClean, SECURITY, needsPatrol, MAINTENANCE, needsMaintenance, RECEPTION, DECOR_RANGE, DECOR_BONUS, isShaft, stallsOf } from './config.js';
+import { solarOutput, BIFACIAL, landStep, BASE_TPS, FLIPPABLE, SKY_LOBBY_FLOORS, isSkyLobbyFloor, TIER2_CATEGORIES, DIFFICULTY, MAIL, MONTH_DAYS, ROOMS, CATEGORIES, TIERS, RENT_LEVELS, SPEEDS, POWER, MAX_CARS, SKY_LOBBY_EVERY, SERVICES, MAX_TIER, MAX_SPEED_LV, SPEED_UPGRADE_RATE, ROUTING, LAND, PARKING_FEES, UTILITY_UPGRADE, utilMult, utilLevel, shuttleLevel, shuttleCutAt, EXTEND_RATE, HOUSEKEEPING, needsNightlyClean, SECURITY, needsPatrol, MAINTENANCE, needsMaintenance, RECEPTION, DECOR_RANGE, DECOR_BONUS, isShaft, stallsOf } from './config.js';
 import { SCENARIOS } from './scenarios.js';
-import { tierProgress, solarExposed, decorNear, receptionStatus, mailStatus } from './economy.js';
+import { tierProgress, solarExposed, decorNear, receptionStatus, mailStatus, hotelBoost } from './economy.js';
 import { canDemolish, demolish, demolishTile, canExpandLot, expandLot, landCost } from './world.js';
 import { newCar, invalidateRoutes, ejectShaft, waitingCount, canStop, speedOf } from './transit.js';
-import { occupantsOf, staffCount, hireStaff, dismissStaff } from './agents.js';
+import { occupantsOf, staffCount, hireStaff, dismissStaff, checkinTicks, PREARRIVAL } from './agents.js';
 import { EVENTS, repairCost, respondToThreat, BOMB } from './events.js';
 import { previewSprite } from './sprites.js';
 import { listSaves, saveSlot, loadSlot, deleteSlot, importSave, exportSave } from './save.js';
@@ -201,7 +201,7 @@ export class UI {
     const d = ROOMS[t];
     const desc = $('#tool-desc');
     if (desc) desc.textContent = d ? `${d.group ? d.name + ': ' : ''}${d.desc} Width ${d.w}${d.drag === 'h' ? ' per unit' : ''}.${d.group ? ` Spend ~$${d.spend}, ${d.open[0]}:00–${d.open[1]}:00.` : ''}` :
-      t === 'demolish' ? 'Click something to tear it down. No refunds.' : t === 'pointer' ? 'Drag to move the map. Drag the ▲/▼ arrows on an elevator to extend it.' : 'Click anything to inspect it. Drag to pan.';
+      t === 'demolish' ? 'Click something to tear it down. No refunds.' : t === 'pointer' ? 'Drag to move the map. Drag the ▲/▼ arrows on an elevator to extend or shorten it.' : 'Click anything to inspect it. Drag to pan.';
     this.app.renderer.showGrid = !!d;
     const view = this.app.renderer.canvas;
     view.classList.toggle('tool-inspect', t === 'inspect');
@@ -389,14 +389,20 @@ export class UI {
       if (def.noisy) html += `<div class="sub" style="margin-top:6px">Loud: homes and hotel rooms one floor above or below will complain.</div>`;
     }
     if (k === 'datacenter') html += `<div class="kv"><span>Power draw</span><b>${def.power} kW constant</b></div>`;
-    if (k === 'solar') html += `<div class="kv"><span>Output now</span><b data-i="solar"></b></div>`;
+    if (k === 'solar') html += `<div class="kv"><span>Output now</span><b data-i="solar"></b></div>
+      <div class="kv"><span>Peak output</span><b>${Math.round(solarOutput(e, 1))} kW${e.bifacial ? ' (bi-facial)' : ''}</b></div>
+      <div class="row"><button class="btn" data-i="bifacial" ${e.bifacial ? 'disabled' : ''}>${e.bifacial ? '✓ Bi-facial panels installed' : `☀️ Bi-facial panels: +${BIFACIAL.boost * 100}% power · ${money(def.cost)}`}</button></div>
+      <div class="sub" style="margin-top:4px">Glass-backed cells that also catch light reflected off the roof.</div>`;
     if (k === 'battery') html += `<div class="kv"><span>Bank charge</span><b data-i="batt"></b></div>`;
     if (def.staff) html += `<div class="kv"><span>${k === 'reception' ? 'Desk' : 'Staff'}</span><b data-i="staff">${def.staff}</b></div><div class="kv"><span>${k === 'reception' ? 'Hotel rooms occupied' : 'Open jobs'}</span><b data-i="jobs"></b></div>`;
     if (def.maxStaff) html += `<div class="kv"><span>Capacity</span><b data-i="hkcap"></b></div>
       <div class="kv"><span>Wages</span><b data-i="wages"></b></div>
       <div class="row"><button class="btn" data-i="hire">${k === 'reception' ? `+ Upgrade desk (add receptionist) · ${money(def.hireCost)}` : `+ Hire ${k === 'security' ? 'officer' : k === 'maintenance' ? 'mechanic' : 'housekeeper'} · ${money(def.hireCost)}`}</button><button class="btn" data-i="fire">${k === 'reception' ? '− Downgrade' : '− Let one go'}</button></div>
       <div class="sub" style="margin-top:6px">${k === 'reception'
-        ? `Hotel rooms, twin rooms and suites only take guests while a reception is open. Each receptionist checks in up to ${RECEPTION.perNight} rooms a night; upgrade the desk up to level ${def.maxStaff} (${def.maxStaff} receptionists).`
+        ? `Hotel rooms, twin rooms and suites only take guests while a reception is open. Each receptionist checks in up to ${RECEPTION.perNight} rooms a night; upgrade the desk up to level ${def.maxStaff} (${def.maxStaff} receptionists).</div>
+      <div class="kv"><span>Check-in time per guest</span><b>${(checkinTicks(this.game) / BASE_TPS).toFixed(1)} s</b></div>
+      <div class="row"><button class="btn" data-i="prearrival" ${this.game.prearrival ? 'disabled' : ''}>${this.game.prearrival ? '✓ Online Prearrival installed (all receptions)' : `📱 Online Prearrival: check-in 0.5 s faster for all guests · ${money(PREARRIVAL.cost)}`}</button></div>
+      <div class="sub" style="margin-top:6px">Guests fill in their details online before they arrive, so every desk in the tower checks them in faster.`
         : k === 'maintenance'
         ? `Every rented unit (offices, homes, data centers, hotel rooms) needs a maintenance visit once every ${MAINTENANCE.everyDays} days. Mechanics work ${MAINTENANCE.start}:00–${MAINTENANCE.end}:00, one per unit, and each services up to ${MAINTENANCE.perDay} units a day. Units overdue by more than ${MAINTENANCE.graceDays} days lose 10 satisfaction.`
         : k === 'security'
@@ -418,10 +424,10 @@ export class UI {
     if (UTILITY_UPGRADE.kinds.has(k)) {
       const unit = k === 'substation' ? 'kW' : k === 'pump' ? 'rooms' : 'units';
       const base = k === 'substation' ? def.capacity : def.serves, cost = Math.round(def.cost * UTILITY_UPGRADE.costRate);
-      html += `<div class="kv"><span>Capacity</span><b>${Math.round(base * utilMult(e))} ${unit}${k === 'pump' ? `, up to floor ${e.floor + def.lift}` : ''}</b></div>
+      html += `<div class="kv"><span>Capacity</span><b>${Math.round(base * utilMult(e))} ${unit}</b></div>
         <div class="kv"><span>Upgrades</span><b>${utilLevel(e)} / ${UTILITY_UPGRADE.max}</b></div>
         ${e.powered === false && k !== 'substation' ? '<div class="sub" style="color:var(--bad)">Not powered: it supplies nothing until power is restored.</div>' : ''}
-        <div class="sub" style="margin-top:4px">${k === 'substation' ? 'Every substation adds to the tower\'s grid capacity.' : k === 'pump' ? 'Every pump room adds capacity for the rooms within its reach (30 floors up); put booster pumps higher up for tall towers.' : 'Every telecom room adds to the tower\'s data capacity.'}</div>
+        <div class="sub" style="margin-top:4px">${k === 'substation' ? 'Every substation adds to the tower\'s grid capacity.' : k === 'pump' ? 'Every pump room adds water capacity for rooms on any floor.' : 'Every telecom room adds to the tower\'s data capacity.'}</div>
         <div class="row"><button class="btn" data-i="upgrade" ${utilLevel(e) >= UTILITY_UPGRADE.max ? 'disabled' : ''}>${utilLevel(e) >= UTILITY_UPGRADE.max ? `Fully upgraded (+${UTILITY_UPGRADE.max * 50}% capacity)` : `⬆ Upgrade ${utilLevel(e) + 1}/${UTILITY_UPGRADE.max}: +50% capacity · ${money(cost)}`}</button></div>`;
     }
     if (k === 'mailroom') {
@@ -431,13 +437,25 @@ export class UI {
         <div class="kv"><span>All mailrooms</span><b style="color:${ms.cap >= ms.need ? 'var(--good)' : 'var(--bad)'}">${ms.cap} boxes for ${ms.need} units</b></div>
         <div class="row"><button class="btn" data-i="mailup" ${lv >= 5 ? 'disabled' : ''}>${lv >= 5 ? 'Fully upgraded (120 mailboxes)' : `⬆ Upgrade ${lv + 1}/5: +${MAIL.perUpgrade} mailboxes · ${money(cost)}`}</button></div>`;
     }
-    if (k === 'recycling' || k === 'clinic') {
-      const lv = Math.min(1, e.upgrades || 0), cost = Math.round(def.cost * 0.5), rec = k === 'recycling';
-      const per = rec ? SERVICES.recycling.per : SERVICES.medical.per, what = rec ? 'truck bay' : 'patient bay';
-      html += `<div class="kv"><span>Capacity</span><b>${Math.round(per * (1 + 0.5 * lv)).toLocaleString('en-US')} people</b></div>
-        <div class="kv"><span>${rec ? 'Truck bays' : 'Patient bays'}</span><b>${lv + 1} / 2</b></div>
-        ${rec && e.linked === false ? '<div class="sub" style="color:var(--bad)">No truck access: connect it to a parking ramp or space.</div>' : ''}
-        <div class="row"><button class="btn" data-i="recup" ${lv ? 'disabled' : ''}>${lv ? `Fully upgraded: two ${what}s (+50% capacity)` : `⬆ Add a second ${what}: +50% capacity · ${money(cost)}`}</button></div>`;
+    if (k === 'recycling') {
+      const max = def.maxUpgrades, lv = Math.min(max, e.upgrades || 0), cost = Math.round(def.cost * 0.5);
+      const next = lv === 0 ? 'add a second truck bay' : 'add a second baling line';
+      html += `<div class="kv"><span>Capacity</span><b>${Math.round(SERVICES.recycling.per * (1 + 0.5 * lv)).toLocaleString('en-US')} people</b></div>
+        <div class="kv"><span>Upgrades</span><b>${lv} / ${max}</b></div>
+        ${e.linked === false ? '<div class="sub" style="color:var(--bad)">No truck access: connect it to a parking ramp, parking space or a linked Recycling Center.</div>' : ''}
+        <div class="row"><button class="btn" data-i="recup" ${lv >= max ? 'disabled' : ''}>${lv >= max ? `Fully upgraded (+${50 * max}% capacity)` : `⬆ Upgrade ${lv + 1}/${max}: ${next}, +50% capacity · ${money(cost)}`}</button></div>`;
+    }
+    if (k === 'clinic') {
+      const lv = Math.min(1, e.upgrades || 0), cost = Math.round(def.cost * 0.5);
+      html += `<div class="kv"><span>Capacity</span><b>${Math.round(SERVICES.medical.per * (1 + 0.5 * lv)).toLocaleString('en-US')} people</b></div>
+        <div class="kv"><span>Patient bays</span><b>${lv + 1} / 2</b></div>
+        <div class="row"><button class="btn" data-i="recup" ${lv ? 'disabled' : ''}>${lv ? 'Fully upgraded: two patient bays (+50% capacity)' : `⬆ Add a second patient bay: +50% capacity · ${money(cost)}`}</button></div>`;
+    }
+    if (k === 'meeting') {
+      const hn = this.game.hotelNight, pct = hn ? Math.round(hn.frac * 100) : null;
+      html += `<div class="kv"><span>Rent on booked days</span><b>${money(def.rent)}</b></div>
+        <div class="kv"><span>Last night's hotel occupancy</span><b style="color:${pct != null && pct >= 50 ? 'var(--good)' : 'var(--bad)'}">${pct == null ? '—' : `${pct}% (${hn.occupied}/${hn.rooms} rooms)`}</b></div>
+        <div class="sub" style="margin-top:6px">Booked, and paid, on any day after a night when the hotel was at least 50% occupied.</div>`;
     }
     if (k === 'shuttle') {
       const lv = shuttleLevel(e), max = def.maxUpgrades, pct = (l) => Math.round(shuttleCutAt(l) * 100);
@@ -450,9 +468,31 @@ export class UI {
     if (k === 'restroom') html += `<div class="kv"><span>Uses since last clean</span><b data-i="uses"></b></div><div class="sub" style="margin-top:6px">Workers use a restroom once a day and some visitors stop by. After ${def.uses} uses it closes until housekeeping cleans it.</div>`;
     if (k === 'conference') html += `<div class="sub" style="margin-top:6px">Offices within 5 floors (${e.floor - 5} to ${e.floor + 5}) get +6 satisfaction while it has power, data and a clean room.</div>`;
     if (k === 'garden') html += `<div class="sub" style="margin-top:6px">+8 satisfaction for tenants within 3 floors.</div>`;
-    html += `<div class="row"><button class="btn danger" data-i="demolish">Demolish</button></div>`;
+    html += `<div class="row">${FLIPPABLE.has(e.type) ? `<button class="btn" data-i="flip" title="Mirror this room left to right">⇋ Flip</button>` : ''}<button class="btn danger" data-i="demolish">Demolish</button></div>`;
     el.innerHTML = html;
     el.querySelector('[data-i=demolish]').onclick = () => this.tryDemolish(e);
+    const fl = el.querySelector('[data-i=flip]');
+    if (fl) fl.onclick = () => { e.flipped = !e.flipped; this.game.dirty = true; };
+    const bi = el.querySelector('[data-i=bifacial]');
+    if (bi) bi.onclick = () => {
+      if (e.bifacial) return;
+      if (this.game.money < def.cost) return this.toast({ msg: 'Not enough money.', tone: 'bad' });
+      this.game.spend('construction', def.cost);
+      e.bifacial = true; this.game.points++; this.game.dirty = true;   // a skill point, like any upgrade
+      this.app.music?.playBuild();
+      this.toast({ msg: `Bi-facial panels installed: this array now peaks at ${Math.round(solarOutput(e, 1))} kW.`, tone: 'good' });
+      this.inspect(e);
+    };
+    const pre = el.querySelector('[data-i=prearrival]');
+    if (pre) pre.onclick = () => {
+      if (this.game.prearrival) return;
+      if (this.game.money < PREARRIVAL.cost) return this.toast({ msg: 'Not enough money.', tone: 'bad' });
+      this.game.spend('construction', PREARRIVAL.cost);
+      this.game.prearrival = true; this.game.points++;   // a skill point, like any upgrade
+      this.app.music?.playBuild();
+      this.toast({ msg: `Online Prearrival is live: check-in now takes ${(checkinTicks(this.game) / BASE_TPS).toFixed(1)} s per guest.`, tone: 'good' });
+      this.inspect(e);
+    };
     const hire = el.querySelector('[data-i=hire]');
     if (hire) {
       hire.onclick = () => {
@@ -501,14 +541,15 @@ export class UI {
     };
     const ru = el.querySelector('[data-i=recup]');
     if (ru) ru.onclick = () => {
-      const cost = Math.round(def.cost * 0.5);
-      if (e.upgrades) return;
+      const cost = Math.round(def.cost * 0.5), max = def.kind === 'recycling' ? def.maxUpgrades : 1;
+      if ((e.upgrades || 0) >= max) return;
       if (this.game.money < cost) return this.toast({ msg: 'Not enough money.', tone: 'bad' });
       this.game.spend('construction', cost);
-      e.upgrades = 1; this.game.points++;
+      e.upgrades = (e.upgrades || 0) + 1; this.game.points++;
       this.game.dirty = true;
       this.app.music?.playBuild();
-      this.toast({ msg: def.kind === 'clinic' ? 'Second patient bay open: the clinic now treats 50% more people.' : 'Second truck bay open: the Recycling Center now handles 50% more.', tone: 'good' });
+      this.toast({ msg: def.kind === 'clinic' ? 'Second patient bay open: the clinic now treats 50% more people.'
+        : e.upgrades === 1 ? 'Second truck bay open: the Recycling Center now handles 50% more.' : 'Second baling line running: the Recycling Center now handles twice its base load.', tone: 'good' });
       this.inspect(e);
     };
     const up = el.querySelector('[data-i=upgrade]');
@@ -538,7 +579,8 @@ export class UI {
       <div class="kv"><span>Car speed</span><b data-i="speed"></b></div>
       <div class="row"><button class="btn" data-i="add">+ Car · ${money(d.perCar)}</button><button class="btn" data-i="rem">− Car</button></div>
       <div class="row"><button class="btn" data-i="faster"></button></div>
-      <div class="sub">Extend it: drag the ▲/▼ arrows on its top and bottom (click one to add a single floor), for ${money(d.cost * EXTEND_RATE)} per floor (max ${d.maxSpan} floors). Right-click an elevator for quick options.</div>
+      <div class="row"><button class="btn" data-i="routing"></button></div>
+      <div class="sub">Extend it: drag the ▲/▼ arrows on its top and bottom (click one to add a single floor), for ${money(d.cost * EXTEND_RATE)} per floor (max ${d.maxSpan} floors). Drag an arrow back into the shaft to shorten it (no refund). Right-click an elevator for quick options.</div>
       <h5>Idle cars wait at</h5>
       <div class="seg" data-i="park"><button data-p="lobby">Lobby</button><button data-p="spread">Spread out</button><button data-p="stay">Where they stop</button></div>
       <label class="kv" style="cursor:pointer"><span>Morning rush: return empty cars to the lobby (weekdays 6:30–9:30)</span><input type="checkbox" data-i="rush"></label>
@@ -556,10 +598,7 @@ export class UI {
     floors.onclick = (ev) => {
       const b = ev.target.closest('button');
       if (!b) return;
-      const f = +b.dataset.f;
-      const servedCount = Object.values(s.served).filter(Boolean).length;
-      if (s.served[f] && servedCount <= 2) { this.toast({ msg: 'An elevator must serve at least two floors.', tone: 'warn' }); return; }
-      this.setServed(s, (g) => (g === f ? !s.served[g] : s.served[g]));
+      this.toggleStop(s, +b.dataset.f);
     };
     el.querySelectorAll('[data-z]').forEach((b) => (b.onclick = () => {
       const z = b.dataset.z;
@@ -571,6 +610,7 @@ export class UI {
     el.querySelector('[data-i=rush]').onchange = (ev) => { s.rush = ev.target.checked; };
     el.querySelector('[data-i=add]').onclick = () => this.addCar(s);
     el.querySelector('[data-i=faster]').onclick = () => this.upgradeSpeed(s);
+    el.querySelector('[data-i=routing]').onclick = () => this.upgradeRouting(s);
     el.querySelector('[data-i=rem]').onclick = () => {
       const idx = s.cars.findIndex((c) => !c.passengers.length);
       if (s.cars.length <= 1 || idx < 0) return this.toast({ msg: s.cars.length <= 1 ? 'A shaft needs at least one car.' : 'All cars are carrying passengers. Try again in a moment.', tone: 'warn' });
@@ -580,6 +620,15 @@ export class UI {
       this.refreshInspector();
     };
     el.querySelector('[data-i=demolish]').onclick = () => this.tryDemolish(s);
+  }
+
+  // Switch one floor on or off for this elevator (it must keep serving at least two floors).
+  toggleStop(s, f) {
+    if (!canStop(s, f)) return false;
+    const servedCount = Object.values(s.served).filter(Boolean).length;
+    if (s.served[f] && servedCount <= 2) { this.toast({ msg: 'An elevator must serve at least two floors.', tone: 'warn' }); return false; }
+    this.setServed(s, (g) => (g === f ? !s.served[g] : s.served[g]));
+    return true;
   }
 
   setServed(s, fn) {
@@ -608,7 +657,9 @@ export class UI {
       const wc = waitingCount(e);
       chips.push(wc > 30 ? ['bad', 'Overloaded'] : wc > 12 ? ['warn', 'Busy'] : ['good', 'Flowing']);
       setT('cars', `${e.cars.length} / ${MAX_CARS}`);
-      setT('speed', `${Math.round(speedOf(e) * 100)}% · level ${e.speedLv || 0}/${MAX_SPEED_LV}`);
+      setT('speed', `${Math.round(speedOf(e) * 100)}% · level ${e.speedLv || 0}/${MAX_SPEED_LV}${e.routing ? ' · routed' : ''}`);
+      const rb = q('routing');
+      if (rb) { rb.textContent = e.routing ? '🧭 Optimized Routing installed' : `🧭 Optimized Routing +10% · ${money(this.routingCost(e))}`; rb.disabled = !!e.routing; }
       const fb = q('faster');
       if (fb) { const lv = e.speedLv || 0; fb.textContent = lv >= MAX_SPEED_LV ? 'Speed fully upgraded' : `⚡ Speed upgrade +25% · ${money(this.speedUpgradeCost(e))}`; fb.disabled = lv >= MAX_SPEED_LV; }
       setT('wait', wc);
@@ -623,6 +674,7 @@ export class UI {
       if (e.damaged) chips.push(['bad', 'Burned out']);
       if (e.fire) chips.push(['bad', 'ON FIRE']);
       if (['office', 'residential', 'datacenter'].includes(k) && !e.damaged) chips.push(e.leased ? ['good', def.sale ? 'Sold' : 'Leased'] : ['warn', def.sale ? 'For sale' : 'For lease']);
+      if (e.mailed !== undefined) chips.push(e.mailed ? ['good', 'Mailbox assigned'] : ['warn', 'No mailbox: build or upgrade a Mailroom']);
       if (e.unsecured) chips.push(['warn', 'No security patrol last night']);
       if (ROOMS[e.type].kind === 'hotel' && !e.leased) {
         const rs = receptionStatus(this.game);
@@ -672,7 +724,7 @@ export class UI {
       setT('cust', `${e.customers} / ${def.capacity}`);
       setT('rev', money(e.revenueToday));
       setT('parked', `${Math.min(e.parked || 0, stallsOf(e))} stall${(e.parked || 0) === 1 ? '' : 's'} in use`);
-      setT('solar', `${(solarExposed(this.game, e) ? POWER.solarPeak * this.game.power.sun : 0).toFixed(1)} kW`);
+      setT('solar', `${(solarExposed(this.game, e) ? solarOutput(e, this.game.power.sun) : 0).toFixed(1)} kW`);
       const p = this.game.power;
       setT('batt', p.batteryCap ? `${Math.round(p.stored)} / ${p.batteryCap} kWh` : '—');
       const jobType = { maintenance: 'maint', housekeeping: 'clean', security: 'fire' }[k];
@@ -742,8 +794,8 @@ export class UI {
     const g = this.game;
     this.openModal(`<div class="pause">
       <h2>Expand the lot?</h2>
-      <p class="tagline">Buy ${LAND.step} more units of land on the <b>${side}</b> for <b>${money(landCost(g))}</b>.<br>
-      The lot grows from ${g.lotWidth} to ${g.lotWidth + LAND.step} units wide. The next purchase will cost ${money(landCost(g) + LAND.costStep)}.</p>
+      <p class="tagline">Buy ${landStep(g)} more units of land on the <b>${side}</b> for <b>${money(landCost(g))}</b>.<br>
+      The lot grows from ${g.lotWidth} to ${g.lotWidth + landStep(g)} units wide. The next purchase will cost ${money(landCost(g) + LAND.costStep)}.</p>
       <div class="menu-list">
         <button class="btn primary" data-a="buy">Buy land · ${money(landCost(g))}</button>
         <button class="btn" data-a="cancel">Cancel</button>
@@ -753,9 +805,10 @@ export class UI {
       if (a === 'cancel') this.closeModal();
       if (a === 'buy') {
         this.closeModal();
+        const st = landStep(this.game);
         if (expandLot(this.game, side)) {
           this.app.music?.playBuild();
-          if (side === 'left') this.app.renderer.cam.x += LAND.step * 8;   // keep the view still
+          if (side === 'left') this.app.renderer.cam.x += st * 8;   // keep the view still
         }
         this.app.renderer.landHover = null;
       }
@@ -773,6 +826,21 @@ export class UI {
     s.cars.push(newCar(s.floor));
     invalidateRoutes(this.game);
     this.toast({ msg: `${d.name}: now ${s.cars.length} cars in this shaft.`, tone: 'good' });
+    this.refreshInspector();
+    return true;
+  }
+
+  routingCost(s) { return Math.round(ROOMS[s.type].cost * ROUTING.rate); }
+
+  // Optimized Routing: a one-time upgrade making every car in the shaft 10% faster.
+  upgradeRouting(s) {
+    const cost = this.routingCost(s);
+    if (s.routing) { this.toast({ msg: 'This elevator already has Optimized Routing.', tone: 'warn' }); return false; }
+    if (this.game.money < cost) { this.toast({ msg: 'Not enough money.', tone: 'bad' }); return false; }
+    this.game.spend('construction', cost);
+    s.routing = true; this.game.points++;
+    invalidateRoutes(this.game);
+    this.toast({ msg: `${ROOMS[s.type].name}: Optimized Routing installed. Cars now run at ${Math.round(speedOf(s) * 100)}%.`, tone: 'good' });
     this.refreshInspector();
     return true;
   }
@@ -798,6 +866,7 @@ export class UI {
     m.className = 'ctxmenu';
     m.innerHTML = `<div class="ctx-head"><b>${d.name}</b><span>Floors ${s.floor}–${s.top} · ${s.cars.length} car${s.cars.length > 1 ? 's' : ''} · ${Math.round(speedOf(s) * 100)}% speed</span></div>
       <button data-a="speed" ${lv >= MAX_SPEED_LV ? 'disabled' : ''}><span>⚡ ${lv >= MAX_SPEED_LV ? 'Top speed reached' : `Speed upgrade (level ${lv + 1}/${MAX_SPEED_LV})`}</span><b>${lv >= MAX_SPEED_LV ? '' : money(this.speedUpgradeCost(s))}</b></button>
+      <button data-a="routing" ${s.routing ? 'disabled' : ''}><span>🧭 ${s.routing ? 'Optimized Routing installed' : 'Optimized Routing (+10% speed, all cars)'}</span><b>${s.routing ? '' : money(this.routingCost(s))}</b></button>
       <button data-a="car" ${full ? 'disabled' : ''}><span>＋ ${s.cars.length === 1 ? 'Add a second elevator car' : `Add another car (${s.cars.length + 1}/${MAX_CARS})`}</span><b>${full ? '' : money(d.perCar)}</b></button>
       <button data-a="inspect"><span>⚙ Zoning &amp; details…</span><b></b></button>
       <button data-a="demolish" class="danger"><span>Demolish</span><b></b></button>`;
@@ -810,6 +879,7 @@ export class UI {
       if (!b || b.disabled) return;
       const a = b.dataset.a;
       if (a === 'speed') this.upgradeSpeed(s);
+      else if (a === 'routing') this.upgradeRouting(s);
       else if (a === 'car') this.addCar(s);
       else if (a === 'inspect') this.inspect(s);
       else if (a === 'demolish') this.tryDemolish(s);
@@ -1131,7 +1201,7 @@ export class UI {
       <div class="kv"><span>Yesterday: avg elevator wait</span><b>${g.avgWaitYesterday().toFixed(1)} min</b></div>
       <div class="kv"><span>Yesterday: shop & café visits</span><b>${y.visits} (${y.turnedAway} turned away)</b></div>
       <div class="kv"><span>Yesterday: brownout minutes</span><b>${y.brownoutMin}</b></div>
-      <div class="kv"><span>Market demand: office / residential / hotel / retail</span><b>${['office', 'residential', 'hotel', 'retail'].map((k) => Math.round(g.market[k] * 100) + '%').join(' / ')}</b></div>
+      <div class="kv"><span>Market demand: office / residential / hotel / retail</span><b>${['office', 'residential', 'hotel', 'retail'].map((k) => Math.round(g.market[k] * 100) + '%').join(' / ')}</b></div>${g.counts?.ballroom ? `<div class="kv"><span>Ballrooms: hotel demand boost</span><b>+${Math.round((hotelBoost(g) - 1) * 100)}%</b></div>` : ''}
       <div class="row" style="margin-top:16px"><button class="btn primary" data-a="close">Close</button></div>`);
     $('#modal .modal-body').onclick = (e) => { if (e.target.closest('[data-a=close]')) this.closeModal(); };
     clearInterval(this._finTimer);

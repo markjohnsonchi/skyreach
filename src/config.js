@@ -25,16 +25,23 @@ export const WALK_SPEED = 3;        // units per tick
 export const STAIR_TICKS = 3;       // ticks per flight
 export const ELEV_SUBSTEPS = 4;     // elevator updates per tick: cars move 2 floors/tick
 export const CAR_SPEED = 0.5;       // floors per substep (keep a divisor of 1)
-// Escalators move people 50% faster than a standard elevator car (which covers CAR_SPEED × ELEV_SUBSTEPS floors a tick).
-export const ESCALATOR_TICKS = 1 / (0.5 * 4 * 1.5);   // a third of a tick per flight
+// Escalators move people 25% faster than a standard elevator car (which covers CAR_SPEED × ELEV_SUBSTEPS floors a tick).
+export const ESCALATOR_TICKS = 1 / (0.5 * 4 * 1.25);   // 0.4 of a tick per flight
 export const DOOR_TICKS = 2;        // substeps the doors stay open
 export const MAX_CARS = 8;
 // Parking fee per car per day, set on the street-level ramp. $10 costs some demand and goodwill.
 export const PARKING_FEES = [{ fee: 0, label: 'Free', demand: 1, sat: 0 }, { fee: 5, label: '$5', demand: 1, sat: 0 }, { fee: 10, label: '$10', demand: 0.9, sat: 5 }];
-export const LAND = { step: 12, cost: 250000, costStep: 100000, maxWidth: 260 };   // 12 units at a time; each purchase costs $100k more
+export const LAND = { step: 12, cost: 250000, costStep: 100000, maxWidth: 284 };   // 12 units at a time (the last purchase may be smaller, to reach exactly 284); each costs $100k more
+// Units the next land purchase adds: a full step, or whatever is left up to the maximum width.
+export const landStep = (game) => Math.max(0, Math.min(LAND.step, LAND.maxWidth - game.lotWidth));
 export const EXTEND_RATE = 0.1;    // extending a shaft costs 10% of its base price per added floor
 export const SPEED_UPGRADE_RATE = 0.1; // each speed upgrade costs 10% of the base price
+export const BALLROOM_BOOST = 0.05;   // +5% hotel demand per ballroom
+export const MEETING_BOOST = 0.02;    // +2% hotel demand per meeting room
+export const MEETING_MIN_OCC = 0.5;   // meeting rooms rent only on days after the hotel was at least 50% full
 export const MAX_SPEED_LV = 4;     // +25% car speed per level
+// Optimized Routing: a one-time shaft upgrade that makes every car in the shaft 10% faster.
+export const ROUTING = { bonus: 0.1, rate: 0.15 };   // cost: 15% of the base price
 export const WAIT_STRESS_AFTER = 6;  // minutes of waiting before stress builds
 // Waiting-line markers: an orange dot after 12 s, red after 24 s (real seconds at 1x speed).
 export const WAIT_WARN = 12 * 8, WAIT_BAD = 24 * 8;
@@ -98,6 +105,8 @@ export const ROOMS = {
   // of every room on the same floor within DECOR_RANGE units either side.
   floorpanel:  { name: 'Blank Floor', cat: 'Floor', w: 1, drag: 'h', cost: 150, tier: 1, kind: 'floor', color: '#b9b4aa',
                  desc: 'Plain finished floor space: a corridor people walk through. Drag to fill gaps and support rooms above. Rooms and elevators can be built straight over it; the bulldozer removes it one tile at a time. Demolished rooms leave blank floor behind.' },
+  skybridge:   { name: 'Skybridge', cat: 'Floor', w: 1, drag: 'h', cost: 2400, tier: 3, kind: 'floor', placement: 'skybridge', power: 0.05, color: '#a9cfe6',
+                 desc: 'An all-glass walkway braced by an aluminium truss, spanning open air between two Sky Lobbies on the same floor. Above ground only; needs no support below. Drag from one Sky Lobby to the other. Costs double a Sky Lobby per tile.' },
   decorplants: { name: 'Planter Walk', cat: 'Floor', w: 1, drag: 'h', cost: 300, tier: 2, kind: 'floor', decor: true, color: '#6fae5f',
                  desc: 'Raised planters and trees. Decorative: lifts the environment of rooms within 20 units either side on this floor.' },
   decorart:    { name: 'Art Corridor', cat: 'Floor', w: 1, drag: 'h', cost: 300, tier: 2, kind: 'floor', decor: true, color: '#c98a5a',
@@ -110,8 +119,8 @@ export const ROOMS = {
                  desc: 'A floor-to-ceiling moss and fern wall. Decorative: lifts the environment of rooms within 20 units either side on this floor.' },
   stairs:      { name: 'Stairs', cat: 'Core', w: 4, cost: 4000, tier: 1, kind: 'stairs', color: '#9aa3ad',
                  desc: 'Connects a floor to the one above. People are comfortable climbing up to 3 flights in a row.' },
-  escalator:   { name: 'Escalator', cat: 'Core', w: 5, cost: 15000, upkeep: 40, power: 1.5, tier: 1, kind: 'escalator', color: '#a7b4c2',
-                 desc: 'High-capacity link to the floor above, 50% faster than riding an elevator and with no waiting. People ride up to 5 in a row. Great around lobbies and shops.' },
+  escalator:   { name: 'Escalator', cat: 'Core', w: 6, cost: 15000, upkeep: 40, power: 1.5, tier: 1, kind: 'escalator', color: '#a7b4c2',
+                 desc: 'High-capacity link to the floor above, 25% faster than riding an elevator and with no waiting. People always take escalators for trips of 1–2 floors when there is one. People ride up to 5 in a row. Great around lobbies and shops.' },
   elevator:    { name: 'Elevator', cat: 'Core', w: 4, drag: 'v', cost: 40000, perFloor: 2000, perCar: 20000, upkeepCar: 120, tier: 1, kind: 'elevator',
                  etype: 'standard', capacity: 16, speed: 1, maxSpan: 30, color: '#2b2f3a',
                  desc: 'Local elevator, up to 30 floors. Drag vertically. Zone which floors it serves.' },
@@ -143,6 +152,10 @@ export const ROOMS = {
                  desc: 'Two guests a night. The workhorse of hotel income, and a big morning elevator load.' },
   suite:       { name: 'Hotel Suite', cat: 'Hotel', w: 10, cost: 50000, tier: 3, kind: 'hotel', suite: true, occupants: 3, rent: 650, power: 3, color: '#a77fd0',
                  desc: 'Luxury suite. VIP critics stay here. Needed for Tier 4.' },
+  ballroom:    { name: 'Ballroom', cat: 'Hotel', w: 20, floors: 2, cost: 120000, tier: 2, kind: 'ballroom', upkeep: 500, power: 6, color: '#d8b46a',
+                 desc: 'Double-height ballroom (2 floors) for weddings, galas and conferences. Each ballroom raises hotel demand by 5%.' },
+  meeting:     { name: 'Meeting Room', cat: 'Hotel', w: 8, cost: 45000, tier: 2, kind: 'meeting', rent: 500, upkeep: 150, power: 2, color: '#b7c4d6',
+                 desc: 'Bookable hotel meeting room. It is booked, and pays $500 rent, on any day after a night when the hotel was at least 50% occupied; then it is set up classroom-style from 09:00 to 17:00. Otherwise it stands empty. Each meeting room raises hotel demand by 2%.' },
   // Food & drink: six café styles. `group` is what visitors look for; `variantOf` folds them under one palette entry.
   cafe:        { name: 'Coffee House', cat: 'Commerce', group: 'cafe', groupName: 'Café & Quick Eats', w: 10, cost: 30000, tier: 1, kind: 'commercial', spend: 15, capacity: 14, open: [7, 21], visitRate: 0.05, upkeep: 250, power: 5, color: '#e9a07a',
                  desc: 'Espresso and pastries. Busy at breakfast and the office lunch rush.' },
@@ -197,7 +210,7 @@ export const ROOMS = {
   parking:     { name: 'Parking Space', cat: 'Services', w: 15, drag: 'h', step: 3, cost: 1000, tier: 2, kind: 'parking', placement: 'basement', upkeep: 60, power: 0.3, color: '#8d939b',
                  desc: 'Basement only. Drag to size in square stalls (3 units, $3,000 each); each stall is one parking space. Only works when it touches a Parking Ramp on its floor, directly or through other Parking Spaces.' },
   metro:       { name: 'Metro Station', cat: 'Services', w: 34, floors: 2, cost: 1000000, tier: 4, kind: 'metro', placement: 'deep', unique: true, upkeep: 2000, power: 8, color: '#6b7fa8',
-                 desc: 'Two floors, both at −3 or deeper (a concourse over the platform), one per tower. A train calls every 3 hours. Floods the lower levels with shoppers. Needed for Tier 5.' },
+                 desc: 'Two floors, both at −3 or deeper (a concourse over the platform), one per tower. A train calls every 3 hours. Floods the lower levels with shoppers; a quarter of tenants, guests and visitors arrive and leave by train each day, cutting parking demand by 25%. Needed for Tier 5.' },
   maintenance: { name: 'Maintenance Hub', cat: 'Services', w: 8, cost: 30000, tier: 1, kind: 'maintenance', staff: 1, maxStaff: 4, hireCost: 8000, staffWage: 90, upkeep: 150, power: 2, color: '#e0b14a',
                  desc: 'Starts with 1 mechanic (hire up to 4). Every rented unit needs a maintenance visit once every 7 days; each mechanic services up to 10 units a day (08:00–18:00). Units left overdue lose satisfaction.' },
   housekeeping:{ name: 'Housekeeping', cat: 'Services', w: 10, cost: 25000, tier: 1, kind: 'housekeeping', staff: 2, maxStaff: 6, hireCost: 8000, staffWage: 90, upkeep: 120, power: 1, color: '#9fd3c7',
@@ -206,27 +219,27 @@ export const ROOMS = {
                  desc: 'Starts with 2 officers (hire up to 6). Every leased space needs a security patrol each night (22:00–06:00); each officer covers 24. Hiring the first extra officer adds two more CCTV monitors. Officers also rush to fires. Needed for Tier 3.' },
   clinic:      { name: 'Medical Clinic', cat: 'Services', w: 18, maxUpgrades: 1, cost: 80000, tier: 3, kind: 'clinic', upkeep: 500, power: 3, color: '#e7eef5',
                  desc: 'Covers medical needs for 1,000 people. Demand appears past 800 population. Upgrade once (half the build cost) for +50% capacity and a second patient bay.' },
-  recycling:   { name: 'Recycling Center', cat: 'Services', w: 18, floors: 2, maxUpgrades: 1, cost: 60000, tier: 3, kind: 'recycling', placement: 'basement', truckAccess: true, upkeep: 350, power: 4, color: '#6f9a6a',
-                 desc: 'Basement only, 2 floors tall. Must sit next to a Parking Ramp or Parking Space so trucks can reach it through the parking network. Handles waste for 900 people. Demand appears past 800 population. Upgrade once (half the build cost) for +50% capacity and a second truck bay.' },
+  recycling:   { name: 'Recycling Center', cat: 'Services', w: 18, floors: 2, maxUpgrades: 2, cost: 60000, tier: 3, kind: 'recycling', placement: 'basement', truckAccess: true, upkeep: 350, power: 4, color: '#6f9a6a',
+                 desc: 'Basement only, 2 floors tall. Must sit next to a Parking Ramp, a Parking Space or another linked Recycling Center (they can be daisy-chained) so trucks can reach it through the parking network. Handles waste for 900 people. Demand appears past 800 population. Upgrade twice (half the build cost each) for +50% capacity per upgrade: a second truck bay, then extra baling.' },
   conference:  { name: 'Conference Room', cat: 'Services', w: 8, cost: 90000, tier: 2, kind: 'conference', data: true, upkeep: 300, power: 3, color: '#8fa8c8',
-                 desc: 'Shared meeting space. Offices within 5 floors get +6 satisfaction. Needs data (from a Telecom Room) and a nightly clean.' },
+                 desc: 'Shared meeting space in two styles (boardroom or huddle room, alternating as placed). Offices within 5 floors get +6 satisfaction. Needs data (from a Telecom Room) and a nightly clean.' },
   shuttle:     { name: 'Shuttle Stop', cat: 'Services', w: 18, cost: 60000, tier: 2, kind: 'shuttle', placement: 'b1ramp', upkeep: 200, power: 1, color: '#2f9e8f',
                  parkCut: 0.15, maxUpgrades: 5,
                  desc: 'A shuttle bus stop on B1, placed right next to the B1 Parking Ramp. Cuts the tower\'s total parking demand by 15%. Each of up to 5 upgrades (same price again) adds a shuttle line and cuts another 15% of what is left.' },
   mailroom:    { name: 'Mailroom & Shipping', cat: 'Services', w: 12, cost: 30000, tier: 1, kind: 'mailroom', maxUpgrades: 5, upkeep: 120, power: 1.5, color: '#c8a06a',
-                 desc: 'Mailboxes and a parcel counter. Serves 20 offices, apartments, studios or condos; each of 5 upgrades (half the build cost) adds 20 more mailboxes and another row on the wall. Units without mail service lose a little satisfaction.' },
+                 desc: 'Mailboxes and a parcel counter. Each leased office, studio, apartment or sold condo uses one mailbox; starts with 20, each of 5 upgrades (half the build cost) adds 20 more mailboxes and another row on the wall. Units without mail service lose a little satisfaction.' },
   restroom:    { name: 'Restrooms', cat: 'Services', w: 6, cost: 10000, tier: 1, kind: 'restroom', upkeep: 60, power: 0.3, color: '#bfe3ef',
                  uses: 50, desc: 'Everyone working in the tower needs a restroom once a day. Each restroom handles 50 uses, then closes until housekeeping cleans it. Also raises satisfaction of offices on its floor and the floors next to it. Needs water.' },
   garden:      { name: 'Sky Garden', cat: 'Services', w: 10, cost: 20000, tier: 3, kind: 'garden', upkeep: 80, power: 1, color: '#7cc47f',
                  desc: 'Raises satisfaction of everyone within 3 floors.' },
   substation:  { name: 'Electric Substation', cat: 'Utilities', w: 12, cost: 60000, tier: 1, kind: 'substation', placement: 'low', critical: true, capacity: 400, upkeep: 300, color: '#c9a227',
                  desc: 'CRITICAL. Ground floor or basement. Steps grid power down for the tower and distributes up to 400 kW. Without one, nothing in the tower runs: no lights, no elevators.' },
-  pump:        { name: 'Water Pump Room', cat: 'Utilities', w: 12, cost: 40000, tier: 1, kind: 'pump', critical: true, serves: 60, lift: 30, upkeep: 200, power: 4, color: '#3f8fc4',
-                 desc: 'CRITICAL. Supplies water to 60 rooms up to 30 floors above it; add booster pump rooms higher up. Homes, hotel rooms, restaurants, restrooms and housekeeping cannot operate without water. Needs power.' },
+  pump:        { name: 'Water Pump Room', cat: 'Utilities', w: 12, cost: 40000, tier: 1, kind: 'pump', critical: true, serves: 60, upkeep: 200, power: 4, color: '#3f8fc4',
+                 desc: 'CRITICAL. Supplies water to 60 rooms anywhere in the tower, at any height; add more pump rooms (or upgrade) as the tower grows. Homes, hotel rooms, restaurants, restrooms and housekeeping cannot operate without water. Needs power.' },
   telecom:     { name: 'Telecom Room', cat: 'Utilities', w: 10, cost: 50000, tier: 2, kind: 'telecom', placement: 'low', critical: true, serves: 60, upkeep: 250, power: 3, color: '#6a5acd',
                  desc: 'CRITICAL for business tenants. Ground floor or basement: where the fibre and carrier lines enter the building, producing data for up to 60 Office Suite LG, Co-work Hub, Data Center and Conference Room units. Needs power.' },
   solar:       { name: 'Solar Array', cat: 'Utilities', w: 6, cost: 18000, tier: 2, kind: 'solar', placement: 'roof', color: '#3d5a80',
-                 desc: 'Needs open sky above it. Produces up to 30 kW around noon.' },
+                 desc: 'Needs open sky above it. Produces up to 30 kW around noon. One upgrade: bi-facial panels (same price as the array) for +50% power.' },
   battery:     { name: 'Battery Bank', cat: 'Utilities', w: 5, cost: 45000, tier: 3, kind: 'battery', placement: 'basement', storage: 400, color: '#4f7d5c',
                  desc: 'Stores 400 kWh. Charges off-peak or from solar, discharges at peak and during shortages.' },
   spire:       { name: 'Sky Spire', cat: 'Landmark', w: 20, cost: 3000000, tier: 5, kind: 'commercial', landmark: true, placement: 'top', unique: true, spend: 30, capacity: 60, open: [9, 23], visitRate: 0.18, upkeep: 1500, power: 12, color: '#9ad0ff',
@@ -249,6 +262,13 @@ export const SECURITY = { perNight: 24, nightStart: 22, nightEnd: 6 };
 export const needsPatrol = (e) => !!e.leased && ['office', 'residential', 'datacenter', 'hotel'].includes(ROOMS[e.type]?.kind);
 
 // Utility upgrades: up to four, each costing 50% of the room's original price for +50% of its original capacity.
+// Rooms the inspector can flip (mirror left-to-right): restrooms, mailrooms, recycling, housekeeping and all utilities.
+// Solar Array upgrade: bi-facial panels (one only) cost the original install price and generate 50% more power.
+export const BIFACIAL = { boost: 0.5 };
+export const solarOutput = (e, sun) => POWER.solarPeak * sun * (e.bifacial ? 1 + BIFACIAL.boost : 1);
+export const FLIPPABLE = new Set(['restroom', 'mailroom', 'recycling', 'housekeeping', 'substation', 'pump', 'telecom', 'solar', 'battery']);
+// Telecom server racks: 2 at first, a 3rd after the first upgrade, a 4th after the third.
+export const telecomRackCount = (e) => { const u = e.upgrades ?? (e.upgraded ? 1 : 0); return u >= 3 ? 4 : u >= 1 ? 3 : 2; };
 export const UTILITY_UPGRADE = { costRate: 0.5, capStep: 0.5, max: 4, kinds: new Set(['substation', 'pump', 'telecom']) };
 export const utilLevel = (e) => e.upgrades ?? (e.upgraded ? 1 : 0);
 export const utilMult = (e) => 1 + UTILITY_UPGRADE.capStep * utilLevel(e);

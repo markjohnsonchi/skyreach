@@ -103,6 +103,32 @@ function carSpot(game, a) {
   return d && d.type === 'parking' ? { floor: d.floor, x: stallX(d, a.car.slot) } : null;
 }
 
+// ---------- arriving and leaving by metro ----------
+// With a working Metro Station, a quarter of the people coming and going each day ride the train: they step off
+// onto the platform (the station's lower floor) and head back there to leave. Who rides is re-drawn every day.
+export const METRO_SHARE = 0.25;
+export function metroStation(game) {
+  if (game._metro?.tick !== game.tick || game._metro.n !== game.entities.size) {   // looked up once per tick (or after a build)
+    let m = null;
+    for (const e of game.entities.values()) if (e.type === 'metro') { m = e; break; }
+    game._metro = { tick: game.tick, n: game.entities.size, m };
+  }
+  const e = game._metro.m;
+  return e && game.entities.has(e.id) && !e.damaged && !e.fire && e.powered !== false ? e : null;
+}
+export function ridesMetro(game, a) {
+  if (isStaff(a) || a.kind === 'vip') return false;
+  const day = Math.floor(game.tick / TICKS_PER_DAY);
+  let h = (a.id * 2654435761 + day * 40503) >>> 0;                                  // stable per person per day
+  h = Math.imul(h ^ (h >>> 15), 2246822519) >>> 0; h = (h ^ (h >>> 13)) >>> 0;
+  return h / 4294967296 < METRO_SHARE;
+}
+function metroSpot(game, a) {
+  const m = ridesMetro(game, a) && metroStation(game);
+  if (!m) return null;
+  return { floor: m.floor, x: m.x + 2 + game.rng.next() * (m.w - 4) };   // off the train, onto the platform
+}
+
 export function sendTo(game, a, purpose, target = null, floorOverride = null) {
   let floor, x;
   if (target) {
@@ -110,15 +136,26 @@ export function sendTo(game, a, purpose, target = null, floorOverride = null) {
     x = target.x + 0.5 + game.rng.next() * Math.max(0, target.w - 1);
   } else {
     const car = purpose === 'leave' ? carSpot(game, a) : null;   // drivers walk back to their car
+    const train = purpose === 'leave' && !car ? metroSpot(game, a) : null;   // metro riders head for the concourse
     if (car) { floor = car.floor; x = car.x; }
+    else if (train) { floor = train.floor; x = train.x; }
     else { x = exitX(game); if (x == null) return false; floor = 0; }
   }
   if (a.state === 'away') {
-    const arr = claimCar(game, a);                              // arriving by car: step out at the stall
+    const train = metroSpot(game, a);                           // arriving by train: step off on the concourse
+    const arr = train || claimCar(game, a);                     // arriving by car: step out at the stall
     if (arr) { a.floor = arr.floor; a.x = arr.x; }
     else { const ex = exitX(game); if (ex == null) return false; a.floor = 0; a.x = ex; }
   }
   let legs = findRoute(game, a.floor, floor, isStaff(a), a.x, x);
+  if (!legs && !a.car && (a.state === 'away' || (purpose === 'leave' && !target)) && metroStation(game)) {
+    // The station isn't connected to where they're going: use the lobby instead.
+    const ex = exitX(game);
+    if (ex == null) return false;
+    if (a.state === 'away') { a.floor = 0; a.x = ex; }
+    if (purpose === 'leave' && !target) { floor = 0; x = ex; }
+    legs = findRoute(game, a.floor, floor, isStaff(a), a.x, x);
+  }
   if (!legs && a.car) {
     // The car can't be reached (or the building can't be reached from it): use the lobby instead.
     const ex = exitX(game);
@@ -319,9 +356,12 @@ function leaveBuilding(game, a) {
 
 // ---------- hotel check-in ----------
 // Guests check in at a reception desk before going to their room. Each receptionist serves one guest at a time
-// for CHECKIN_TICKS (3 seconds at normal speed); everyone else waits in a line beside the desk, getting stressed
+// for CHECKIN_TICKS (2 seconds at normal speed); everyone else waits in a line beside the desk, getting stressed
 // (and less satisfied with their stay) if the wait drags on, just like an elevator queue.
-export const CHECKIN_TICKS = 3 * BASE_TPS;
+export const CHECKIN_TICKS = 2 * BASE_TPS;
+// Online Prearrival (a one-time reception upgrade): every guest's check-in takes 0.5 s less (1.5 s).
+export const PREARRIVAL = { cost: 50000, saveTicks: 0.5 * BASE_TPS };
+export const checkinTicks = (game) => CHECKIN_TICKS - (game.prearrival ? PREARRIVAL.saveTicks : 0);
 
 function pickReception(game, a) {
   const home = game.entities.get(a.homeId);
@@ -352,7 +392,7 @@ function tickReceptions(game) {
       a.floor = e.floor;
       if (k < desks) {
         a.x = e.x + e.w * (0.3 + (0.4 * (k + 0.5)) / desks);                     // at the desk
-        if (a.checkinUntil == null) a.checkinUntil = now + CHECKIN_TICKS;
+        if (a.checkinUntil == null) a.checkinUntil = now + checkinTicks(game);
       } else {
         if (now - a.queuedAt > WAIT_STRESS_AFTER) addStress(a, 0.6, 'wait');      // waiting too long in line
         // Waiting in line between the desk and the room's left wall; a long line bunches into a crowd.
