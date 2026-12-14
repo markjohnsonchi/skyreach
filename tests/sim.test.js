@@ -1,13 +1,13 @@
 // Headless simulation tests. Run with:  ./tests/run.sh   (uses macOS JavaScriptCore `jsc`; any ESM runtime works)
 import { Game } from '../src/game.js';
 import { buildDemo } from '../src/demo.js';
-import { place, checkPlacement, demolishRefund, demolish, demolishTile, canDemolish, entityAt, expandLot, cellAt, checkShrink, shrinkShaft } from '../src/world.js';
+import { towerValue, place, checkPlacement, demolishRefund, demolish, demolishTile, canDemolish, entityAt, expandLot, cellAt, checkShrink, shrinkShaft } from '../src/world.js';
 import { findRoute, speedOf } from '../src/transit.js';
 import { serialize, deserialize } from '../src/save.js';
-import { dailyCapOf, solarOutput, POWER, LAND, FLIPPABLE, telecomRackCount, TICKS_PER_DAY, ROOMS, TIERS, UTILITY_UPGRADE, shuttleCutAt } from '../src/config.js';
+import { loanQuote, SKILLS, cleansPerDay, patrolsPerNight, dailyCapOf, solarOutput, POWER, LAND, FLIPPABLE, telecomRackCount, TICKS_PER_DAY, ROOMS, TIERS, UTILITY_UPGRADE, shuttleCutAt } from '../src/config.js';
 import { ignite, startBombThreat, respondToThreat, disasterGap, BOMB } from '../src/events.js';
 import { pickVenue, ridesMetro, metroStation, sendTo, staffCount, hireStaff, dismissStaff, useRestroom, spawnTenants, planDay, spawnGuests, CHECKIN_TICKS, PREARRIVAL } from '../src/agents.js';
-import { streetDemand, computeDemand, demandSatFactor, daily, tickPower, computeServices, refreshVenues, parkCars, decorNear, hourly, mailStatus, mailAssignments, tierProgress, checkTier, firstOccupied, hotelBoost } from '../src/economy.js';
+import { takeLoan, payOffLoan, taxEstimate, checkSolvency, parkingDemand, streetDemand, computeDemand, demandSatFactor, daily, tickPower, computeServices, refreshVenues, parkCars, decorNear, hourly, mailStatus, mailAssignments, tierProgress, checkTier, firstOccupied, hotelBoost } from '../src/economy.js';
 
 const log = globalThis.print || console.log;
 let failures = 0;
@@ -442,7 +442,7 @@ test('restrooms: 50 uses then closed until housekeeping cleans; workers go once 
   void hk;
 });
 
-test('security: 2 officers (up to 6) patrol every leased space nightly, 32 each', () => {
+test('security: 2 officers (up to 6) patrol every leased space nightly, 30 each', () => {
   const g = new Game('sandbox', 55);
   place(g, 'lobby', 0, 0, 60);
   utilities(g, 0);
@@ -459,7 +459,7 @@ test('security: 2 officers (up to 6) patrol every leased space nightly, 32 each'
   until(6);
   const team = g.agents.filter((a) => !a.dead && a.kind === 'security');
   const done = team.reduce((n, a) => n + (a.patrols || 0), 0);
-  assert(done > 32 && done <= 64 && team.every((a) => (a.patrols || 0) <= 32), `2 officers patrol up to 32 each (${team.map((a) => a.patrols || 0)})`);
+  assert(done > 30 && done <= 60 && team.every((a) => (a.patrols || 0) <= 30), `2 officers patrol up to 30 each (${team.map((a) => a.patrols || 0)})`);
   assert(offices.filter((o) => o.unsecured).length === 48 - done, 'missed spaces are flagged');
   for (let i = 0; i < 4; i++) assert(hireStaff(g, sec), 'hire');
   assert(!hireStaff(g, sec) && staffCount(sec) === 6, 'max 6 officers');
@@ -1248,9 +1248,9 @@ test('fires: security responds; without it the brigade bills you', () => {
 test('VIP critic stays in a suite and files a review', () => {
   const g = buildDemo(new Game('sandbox', 23));
   g.tier = 3;
-  run(g, 1440 - g.minuteOfDay + 17 * 60);
+  run(g, 1440 - g.minuteOfDay + 16 * 60);   // booked before the evening check-ins can take the suite
   g.vip = { tier: 4, state: 'scheduled' };
-  run(g, 120);
+  run(g, 180);
   assert(g.vip?.state === 'staying', 'VIP checked in');
   run(g, 1440);
   assert(g.vip === null, 'review filed');
@@ -1431,7 +1431,7 @@ test("demand gauge: each sector's demand for new leases is its market scaled by 
   const d = computeDemand(g);
   assert(Math.abs(d.office - 1.5) < 1e-9, `happy offices raise commercial demand (${d.office})`);
   assert(Math.abs(d.residential - 0.2) < 1e-9, `unhappy residents cut residential demand (${d.residential})`);
-  assert(d.hotel === 1, 'no hotel rooms yet: the market as it is');
+  assert(d.hotel === d.hotelEighths / 4, 'hospitality follows its own 1/8 steps');
   assert(demandSatFactor(70) === 1 && demandSatFactor(45) === 0.5 && demandSatFactor(100) === 1.6 && demandSatFactor(0) === 0.2, 'factor curve');
 });
 
@@ -1459,6 +1459,153 @@ test('street demand: the city sends shoppers whether or not the venues exist; no
   cafe.servedToday = dailyCapOf(cafe);   // still open until 21:00, but sold out
   for (let i = 0; i < 20 && !g.commerce?.cafe?.short; i++) streetDemand(g, 12);
   assert(g.commerce?.cafe?.short, 'the only café sold out: street diners go unmet');
+});
+
+test('hospitality demand: zero to start, +1/8 per visitor draw (capped at 8/8), only ever lowered by guest satisfaction', () => {
+  const g = new Game('sandbox', 93);
+  g.tier = 2;
+  place(g, 'lobby', 0, 0, 100);
+  utilities(g, 76);
+  const eighths = () => computeDemand(g).hotelEighths;
+  assert(eighths() === 0 && computeDemand(g).hotel === 0, 'nothing to draw guests: zero');
+  place(g, 'cafe', 1, 0, 10);
+  assert(eighths() === 1, 'a café: 1/8');
+  place(g, 'office', 1, 10, 9);
+  assert(eighths() === 2, 'an office: 2/8');
+  place(g, 'shop', 1, 19, 8); place(g, 'restaurant', 1, 27, 12);
+  assert(eighths() === 4, 'a shop and a restaurant: 4/8');
+  place(g, 'ramp', -1, 0, 16);
+  assert(eighths() === 5, 'a parking ramp: 5/8');
+  place(g, 'meeting', 1, 39, 8);
+  assert(eighths() === 6, 'a meeting room: 6/8');
+  g.tier = 3;
+  assert(eighths() === 7, 'Tier 3: 7/8');
+  place(g, 'conference', 1, 47, 8);
+  assert(eighths() === 8, 'a conference room: 8/8');
+  place(g, 'ballroom', 1, 55, 20, 2);
+  assert(eighths() === 8, 'never more than 8/8');
+  assert(computeDemand(g).hotel === 2, 'full bar');
+  const room = place(g, 'hotel', 1, 75, 4);
+  room.sat = 95;
+  assert(computeDemand(g).hotel === 2, 'happy guests cannot push it past full');
+  room.sat = 45;
+  assert(Math.abs(computeDemand(g).hotel - 1) < 1e-9, 'unhappy guests halve it');
+});
+
+test('Bars & Gaming: tavern, country bar and event hall; 1/8 of workers, 1/2 of guests and 1/5 of residents want a bar', () => {
+  assert(ROOMS.tavern.group === 'bar' && ROOMS.tavern.w === 10 && ROOMS.countrybar.w === 14 && ROOMS.eventhall.group === 'bar', 'the bar group');
+  const g = new Game('sandbox', 95);
+  place(g, 'lobby', 0, 0, 60);
+  utilities(g, 0);
+  const office = place(g, 'office', 1, 0, 9), home = place(g, 'apartment', 1, 9, 12);
+  office.leased = home.leased = true;
+  spawnTenants(g, office); spawnTenants(g, home);
+  while (Math.floor(g.tick / TICKS_PER_DAY) % 7 !== 1 || g.minuteOfDay !== 60) g.step();   // a Tuesday, 01:00
+  const worker = g.agents.find((a) => a.kind === 'worker'), resident = g.agents.find((a) => a.kind === 'resident');
+  const share = (a, n = 1500) => { let k = 0; for (let i = 0; i < n; i++) { planDay(g, a); if (a.plan.some((p) => p.kinds?.includes('bar'))) k++; } return k / n; };
+  const w = share(worker), r = share(resident);
+  assert(w > 0.09 && w < 0.17, `about 1 in 8 workers (${w.toFixed(3)})`);
+  assert(r > 0.15 && r < 0.25, `about 1 in 5 residents (${r.toFixed(3)})`);
+  let gb = 0, gn = 0;
+  const room = place(g, 'twin', 1, 21, 6);
+  assert(room, 'hotel room placed');
+  for (let i = 0; i < 200; i++) {
+    const before = g.agents.length; spawnGuests(g, room);
+    for (const a of g.agents.slice(before)) { gn++; if (a.plan.some((p) => p.kinds?.includes('bar'))) gb++; }
+  }
+  assert(gn > 20 && gb / gn > 0.35 && gb / gn < 0.65, `about half of hotel guests (${gb}/${gn})`);
+});
+
+test('tower satisfaction below 60% halves demand; below 50% cuts it by 3/4 for two days', () => {
+  const g = new Game('sandbox', 97);
+  place(g, 'lobby', 0, 0, 60);
+  utilities(g, 0);
+  const home = place(g, 'apartment', 1, 0, 12);
+  home.leased = true; spawnTenants(g, home);
+  assert(g.population() > 0, 'people live here');
+  g.avgSat = 75; assert(computeDemand(g).cut === 1, 'happy tower: full demand');
+  g.avgSat = 55; assert(computeDemand(g).cut === 0.5, 'below 60%: halved');
+  const n0 = g.notifications.length;
+  g.avgSat = 45; assert(computeDemand(g).cut === 0.25, 'below 50%: cut by 3/4');
+  assert(g.notifications.slice(n0).some((n) => /cut by three quarters/.test(n.msg)), 'a warning');
+  g.avgSat = 80; g.tick += TICKS_PER_DAY;
+  assert(computeDemand(g).cut === 0.25, 'still cut a day later, even after recovering');
+  g.tick += TICKS_PER_DAY + 1;
+  assert(computeDemand(g).cut === 1, 'back to full after two days');
+});
+
+test('skills: none at Tier 1; Speed Queen, Networked Cameras and Car Pool at Tier 2 for 7,500 points each', () => {
+  assert(!SKILLS.some((k) => k.tier === 1) && SKILLS.filter((k) => k.tier === 2).length === 3 && SKILLS.every((k) => k.cost === 7500), 'three Tier 2 skills at 7,500');
+  const g = new Game('sandbox', 99);
+  place(g, 'lobby', 0, 0, 80);
+  utilities(g, 56);
+  for (let x = 0; x + 9 <= 45; x += 9) place(g, 'office', 1, x, 9).leased = true;
+  const hk = cleansPerDay(g), pt = patrolsPerNight(g), park = parkingDemand(g);
+  assert(park === 5, `five offices need five spaces (${park})`);
+  g.skills.speedqueen = true; g.skills.netcams = true; g.skills.carpool = true;
+  assert(cleansPerDay(g) === hk + 1, 'Speed Queen: one more clean per housekeeper');
+  assert(patrolsPerNight(g) === pt + 1, 'Networked Cameras: one more patrol per guard');
+  for (let x = 45; x + 9 <= 80; x += 9) place(g, 'office', 2, x - 45, 9).leased = true;
+  g.skills.carpool = false; const before = parkingDemand(g);
+  g.skills.carpool = true;
+  assert(parkingDemand(g) === Math.round(before * 0.9), `Car Pool: 10% less parking demand (${before} → ${parkingDemand(g)})`);
+});
+
+test('quarterly property tax (from Tier 2) is 0.5% of the tower value; 2 days in the red ends the game', () => {
+  const g = new Game('sandbox', 101);
+  place(g, 'lobby', 0, 0, 60);
+  utilities(g, 0);
+  place(g, 'office', 1, 0, 9);
+  const value = towerValue(g);
+  assert(value > 0, `the tower has a value (${value})`);
+  g.tier = 1; g.tick = 90 * TICKS_PER_DAY - 1; g.step();
+  assert(!g.taxDue, 'no tax at Tier 1');
+  g.tier = 2; g.tick = 180 * TICKS_PER_DAY - 1; g.step();
+  assert(g.taxDue && g.taxDue.amount === Math.round(value * 0.005), `tax bill of 0.5% at the end of a quarter (${g.taxDue?.amount})`);
+  assert(g.notifications.some((n) => n.taxDue), 'the bill pops up');
+  g.spend('taxes', g.taxDue.amount); g.taxDue = null;
+  g.money = -1000; checkSolvency(g);
+  assert(g.brokeSince != null && !g.gameOver, 'negative funds start the clock');
+  g.tick += TICKS_PER_DAY; checkSolvency(g);
+  assert(!g.gameOver, 'one day in: still in the game');
+  g.money = 500; checkSolvency(g);
+  assert(g.brokeSince == null, 'back above zero clears it');
+  g.money = -1; checkSolvency(g); g.tick += 2 * TICKS_PER_DAY; checkSolvency(g);
+  assert(g.gameOver && g.notifications.some((n) => n.gameOver), 'two days in the red: game over');
+  const t0 = g.tick; g.step();
+  assert(g.tick === t0, 'the simulation stops');
+});
+
+test('loans: from Tier 2, $100k or $200k over 6 or 12 months, higher rate on the short term, repaid weekly', () => {
+  const a = loanQuote(100000, 6), b = loanQuote(100000, 12);
+  assert(a.rate > b.rate, 'the 6-month loan has the higher rate');
+  assert(a.weeks === 26 && b.weeks === 51, `weekly payments: ${a.weeks} and ${b.weeks}`);
+  const g = new Game('sandbox', 103);
+  g.tier = 1;
+  assert(!takeLoan(g, 100000, 6).ok, 'no loans at Tier 1');
+  g.tier = 2;
+  const m0 = g.money;
+  assert(takeLoan(g, 200000, 6).ok && g.money === m0 + 200000, 'borrowed $200,000');
+  assert(!takeLoan(g, 200000, 12).ok, 'only one loan of each amount at a time');
+  assert(takeLoan(g, 100000, 12).ok && g.loans.length === 2, 'a different amount can run alongside');
+  assert(payOffLoan(g, 100000) && g.loans.length === 1 && g.loans[0].amount === 200000, 'pay off one loan by amount');
+  const loan = g.loans[0], q = loanQuote(200000, 6);
+  const paid0 = g.ledger.cur.loanpay || 0;
+  for (let i = 0; i < 7 * TICKS_PER_DAY; i++) g.step();
+  assert(loan.paymentsLeft === q.weeks - 1 && (g.ledger.cur.loanpay || 0) - paid0 === -q.weekly, `one weekly payment after a week (${loan.paymentsLeft} left)`);
+  assert(payOffLoan(g, 200000) && g.loans.length === 0, 'paid off early');
+  assert(Math.round(-(g.ledger.cur.loanpay)) === q.total + loanQuote(100000, 12).total, `repaid both loans in full`);
+  g.tier = 1; assert(taxEstimate(g) === null, 'no tax estimate before Tier 2');
+  g.tier = 2; const t = taxEstimate(g); assert(t && t.day % 90 === 0 && t.amount >= 0, 'next quarter tax estimate');
+});
+
+test('loans: Tier 3 adds $250k and $500k and a 24-month term (the cheapest rate) for every amount', () => {
+  const g = new Game('sandbox', 105);
+  g.tier = 2;
+  assert(!takeLoan(g, 500000, 12).ok && !takeLoan(g, 100000, 24).ok, 'not at Tier 2');
+  g.tier = 3;
+  assert(loanQuote(100000, 24).rate < loanQuote(100000, 12).rate, '24 months has the lowest rate');
+  assert(takeLoan(g, 500000, 24).ok && g.loans[0].weeks === Math.round(24 * 30 / 7), 'a $500,000 loan over 24 months');
 });
 
 log(failures ?`\n${failures} test(s) failed` : '\nall tests passed');

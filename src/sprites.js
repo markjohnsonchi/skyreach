@@ -1715,6 +1715,73 @@ const COMMERCE_ART = {
     if (o.lit) { k.F(px + 0.6, 13.5, 5.8, 0.25, '#ff9a3c'); k.glow(px + 3.5, 13.6, 3, 'rgba(255,150,60,0.3)'); }
   },
 
+  tavern(p, W, o) {
+    const k = kit(p), rnd = o.rnd;
+    shell(p, W, '#3a2418', { floor: '#2a1a10', wainscot: false, texture: false });
+    planks(k, 0, 3, W, 21.5, '#5a3a24', 2.2);
+    k.F(0, 15, W, 0.6, '#2a1a10');   // dado rail
+    // Back bar: mirror, shelves of bottles and a sign.
+    const bx = W * 0.38, bw = W * 0.58;
+    k.F(bx, 3.6, bw, 11, '#24160e'); k.F(bx + 0.6, 4.2, bw - 1.2, 9.8, k.lg(bx, 0, bx + bw, 0, [[0, '#4a5a66'], [0.5, '#7a8a96'], [1, '#4a5a66']]));
+    k.P([[bx + 2, 4.2], [bx + 5, 4.2], [bx + 3, 14], [bx + 1, 14]], 'rgba(255,255,255,0.12)');
+    k.rr(bx + bw / 2 - 9, 4.6, 18, 2.6, 0.4, '#1a120c'); k.text('THE TAVERN', bx + bw / 2, 5.95, 1.25, o.lit ? '#ffcf6b' : '#a8803a', '800');
+    for (const sy of [10.2, 14]) {
+      shelfBoard(k, bx + 0.6, sy, bw - 1.2, '#8a5a3a');
+      for (let x = bx + 1.2; x + 1 < bx + bw - 1; x += 1.5) bottle(k, x, sy, rnd.int(25, 34) / 10, rnd.pick(['#2f5d3a', '#6b3a1f', '#c9a227', '#7a1f2a', '#dfe6ea', '#3a5a8a']));
+    }
+    // Dartboard and a chalk scoreboard on the left wall.
+    const dx = 7, dy = 8;
+    k.ell(dx, dy, 3.4, 3.4, '#1a1a1a');
+    for (let i = 0; i < 20; i++) k.P([[dx, dy], [dx + Math.cos(i * 0.314) * 3, dy + Math.sin(i * 0.314) * 3], [dx + Math.cos((i + 1) * 0.314) * 3, dy + Math.sin((i + 1) * 0.314) * 3]], i % 2 ? '#efe2c0' : '#1f1f1f');
+    k.arc(dx, dy, 2, 0, 7, '#c8243c', 0.35); k.arc(dx, dy, 2.95, 0, 7, '#2f8a4a', 0.3); k.ell(dx, dy, 0.5, 0.5, '#c8243c');
+    k.rr(dx + 5, 4.6, 8, 6.4, 0.3, '#6b4a2b'); k.F(dx + 5.5, 5.1, 7, 5.4, '#24302b');
+    for (let i = 0; i < 4; i++) k.ln([[dx + 6.3, 6.2 + i * 1.2], [dx + 9 + (i % 2) * 2, 6.2 + i * 1.2]], 'rgba(244,241,230,0.7)', 0.14);
+    // A small round table with stools.
+    k.ell(10, 18.6, 4.4, 0.8, '#6b3a1f'); k.F(9.6, 19.2, 0.8, 5, '#4a2a16'); k.ell(10, 24.3, 2.4, 0.3, '#3a2010');
+    for (const [mx, c] of [[8, '#e8b13a'], [11.5, '#3a1a0a']]) { k.rr(mx, 16.6, 1.3, 2, 0.2, 'rgba(220,235,245,0.55)'); k.F(mx + 0.1, 17.1, 1.1, 1.4, c); k.F(mx + 0.1, 16.8, 1.1, 0.4, '#fff8e8'); }
+    stool(k, 4.5, '#7a2a1f'); stool(k, 15.5, '#7a2a1f');
+    // The bar: brass foot rail, beer taps and pints.
+    const cx = W * 0.4, cw = W * 0.56;
+    counterRich(k, cx, cw, '#6b3a1f', '#9a6a3a', 15.6);
+    k.F(cx, 22.6, cw, 0.4, '#c9a227');
+    for (let i = 0; i < 4; i++) { const tx = cx + 3 + i * 2.2; k.F(tx, 12.4, 0.5, 3.2, '#d9b45a'); k.rr(tx - 0.35, 11.4, 1.2, 1.4, 0.3, rnd.pick(['#7a1f2a', '#1d3557', '#2f5d3a', '#c9a227'])); }
+    for (let x = cx + 14; x + 1.4 < cx + cw - 1; x += 4.2) { k.rr(x, 13.4, 1.4, 2.2, 0.2, 'rgba(220,235,245,0.55)'); k.F(x + 0.1, 13.9, 1.2, 1.6, rnd.pick(['#e8b13a', '#3a1a0a', '#c96a1f'])); k.F(x + 0.1, 13.6, 1.2, 0.4, '#fff8e8'); }
+    for (let x = cx + 3; x < cx + cw; x += 6) stool(k, x, '#7a2a1f');
+    pendant2(k, 10, 4.5, '#2f3a2a', o.lit); pendant2(k, W * 0.6, 2.5, '#2f3a2a', o.lit); pendant2(k, W * 0.85, 2.5, '#2f3a2a', o.lit);
+  },
+
+  countrybar(p, W, o) {
+    const k = kit(p), rnd = o.rnd;
+    shell(p, W, '#5a3a22', { floor: '#3a2614', wainscot: false, texture: false });
+    planks(k, 0, 3, W, 21.5, '#7a5230', 2.6);
+    // String lights across the ceiling.
+    for (let x = 1; x < W; x += 3.2) { const sag = 3.4 + Math.sin((x / W) * Math.PI * 3) * 0.8; k.ell(x, sag, 0.45, 0.55, o.lit ? rnd.pick(['#ffe08a', '#ff9a6b', '#8ad1ff', '#ffd23f']) : '#8a7a5a'); if (o.lit) k.glow(x, sag, 1.6, 'rgba(255,220,140,0.25)'); }
+    // Neon "RODEO" sign with a horseshoe.
+    const nx = W * 0.2;
+    k.rr(nx - 10, 5.4, 20, 5.2, 0.6, '#1e140c');
+    k.text('RODEO', nx, 8, 2.4, o.lit ? '#ff5ea8' : '#8a3a5a', '900');
+    if (o.lit) k.glow(nx, 8, 9, 'rgba(255,94,168,0.22)');
+    k.arc(nx + 12.5, 8, 1.6, Math.PI * 0.15, Math.PI * 1.85, o.lit ? '#ffe066' : '#8a7a3a', 0.45);
+    // Bar along the left: bottles on a shelf, taps, stools.
+    const bw = W * 0.4;
+    shelfBoard(k, 2, 13.2, bw - 4, '#a87a4a');
+    for (let x = 2.6; x + 1 < bw - 2; x += 1.6) bottle(k, x, 13.2, rnd.int(26, 34) / 10, rnd.pick(['#6b3a1f', '#c9a227', '#2f5d3a', '#7a1f2a', '#dfe6ea']));
+    counterRich(k, 1.5, bw, '#6b3a1f', '#b07a40', 15.6);
+    for (let i = 0; i < 3; i++) { const tx = 4 + i * 2.4; k.F(tx, 12.6, 0.5, 3, '#d9b45a'); k.rr(tx - 0.35, 11.6, 1.2, 1.3, 0.3, rnd.pick(['#7a1f2a', '#c9a227', '#2f5d3a'])); }
+    for (let x = 12; x + 1.4 < bw - 1; x += 4.6) { k.rr(x, 13.6, 1.4, 2, 0.2, 'rgba(220,235,245,0.55)'); k.F(x + 0.1, 14.1, 1.2, 1.4, '#e8b13a'); }
+    for (let x = 4; x < bw; x += 5.5) stool(k, x, '#8a2a1f', '#2b1a10');
+    // Hay bales between the bar and the ring.
+    const hx = bw + 2;
+    for (const [x, y] of [[hx, 20.6], [hx + 4.6, 20.6], [hx + 2.3, 16.8]]) { k.rr(x, y, 4.4, 3.8, 0.6, k.lg(0, y, 0, y + 3.8, [[0, '#e8c86a'], [1, '#b8923a']])); k.ln([[x + 1.3, y], [x + 1.3, y + 3.8]], '#8a6a2a', 0.18); k.ln([[x + 3.1, y], [x + 3.1, y + 3.8]], '#8a6a2a', 0.18); }
+    // The bull-riding ring: a padded mat and a low rail fence (the bull itself is animated by the renderer).
+    const rx = W * 0.56, rw = W - rx - 2, rcx = rx + rw / 2;
+    k.ell(rcx, 23.6, rw / 2, 1.6, k.lg(rx, 0, rx + rw, 0, [[0, '#a8231e'], [0.5, '#d83a2e'], [1, '#a8231e']]));
+    k.ell(rcx, 23.4, rw / 2 - 2.5, 1, '#c22f26');
+    for (const fx of [rx, rx + rw - 0.6]) { k.F(fx, 18.4, 0.6, 6, '#6b4220'); }
+    k.F(rx, 19, rw, 0.5, '#8a5a2a'); k.F(rx, 21.2, rw, 0.5, '#8a5a2a');
+    k.rr(rx + 1, 9.6, 12, 3.2, 0.4, '#1e140c'); k.text('RIDE THE BULL', rx + 7, 11.2, 1.15, o.lit ? '#ffe066' : '#9a8a4a', '800');
+  },
+
   juicebar(p, W, o) {
     const k = kit(p), rnd = o.rnd;
     shell(p, W, '#e6f5d8', { floor: '#2f6f3a', wainscot: false, texture: false });

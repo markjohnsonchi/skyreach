@@ -408,6 +408,18 @@ export function floorBehindShaft(game, s, lo = s.floor, hi = s.top) {
 // the per-tile price across the current width for drag-built lobbies and floors. Blank floor (which demolished
 // rooms leave behind for free) and pre-built rooms return nothing.
 export const SALVAGE_RATE = 0.6;
+// What the tower is worth for property tax: what every room cost to build (today's price for pre-built or
+// older rooms that never recorded one), plus the land bought.
+export function towerValue(game) {
+  let v = 0;
+  for (const e of game.entities.values()) {
+    const def = ROOMS[e.type];
+    if (!def || e.damaged || e.type === 'floorpanel') continue;
+    v += def.drag === 'h' ? buildCost(e.type, e.w, e.floor, topOf(e)) : e.paid ?? buildCost(e.type, e.w, e.floor, topOf(e));
+  }
+  for (let i = 0; i < (game.lotExpansions || 0); i++) v += LAND.cost + LAND.costStep * i;
+  return Math.round(v);
+}
 export function demolishRefund(game, ent, tile = false) {
   const def = ROOMS[ent.type];
   if (!def || ent.free || ent.type === 'floorpanel') return 0;

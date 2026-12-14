@@ -13,7 +13,27 @@ export const DIFFICULTY = {
   standard: { label: 'Standard', money: 2_500_000, sat: 0, disasters: true, perks: ['Bomb threats at most every 3 years'] },
   hard: { label: 'Hard', money: 1_500_000, sat: 0, disasters: true, perks: ['Bomb threats at most every 2 years'] },
 };
-export const MONTH_DAYS = 30;        // game days per month (finance ledger)
+export const MONTH_DAYS = 30;
+// Property tax: from Tier 2 on, due at the end of every quarter (three months), 0.5% of the tower's value.
+// Negative funds must be fixed within GRACE_DAYS or the city takes the tower over (game over).
+export const TAX = { rate: 0.005, everyDays: 90, fromTier: 2 };
+export const GRACE_DAYS = 2;
+// Loans (from Tier 2): borrow a lump sum, repay principal + interest in equal weekly payments. The shorter
+// the term, the higher the annual rate. Tier 3 adds bigger loans and a 24-month term for all. Several loans may run
+// at once, but only one of each amount.
+export const LOANS = {
+  fromTier: 2,
+  amounts: [{ amount: 100000, tier: 2 }, { amount: 200000, tier: 2 }, { amount: 250000, tier: 3 }, { amount: 500000, tier: 3 }],
+  terms: [{ months: 6, rate: 0.12, tier: 2 }, { months: 12, rate: 0.08, tier: 2 }, { months: 24, rate: 0.06, tier: 3 }],
+};
+export const loanAmounts = (tier) => LOANS.amounts.filter((a) => a.tier <= tier).map((a) => a.amount);
+export const loanTerms = (tier) => LOANS.terms.filter((t) => t.tier <= tier);
+export function loanQuote(amount, months) {
+  const t = LOANS.terms.find((x) => x.months === months);
+  const interest = Math.round(amount * t.rate * (months / 12));
+  const weeks = Math.round((months * MONTH_DAYS) / 7);
+  return { amount, months, rate: t.rate, interest, total: amount + interest, weeks, weekly: Math.round((amount + interest) / weeks) };
+}        // game days per month (finance ledger)
 export const BASE_TPS = 8;          // sim timing unit: durations are written as seconds × BASE_TPS
 export const CLOCK_TPS = 6;         // ticks per real second at 1x (game clock pace; 75% of BASE_TPS)
 export const SPEEDS = [0, 1, 2, 4, 8];
@@ -210,7 +230,12 @@ export const ROOMS = {
                  desc: 'Tellers, a vault and an ATM. Busy over lunch with office workers and on weekdays with visitors; earns a fee per customer.' },
   printshop:   { name: 'Print & Copy', cat: 'Commerce', w: 10, cost: 55000, tier: 1, kind: 'commercial', spend: 14, capacity: 10, open: [8, 20], visitRate: 0.045, upkeep: 220, power: 6, color: '#2f6fe4',
                  desc: 'Copiers, wide-format printing and a service counter. Office workers drop in during the day.' },
-  eventhall:   { name: 'Event Hall', cat: 'Commerce', w: 20, floors: 2, cost: 300000, tier: 3, kind: 'commercial', noisy: true, spend: 35, capacity: 40, open: [18, 23], visitRate: 0.12, upkeep: 900, power: 10, color: '#c45bb5',
+  // Bars & Gaming: evening venues for workers after their shift, residents and hotel guests.
+  tavern:      { name: 'Tavern', cat: 'Commerce', group: 'bar', groupName: 'Bars & Gaming', w: 10, cost: 80000, tier: 1, kind: 'commercial', spend: 18, capacity: 16, open: [15, 24], visitRate: 0.04, upkeep: 300, power: 5, color: '#9a6a3a',
+                 desc: 'Dark wood, brass taps and a dartboard. Fills up when the offices let out.' },
+  countrybar:  { name: 'Country Bar', cat: 'Commerce', group: 'bar', variantOf: 'tavern', w: 14, cost: 110000, tier: 2, kind: 'commercial', noisy: true, spend: 24, capacity: 24, open: [17, 24], visitRate: 0.05, upkeep: 500, power: 8, color: '#c2873f',
+                 desc: 'Boots, neon and a mechanical bull. Loud: upsets homes and hotels one floor above and below.' },
+  eventhall:   { name: 'Event Hall', cat: 'Commerce', group: 'bar', variantOf: 'tavern', w: 20, floors: 2, cost: 300000, tier: 3, kind: 'commercial', noisy: true, spend: 35, capacity: 40, open: [18, 23], visitRate: 0.12, upkeep: 900, power: 10, color: '#c45bb5',
                  desc: 'Double-height hall (2 floors). Evening events draw big outside crowds. Loud: upsets homes and hotels one floor above and below.' },
   ramp:        { name: 'Parking Ramp', cat: 'Services', w: 16, cost: 120000, tier: 2, kind: 'ramp', placement: 'basement', upkeep: 80, power: 0.4, color: '#a39a86',
                  desc: 'Driveway down from the street. The first ramp costs $120,000; each additional ramp costs half that. The first ramp goes on floor −1. A ramp directly under another ramp opens its whole level: other ramps there, linked by Parking Spaces, give access too and can lead further down. Parking Spaces only work when linked into this network.' },
@@ -223,7 +248,7 @@ export const ROOMS = {
   housekeeping:{ name: 'Housekeeping', cat: 'Services', w: 10, cost: 80000, tier: 1, kind: 'housekeeping', staff: 2, maxStaff: 6, hireCost: 8000, staffWage: 90, upkeep: 120, power: 1, color: '#9fd3c7',
                  desc: 'Starts with 2 housekeepers (hire up to 6). Each cleans up to 10 rooms a day, working alongside the others: every occupied office, shop, café, restaurant, home and restroom nightly (22:00–08:00), and hotel rooms after checkout (10:00–18:00).' },
   security:    { name: 'Security Office', cat: 'Services', w: 12, cost: 55000, tier: 2, kind: 'security', staff: 2, maxStaff: 6, hireCost: 8000, staffWage: 90, upkeep: 120, power: 1.5, color: '#5d7896',
-                 desc: 'Starts with 2 officers (hire up to 6). Every leased space needs a security patrol each night (22:00–06:00); each officer covers 32. Hiring the first extra officer adds two more CCTV monitors. Officers also rush to fires. Needed for Tier 3.' },
+                 desc: 'Starts with 2 officers (hire up to 6). Every leased space needs a security patrol each night (22:00–06:00); each officer covers 30. Hiring the first extra officer adds two more CCTV monitors. Officers also rush to fires. Needed for Tier 3.' },
   clinic:      { name: 'Medical Clinic', cat: 'Services', w: 18, maxUpgrades: 1, cost: 200000, tier: 3, kind: 'clinic', upkeep: 500, power: 3, color: '#e7eef5',
                  desc: 'Covers medical needs for 1,000 people. Demand appears past 800 population. Upgrade once (half the build cost) for +50% capacity and a second patient bay.' },
   recycling:   { name: 'Recycling Center', cat: 'Services', w: 18, floors: 2, maxUpgrades: 2, cost: 220000, tier: 3, kind: 'recycling', placement: 'basement', truckAccess: true, upkeep: 350, power: 4, color: '#6f9a6a',
@@ -265,7 +290,21 @@ export const needsNightlyClean = (e) => {
 };
 
 // Nightly security patrols: every leased space gets one visit between 22:00 and 06:00.
-export const SECURITY = { perNight: 32, nightStart: 22, nightEnd: 6, penalty: 20 };
+export const SECURITY = { perNight: 30, nightStart: 22, nightEnd: 6, penalty: 20 };
+
+// Skills: tower-wide upgrades bought with skill points from the Skills menu (none at Tier 1).
+export const SKILLS = [
+  { id: 'speedqueen', name: 'Speed Queen', tier: 2, cost: 7500, icon: 'washer',
+    desc: 'This upgrade to the washers and dryers lets each housekeeper in the tower clean one additional unit per day.' },
+  { id: 'netcams', name: 'Networked Cameras', tier: 2, cost: 7500, icon: 'camera',
+    desc: 'This security upgrade lets every guard in the tower patrol one additional unit per night.' },
+  { id: 'carpool', name: 'Car Pool', tier: 2, cost: 7500, icon: 'car',
+    desc: 'This upgrade permanently reduces all tower parking demand by 10%.' },
+];
+export const hasSkill = (game, id) => !!game?.skills?.[id];
+export const cleansPerDay = (game) => HOUSEKEEPING.perDay + (hasSkill(game, 'speedqueen') ? 1 : 0);
+export const patrolsPerNight = (game) => SECURITY.perNight + (hasSkill(game, 'netcams') ? 1 : 0);
+export const CARPOOL_CUT = 0.1;
 export const needsPatrol = (e) => !!e.leased && ['office', 'residential', 'datacenter', 'hotel'].includes(ROOMS[e.type]?.kind);
 
 // Utility upgrades: up to four, each costing 50% of the room's original price for +50% of its original capacity.
@@ -312,20 +351,34 @@ export const isCarvable = (t) => ROOMS[t]?.kind === 'lobby' || ROOMS[t]?.kind ==
 export const DECOR_RANGE = 20;   // units either side of a decorative floor panel
 export const DECOR_BONUS = 6;    // satisfaction for rooms in range (and +15% trade for shops)
 
-export const COMMERCE_GROUPS = ['cafe', 'shop', 'restaurant'];
+export const COMMERCE_GROUPS = ['cafe', 'shop', 'restaurant', 'bar'];
 // Every shop, café and restaurant serves at most 8 customers per unit of width a day. When a category sells
 // out and sims are still asking for it, the whole tower loses 5 satisfaction until a day passes with
 // demand fully met.
-export const COMMERCE = { perTile: 8, penalty: 5, labels: { cafe: 'Cafés & Quick Eats', shop: 'Shops', restaurant: 'Restaurants' } };
+export const COMMERCE = { perTile: 8, penalty: 5, labels: { cafe: 'Cafés & Quick Eats', shop: 'Shops', restaurant: 'Restaurants', bar: 'Bars & Gaming' } };
 // Street demand: shoppers and diners the city sends each day whether or not the tower has the venues for them.
 // Daily total = (base + perPop × population) × Retail demand × metro, split across the three categories and
 // spread over each category's busy hours.
-export const STREET = { base: 6, perPop: 0.08, metro: 1.5, split: { cafe: 0.45, shop: 0.3, restaurant: 0.25 } };
+export const STREET = { base: 6, perPop: 0.08, metro: 1.5, split: { cafe: 0.4, shop: 0.25, restaurant: 0.2, bar: 0.15 } };
 export function streetWeight(group, h) {
   if (group === 'cafe') return h >= 7 && h < 10 ? 0.6 : h >= 11 && h < 14 ? 1 : h >= 14 && h < 18 ? 0.4 : h >= 18 && h < 21 ? 0.3 : 0;
   if (group === 'shop') return h >= 16 && h < 19 ? 1 : h >= 10 && h < 20 ? 0.5 : 0;
+  if (group === 'bar') return h >= 19 ? 1 : h >= 16 ? 0.4 : 0;   // bars: after work, busiest late
   return h >= 18 && h < 22 ? 1 : h >= 11 && h < 14 ? 0.5 : 0;   // restaurants: dinner, and a lighter lunch
 }
+// Hospitality demand starts at zero and builds 1/8 at a time with what the tower offers visitors
+// (capped at 8/8). Each test takes the set of room types built (undamaged) and the tier.
+export const HOTEL_DRAWS = [
+  ['A café or quick eats', (b) => b.group.has('cafe')],
+  ['A shop', (b) => b.group.has('shop')],
+  ['A restaurant', (b) => b.group.has('restaurant')],
+  ['An office', (b) => b.kind.has('office')],
+  ['Parking, a shuttle stop or the metro', (b) => b.type.has('ramp') || b.type.has('shuttle') || b.type.has('metro')],
+  ['A conference room or event hall', (b) => b.type.has('conference') || b.type.has('eventhall')],
+  ['A meeting room', (b) => b.type.has('meeting')],
+  ['A ballroom', (b) => b.type.has('ballroom')],
+  ['Tier 3 reached', (b, tier) => tier >= 3],
+];
 export const dailyCapOf = (e) => (ROOMS[e.type]?.kind === 'commercial' && !ROOMS[e.type].landmark ? ROOMS[e.type].w * COMMERCE.perTile : Infinity);
 export const soldOut = (e) => (e.servedToday || 0) >= dailyCapOf(e);
 export const groupOf = (type) => ROOMS[type]?.group || type;

@@ -1,5 +1,5 @@
 // People: daily plans, trips through the building, staff jobs and what happens when they arrive.
-import { BASE_TPS, STALL_W, stallsOf, TICKS_PER_DAY, WALK_SPEED, STAIR_TICKS, ESCALATOR_TICKS, WAIT_STRESS_AFTER, ROOMS, isShaft, groupOf, HOUSEKEEPING, SECURITY, MAINTENANCE, COMMERCE, COMMERCE_GROUPS, soldOut } from './config.js';
+import { BASE_TPS, STALL_W, stallsOf, TICKS_PER_DAY, WALK_SPEED, STAIR_TICKS, ESCALATOR_TICKS, WAIT_STRESS_AFTER, ROOMS, isShaft, groupOf, HOUSEKEEPING, SECURITY, MAINTENANCE, cleansPerDay, patrolsPerNight, COMMERCE, COMMERCE_GROUPS, soldOut } from './config.js';
 import { findRoute, enqueue, shaftUsable, invalidateRoutes } from './transit.js';
 import { bombFound } from './events.js';
 import { lobbyExtent } from './world.js';
@@ -10,10 +10,12 @@ export const STAFF_KINDS = { maintenance: 'mechanic', housekeeping: 'housekeeper
 const JOB_FOR = { repair: 'mechanic', maint: 'mechanic', clean: 'housekeeper', fire: 'security', patrol: 'security', bomb: 'security' };
 const isStaff = (a) => a.kind === 'mechanic' || a.kind === 'housekeeper' || a.kind === 'security';
 // Evening outings on top of the daily meal and shop trip (those are planned separately).
-const EVENING = ['restaurant', 'eventhall', 'garden', 'spire'];
+const EVENING = ['restaurant', 'garden', 'spire'];
 // Every sim in the tower eats one meal a day at a café or quick-eats counter, and a quarter also want a shop.
 export const MEAL_KINDS = ['cafe'];
 export const SHOP_SHARE = 0.25;
+// Bars & Gaming: 1 in 8 office workers after their shift, half of all hotel guests, 1 in 5 residents.
+export const BAR_SHARE = { worker: 1 / 8, guest: 1 / 2, resident: 1 / 5 };
 
 // Stress with a cause, so the inspector can say *why* tenants are unhappy.
 export function addStress(a, amt, cause) {
@@ -556,7 +558,11 @@ export function planDay(game, a) {
       if (r.chance(0.12)) p.push({ at: base + r.int(600, 960), act: 'visit', kinds: ['bank', 'printshop'] });   // an errand during the working day
       const late = r.chance(0.15);
       if (late) p.push({ at: base + r.int(1080, 1140), act: 'visit', kinds: ['restaurant'] });
-      p.push({ at: base + (flex ? r.int(900, 1260) : late ? r.int(1200, 1320) : r.int(1005, 1110)), act: 'leave' });
+      const off = base + (flex ? r.int(900, 1260) : late ? r.int(1200, 1320) : r.int(1005, 1110));
+      if (r.chance(BAR_SHARE.worker)) {   // a drink after the shift, then home
+        p.push({ at: off, act: 'visit', kinds: ['bar'] });
+        p.push({ at: off + r.int(60, 120), act: 'leave' });
+      } else p.push({ at: off, act: 'leave' });
     }
   } else if (a.kind === 'resident') {
     if (r.chance(weekday ? 0.75 : 0.45)) {
@@ -566,6 +572,7 @@ export function planDay(game, a) {
       p.push({ at: base + (weekday ? r.int(840, 1140) : out + r.int(120, 360)), act: 'goto' });
     } else p.push({ at: base + r.int(690, 810), act: 'visit', kinds: MEAL_KINDS });                // home all day: lunch downstairs
     if (r.chance(SHOP_SHARE)) p.push({ at: base + r.int(1150, 1170), act: 'visit', kinds: ['shop'] });  // a shop before closing
+    if (r.chance(BAR_SHARE.resident)) p.push({ at: base + r.int(1200, 1320), act: 'visit', kinds: ['bar'] });   // a night out downstairs
     if (r.chance(weekday ? 0.3 : 0.5)) p.push({ at: base + r.int(1080, 1290), act: 'visit', kinds: EVENING });
   } else return;
   p.sort((x, y) => x.at - y.at);
@@ -593,7 +600,8 @@ export function spawnGuests(game, room) {
   for (let i = 0; i < n; i++) {
     const a = spawnAgent(game, 'guest', room.id);
     a.plan = [{ at: game.tick + r.int(0, 60), act: 'checkin' }];   // the front desk first, then the room
-    if (r.chance(0.45)) schedule(a, { at: Math.max(game.tick + 90, base + r.int(1140, 1290)), act: 'visit', kinds: ['restaurant', 'eventhall'] });
+    if (r.chance(0.45)) schedule(a, { at: Math.max(game.tick + 90, base + r.int(1140, 1290)), act: 'visit', kinds: ['restaurant'] });
+    if (r.chance(BAR_SHARE.guest)) schedule(a, { at: Math.max(game.tick + 100, base + r.int(1200, 1350)), act: 'visit', kinds: ['bar'] });
     if (r.chance(SHOP_SHARE)) schedule(a, { at: Math.max(game.tick + 75, base + r.int(1110, 1170)), act: 'visit', kinds: ['shop'] });
     const out = base + TICKS_PER_DAY + r.int(390, 660);
     schedule(a, { at: Math.max(base + TICKS_PER_DAY + 380, out - r.int(45, 70)), act: 'visit', kinds: MEAL_KINDS });   // breakfast before checkout
@@ -685,7 +693,7 @@ function takeJob(game, a, now) {
     if (!night && (hour < H.dayStart || hour >= H.dayEnd)) return;
     const workday = hour >= H.nightStart ? day : day - 1;
     if (a.shift !== workday) { a.shift = workday; a.cleaned = 0; }
-    if (a.cleaned >= H.perDay) return;
+    if (a.cleaned >= cleansPerDay(game)) return;
     // Housekeeping can't clean without water at its base.
     if (game.entities.get(a.homeId)?.watered === false) return;
   }
@@ -703,7 +711,7 @@ function takeJob(game, a, now) {
     const night = hour >= SECURITY.nightStart || hour < SECURITY.nightEnd;
     const round = hour >= SECURITY.nightStart ? day : day - 1;
     if (a.round !== round) { a.round = round; a.patrols = 0; }
-    if (!night || a.patrols >= SECURITY.perNight) want = want.filter((t) => t !== 'patrol');
+    if (!night || a.patrols >= patrolsPerNight(game)) want = want.filter((t) => t !== 'patrol');
   }
   // Every free staff member takes their own job, so a whole team works in parallel. Jobs that just
   // proved unreachable cool off for a while instead of blocking everyone who would try them first.

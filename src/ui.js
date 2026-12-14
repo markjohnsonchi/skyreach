@@ -1,8 +1,31 @@
 // DOM user interface: top bar, build palette, inspector, side cards, toasts and modals.
 const MONTH_NAMES_FULL = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-import { dailyCapOf, solarOutput, BIFACIAL, landStep, CLOCK_TPS, FLIPPABLE, SKY_LOBBY_FLOORS, isSkyLobbyFloor, TIER2_CATEGORIES, TIER_GIFTS, DIFFICULTY, MAIL, MONTH_DAYS, ROOMS, CATEGORIES, TIERS, RENT_LEVELS, SPEEDS, POWER, MAX_CARS, SKY_LOBBY_EVERY, SERVICES, MAX_TIER, MAX_SPEED_LV, SPEED_UPGRADE_RATE, ROUTING, LAND, PARKING_FEES, UTILITY_UPGRADE, utilMult, utilLevel, shuttleLevel, shuttleCutAt, EXTEND_COST, HOUSEKEEPING, needsNightlyClean, SECURITY, needsPatrol, MAINTENANCE, needsMaintenance, RECEPTION, DECOR_RANGE, DECOR_BONUS, isShaft, stallsOf } from './config.js';
+import { LOANS, loanQuote, loanAmounts, loanTerms, TAX, GRACE_DAYS, SKILLS, hasSkill, cleansPerDay, patrolsPerNight, dailyCapOf, solarOutput, BIFACIAL, landStep, CLOCK_TPS, FLIPPABLE, SKY_LOBBY_FLOORS, isSkyLobbyFloor, TIER2_CATEGORIES, TIER_GIFTS, DIFFICULTY, MAIL, MONTH_DAYS, ROOMS, CATEGORIES, TIERS, RENT_LEVELS, SPEEDS, POWER, MAX_CARS, SKY_LOBBY_EVERY, SERVICES, MAX_TIER, MAX_SPEED_LV, SPEED_UPGRADE_RATE, ROUTING, LAND, PARKING_FEES, UTILITY_UPGRADE, utilMult, utilLevel, shuttleLevel, shuttleCutAt, EXTEND_COST, HOUSEKEEPING, needsNightlyClean, SECURITY, needsPatrol, MAINTENANCE, needsMaintenance, RECEPTION, DECOR_RANGE, DECOR_BONUS, isShaft, stallsOf } from './config.js';
 import { SCENARIOS } from './scenarios.js';
-import { tierProgress, solarExposed, decorNear, receptionStatus, mailStatus, mailAssignments, hotelBoost } from './economy.js';
+import { takeLoan, payOffLoan, taxEstimate, tierProgress, solarExposed, decorNear, receptionStatus, mailStatus, mailAssignments, hotelBoost } from './economy.js';
+import { randomTowerName } from './game.js';
+
+// The tower's own crest for the Finances tab: a gold skyscraper with lit windows.
+const TOWER_LOGO = '<svg class="bank-logo" viewBox="0 0 64 56" width="58" height="51" aria-hidden="true"><defs><linearGradient id="tw-g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff1a6"/><stop offset="1" stop-color="#c9952a"/></linearGradient></defs>'
+  + '<path d="M32 1 L33 9 L31 9 Z" fill="url(#tw-g)"/><rect x="24" y="9" width="16" height="43" rx="1" fill="url(#tw-g)"/><rect x="14" y="22" width="10" height="30" fill="#b9862a"/><rect x="40" y="18" width="10" height="34" fill="#b9862a"/>'
+  + '<g fill="#1b2334">' + [13, 19, 25, 31, 37, 43].map((y) => `<rect x="27" y="${y}" width="3" height="3"/><rect x="34" y="${y}" width="3" height="3"/>`).join('')
+  + [26, 32, 38, 44].map((y) => `<rect x="17" y="${y}" width="4" height="2.5"/>`).join('') + [22, 28, 34, 40, 46].map((y) => `<rect x="43" y="${y}" width="4" height="2.5"/>`).join('') + '</g>'
+  + '<rect x="6" y="52" width="52" height="3" rx="1" fill="#c9952a"/></svg>';
+
+// Sky City National Bank: a little classical bank front for the Loans tab.
+const BANK_LOGO = '<svg class="bank-logo" viewBox="0 0 64 56" width="58" height="51" aria-hidden="true"><defs><linearGradient id="bk-g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff1a6"/><stop offset="1" stop-color="#c9952a"/></linearGradient></defs>'
+  + '<path d="M32 3 L61 17 L3 17 Z" fill="url(#bk-g)"/><circle cx="32" cy="12" r="3" fill="#1b2334"/><path d="M30.6 12h2.8M32 10.4v3.2" stroke="#ffd36b" stroke-width="0.9"/>'
+  + '<rect x="5" y="18" width="54" height="4" fill="url(#bk-g)"/>'
+  + '<g fill="#e9eef6">' + [9, 19, 29, 39, 49].map((x) => `<rect x="${x}" y="23" width="6" height="21" rx="1"/>`).join('') + '</g>'
+  + '<g fill="#b9c6d8">' + [9, 19, 29, 39, 49].map((x) => `<rect x="${x + 4}" y="23" width="2" height="21"/>`).join('') + '</g>'
+  + '<rect x="5" y="44" width="54" height="4" fill="url(#bk-g)"/><rect x="2" y="48" width="60" height="4" rx="1" fill="#c9952a"/></svg>';
+
+// Small line icons for the skill tiles.
+const SKILL_ICONS = {
+  washer: '<svg viewBox="0 0 32 32" width="34" height="34"><rect x="5" y="3" width="22" height="26" rx="3" fill="#dfe8f2"/><rect x="5" y="3" width="22" height="6" rx="3" fill="#b9c8d8"/><circle cx="10" cy="6" r="1.2" fill="#5fd3c0"/><circle cx="14" cy="6" r="1.2" fill="#ffd36b"/><circle cx="16" cy="18" r="7.5" fill="#5a6b80"/><circle cx="16" cy="18" r="5.5" fill="#8fd3f0"/><path d="M11 19c2-2 4 2 6 0s3-1 4 0" stroke="#fff" stroke-width="1.4" fill="none"/></svg>',
+  camera: '<svg viewBox="0 0 32 32" width="34" height="34"><rect x="4" y="5" width="3" height="10" fill="#8a96a8"/><path d="M7 8l16-3 3 7-16 3z" fill="#dfe8f2"/><circle cx="24" cy="10" r="2.4" fill="#1d3557"/><circle cx="24" cy="10" r="1" fill="#7fb3ff"/><circle cx="11" cy="10" r="1" fill="#ff3b30"/><path d="M9 22h14M12 26h8" stroke="#7fb3ff" stroke-width="1.6" stroke-linecap="round"/><circle cx="16" cy="22" r="1.4" fill="#7fb3ff"/></svg>',
+  car: '<svg viewBox="0 0 32 32" width="34" height="34"><path d="M5 19l3-7h16l3 7v5H5z" fill="#2fb57a"/><path d="M10 13h12l2 5H8z" fill="#cfeee0"/><circle cx="10" cy="24" r="3" fill="#2b2f3a"/><circle cx="22" cy="24" r="3" fill="#2b2f3a"/><circle cx="12" cy="9" r="2" fill="#ffd36b"/><circle cx="16" cy="8" r="2" fill="#e8893f"/><circle cx="20" cy="9" r="2" fill="#a874e6"/></svg>',
+};
 
 // Demand gauge bars: [demand key, full name, label].
 const DEMAND_BARS = [['residential', 'Residential', 'Res'], ['office', 'Commercial', 'Com'], ['retail', 'Retail', 'Ret'], ['hotel', 'Hospitality', 'Hosp']];
@@ -63,15 +86,31 @@ export class UI {
     this.buildSpeed();
     this.buildOverlay();
     $('#btn-finance').onclick = () => this.showFinance();
+    $('#btn-skills').onclick = () => this.showSkills();
     $('#btn-log').onclick = () => this.showLog();
     $('#btn-menu').onclick = () => this.showPauseMenu();
     document.addEventListener('pointerdown', (e) => { if (!e.target.closest?.('#ctxmenu') && e.target.id !== 'view') this.closeContextMenu(); });
-    $('#modal').addEventListener('click', (e) => { if (e.target.id === 'modal' && this.app.game) this.closeModal(); });
+    $('#modal').addEventListener('click', (e) => { if (e.target.id === 'modal' && this.app.game && !this.app.game.taxDue && !this.app.game.gameOver) this.closeModal(); });
     this.bindNowPlaying();
     this.bindDemand();
+    this.bindTowerName();
   }
 
   // Floating music player (bottom right): song name, mute and next.
+  // The tower's name in the top bar's centre box: click to rename (Enter or clicking away saves, Esc cancels).
+  bindTowerName() {
+    const nm = $('#s-name');
+    if (!nm) return;
+    const commit = () => { const g = this.game; if (!g) return; const v = nm.value.trim().slice(0, 28); if (v) g.towerName = v; nm.value = g.towerName; };
+    nm.addEventListener('change', commit);
+    nm.addEventListener('blur', commit);
+    nm.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') nm.blur();
+      if (e.key === 'Escape') { nm.value = this.game?.towerName || ''; nm.blur(); }
+      e.stopPropagation();
+    });
+  }
+
   // Demand gauge, far left of the bottom bar: one 8-step bar per sector.
   bindDemand() {
     const el = $('#demand');
@@ -87,7 +126,9 @@ export class UI {
       const v = d[k] ?? 0, lv = Math.max(0, Math.min(8, Math.round((v / 2) * 8)));
       const bar = el.querySelector(`.dm-bar[data-k="${k}"]`);
       const s = d.sat?.[k];
-      bar.title = `${name} demand: ${lv}/8${s == null ? '' : ` · ${k === 'retail' ? 'tower' : 'tenant'} satisfaction ${Math.round(s)}%`}`;
+      bar.title = `${name} demand: ${lv}/8${s == null ? '' : ` · ${k === 'retail' ? 'tower' : k === 'hotel' ? 'guest' : 'tenant'} satisfaction ${Math.round(s)}%`}`
+        + (d.cut < 1 ? `\n${d.cut === 0.25 ? 'Cut by 3/4: tower satisfaction fell below 50% (lasts two days)' : 'Halved: tower satisfaction is below 60%'}` : '')
+        + (k === 'hotel' && d.hotelDraws ? `\n${d.hotelDraws.map(([l, ok]) => `${ok ? '✓' : '✗'} ${l}`).join('\n')}` : '');
       if (this.demandLevels[k] === lv) continue;
       this.demandLevels[k] = lv;
       bar.querySelectorAll('i').forEach((c, i) => c.classList.toggle('on', 7 - i < lv));
@@ -291,12 +332,16 @@ export class UI {
     if (this.paletteTier !== g.tier) this.buildPalette();
     $('#s-money').textContent = money(g.money);
     $('#s-money').style.color = g.money < 0 ? 'var(--bad)' : '';
+    // A tax bill or a game over always takes the screen until it is dealt with.
+    if (!this.app.modalOpen) { if (g.gameOver) this.showGameOver(); else if (g.taxDue) this.showTaxes(); }
     const t = g.stats.today;
     const net = t.income - t.expense;
     $('#s-delta').textContent = `today ${net >= 0 ? '+' : ''}${money(net)}`;
     $('#s-clock').textContent = g.clock();
     $('#s-clock').parentElement.title = `Day ${g.day + 1}, year ${g.year}`;
     $('#s-pop').textContent = g.population().toLocaleString('en-US');
+    const nm = $('#s-name');
+    if (nm && document.activeElement !== nm && nm.value !== g.towerName) nm.value = g.towerName || '';
     $('#s-tier').textContent = `${'★'.repeat(Math.min(5, g.tier))}${'☆'.repeat(Math.max(0, 5 - g.tier))}${g.tier >= MAX_TIER ? ' ✦' : ''}`;
     $('#s-tier').title = `Tier ${g.tier}: ${TIERS[g.tier].name}`;
     const sp = $('#s-points'); if (sp) sp.textContent = (g.points || 0).toLocaleString('en-US');
@@ -466,8 +511,8 @@ export class UI {
         : k === 'maintenance'
         ? `Every rented unit (offices, homes, data centers, hotel rooms) needs a maintenance visit once every ${MAINTENANCE.everyDays} days. Mechanics work ${MAINTENANCE.start}:00–${MAINTENANCE.end}:00, one per unit, and each services up to ${MAINTENANCE.perDay} units a day. Units overdue by more than ${MAINTENANCE.graceDays} days lose 10 satisfaction.`
         : k === 'security'
-        ? `All officers work at once, one per space. Every leased office, home, data center and occupied hotel room needs a patrol each night (22:00–06:00); each officer covers up to ${SECURITY.perNight}. Spaces missed overnight lose ${SECURITY.penalty} satisfaction until an officer visits them. Fires always come first.`
-        : `All housekeepers work at the same time, one per room, and each cleans up to ${HOUSEKEEPING.perDay} rooms a day. Nights (22:00–08:00): every occupied office, shop, café, restaurant, home and restroom. Days (10:00–18:00): hotel rooms after checkout. Rooms missed overnight lose satisfaction (${HOUSEKEEPING.missedSat} per missed night, up to ${HOUSEKEEPING.missedSatMax}) or trade, restrooms close, and after a day they get pests.`}</div>`;
+        ? `All officers work at once, one per space. Every leased office, home, data center and occupied hotel room needs a patrol each night (22:00–06:00); each officer covers up to ${patrolsPerNight(this.game)}. Spaces missed overnight lose ${SECURITY.penalty} satisfaction until an officer visits them. Fires always come first.`
+        : `All housekeepers work at the same time, one per room, and each cleans up to ${cleansPerDay(this.game)} rooms a day. Nights (22:00–08:00): every occupied office, shop, café, restaurant, home and restroom. Days (10:00–18:00): hotel rooms after checkout. Rooms missed overnight lose satisfaction (${HOUSEKEEPING.missedSat} per missed night, up to ${HOUSEKEEPING.missedSatMax}) or trade, restrooms close, and after a day they get pests.`}</div>`;
     if (k === 'parking') html += `<div class="kv"><span>Parking spaces</span><b>${stallsOf(e)}</b></div><div class="kv"><span>Cars parked now</span><b data-i="parked"></b></div>`;
     if (e.type === 'lobby2') html += `<div class="sub" style="margin-top:6px">Grand double-height lobby: people waiting for elevators on floor ${e.floor} build stress 40% slower.</div>`;
     if (k === 'clinic' || k === 'recycling' || k === 'parking') html += `<div class="sub" style="margin-top:6px">See the Services card for building-wide coverage.</div>`;
@@ -795,7 +840,7 @@ export class UI {
       if (ROOMS[e.type].maxStaff) {
         const n = staffCount(e), d = ROOMS[e.type];
         setT('staff', d.kind === 'reception' ? `Level ${n} / ${d.maxStaff} · ${n} receptionist${n === 1 ? '' : 's'}` : `${n} / ${d.maxStaff}`);
-        setT('hkcap', d.kind === 'security' ? `${n * SECURITY.perNight} patrols a night` : d.kind === 'maintenance' ? `${n * MAINTENANCE.perDay} visits a day` : d.kind === 'reception' ? `${n * RECEPTION.perNight} rooms a night` : `${n * HOUSEKEEPING.perDay} rooms a day`);
+        setT('hkcap', d.kind === 'security' ? `${n * patrolsPerNight(this.game)} patrols a night` : d.kind === 'maintenance' ? `${n * MAINTENANCE.perDay} visits a day` : d.kind === 'reception' ? `${n * RECEPTION.perNight} rooms a night` : `${n * cleansPerDay(this.game)} rooms a day`);
         setT('wages', `${money(d.staffWage * n)}/day`);
         const h = q('hire'); if (h) h.disabled = n >= d.maxStaff;
         const f = q('fire'); if (f) f.disabled = n <= d.staff;
@@ -830,7 +875,7 @@ export class UI {
       if (e.overdue) overdue++;
       if (e.unsecured) unsecured++;
     }
-    const hkCap = hk * HOUSEKEEPING.perDay, secCap = sec * SECURITY.perNight;
+    const hkCap = hk * cleansPerDay(g), secCap = sec * patrolsPerNight(g);
     html += `<div class="kv"><span>Housekeeping (nightly)</span><b style="color:${overdue || hkCap < nightly ? 'var(--bad)' : 'var(--good)'}">${hk} staff · ${hkCap} cleans for ${nightly} rooms${overdue ? ` · ${overdue} missed` : ''}</b></div>`;
     html += g.tier < 2 ? `<div class="kv"><span>Security (nightly)</span><b style="color:var(--muted)">not needed until Tier 2</b></div>`
       : `<div class="kv"><span>Security (nightly)</span><b style="color:${unsecured || secCap < patrols ? 'var(--bad)' : 'var(--good)'}">${sec} officers · ${secCap} patrols for ${patrols} spaces${unsecured ? ` · ${unsecured} missed` : ''}</b></div>`;
@@ -1004,10 +1049,12 @@ export class UI {
     setTimeout(() => el.remove(), n.tone === 'tier' || n.tone === 'win' ? 8700 : 5200);
     if (n.tone === 'win') this.showWin();
     if (n.tierUp) this.showTierUp(n.tierUp);
+    if (n.gameOver) this.showGameOver();
   }
 
   // ---------- modals ----------
   openModal(html, kind = '') {
+    document.body.classList.remove('spot-skills');   // a page that wants the Skills spotlight turns it back on
     $('#modal .modal-body').innerHTML = html;
     $('#modal .modal-body').className = 'modal-body ' + kind;
     $('#modal').classList.remove('hidden');
@@ -1015,6 +1062,7 @@ export class UI {
   }
 
   closeModal() {
+    document.body.classList.remove('spot-skills');
     $('#modal').classList.add('hidden');
     this.app.modalOpen = false;
   }
@@ -1034,7 +1082,7 @@ export class UI {
       <button class="scn mode ${campaignOpen ? 'open' : ''}" data-a="campaign" aria-expanded="${campaignOpen}"><span class="tag">Campaign</span><b>Campaign <span class="chev">${campaignOpen ? '▾' : '▸'}</span></b><p>Goal-driven towers with a starting budget and objectives. Pick a scenario.</p></button>
       ${sandboxOpen ? `<div class="campaign-list">${Object.entries(DIFFICULTY).map(diffCard).join('')}</div>` : ''}
       ${campaignOpen ? `<div class="campaign-list">${campaigns.map(card).join('')}</div>` : ''}`;
-    const lastInfo = last ? `${esc(last.meta.scenario || '')}${last.meta.clock ? ' · ' + esc(last.meta.clock) : ''}` : 'No saved game yet';
+    const lastInfo = last ? `${last.meta.tower ? `<b>${esc(last.meta.tower)}</b> · ` : ''}${esc(last.meta.scenario || '')}${last.meta.clock ? ' · ' + esc(last.meta.clock) : ''}` : 'No saved game yet';
     this.openModal(`<div class="hero"><img class="logo-full" src="assets/logo.svg" alt="Skyreach: Vertical City Builder"></div><p class="tagline" style="text-align:center">Build a vertical city. Keep the elevators moving, the lights on and the tenants happy.</p>
       <div class="home-cols">
         <section class="home-new">
@@ -1054,7 +1102,7 @@ export class UI {
     this.bindMusicControls(body, () => this.showStart(open));
     body.onclick = (e) => {
       const df = e.target.closest('[data-diff]');
-      if (df) { this.closeModal(); this.app.newGame('sandbox', false, df.dataset.diff); return; }
+      if (df) { this.showNameTower(df.dataset.diff); return; }
       const s = e.target.closest('[data-s]');
       if (s) { this.closeModal(); this.app.newGame(s.dataset.s); return; }
       const a = e.target.closest('[data-a]')?.dataset.a;
@@ -1071,7 +1119,7 @@ export class UI {
   saveRow(x, action) {
     const m = x.meta;
     const label = x.slot === 'last' ? 'Last game (autosave)' : `Slot ${x.slot}`;
-    const info = m ? `${esc(m.scenario || '')}${m.clock ? ' · ' + esc(m.clock) : ''}${m.population != null ? ` · ${m.population.toLocaleString('en-US')} people · ${money(m.money)}` : ''}` : 'Empty';
+    const info = m ? `${m.tower ? `<b>${esc(m.tower)}</b> · ` : ''}${esc(m.scenario || '')}${m.clock ? ' · ' + esc(m.clock) : ''}${m.population != null ? ` · ${m.population.toLocaleString('en-US')} people · ${money(m.money)}` : ''}` : 'Empty';
     const when = m?.savedAt ? new Date(m.savedAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : '';
     const btn = action === 'load' ? (m ? `<div class="save-actions"><button class="btn danger" data-del="${x.slot}">Delete</button><button class="btn primary" data-load="${x.slot}">Load</button></div>` : '')
       : `<button class="btn ${m ? '' : 'primary'}" data-save="${x.slot}">${m ? 'Overwrite' : 'Save here'}</button>`;
@@ -1156,7 +1204,7 @@ export class UI {
     this.openModal(`<div class="pause">
       <img class="pause-emblem" src="assets/emblem.svg" alt="">
       <h2>Paused</h2>
-      <p class="tagline">${esc(g.scenario.name)} · ${g.clock()} · ${g.population().toLocaleString('en-US')} people · ${money(g.money)}</p>
+      <p class="tagline"><b>${esc(g.towerName || '')}</b> · ${esc(g.scenario.name)} · ${g.clock()} · ${g.population().toLocaleString('en-US')} people · ${money(g.money)}</p>
       <div class="menu-list">
         <button class="btn primary" data-a="resume">Resume</button>
         <button class="btn" data-a="save">Save game</button>
@@ -1228,10 +1276,10 @@ export class UI {
     const g = this.game;
     const L = g.ledger || { month: 0, cur: {}, prev: [] };
     const cols = [L.cur, L.prev[0]?.byCat, L.prev[1]?.byCat];
-    const label = { rent: 'Rent', hotel: 'Hotel nights', condo: 'Condo sales', sales: 'Shop, café & restaurant sales', parking: 'Parking fees', export: 'Solar export', grants: 'Grants', salvage: 'Demolition refunds',
+    const label = { rent: 'Rent', hotel: 'Hotel nights', condo: 'Condo sales', sales: 'Shop, café & restaurant sales', parking: 'Parking fees', export: 'Solar export', grants: 'Grants', salvage: 'Demolition refunds', taxes: 'Property taxes', loan: 'Loans received', loanpay: 'Loan repayments',
       construction: 'Construction', upkeep: 'Upkeep & staff', power: 'Electricity', contractors: 'Contractors', penalties: 'SLA penalties', buyback: 'Condo buybacks' };
-    const REV = ['rent', 'hotel', 'condo', 'sales', 'parking', 'export', 'grants', 'salvage'];
-    const EXP = ['construction', 'upkeep', 'power', 'contractors', 'penalties', 'buyback'];
+    const REV = ['rent', 'hotel', 'condo', 'sales', 'parking', 'export', 'grants', 'salvage', 'loan'];
+    const EXP = ['construction', 'upkeep', 'power', 'contractors', 'penalties', 'buyback', 'taxes', 'loanpay'];
     // Any other category: classify by sign over the three months.
     for (const c of new Set(cols.flatMap((m) => Object.keys(m || {})))) {
       if (REV.includes(c) || EXP.includes(c)) continue;
@@ -1253,28 +1301,166 @@ export class UI {
     return `<table class="fin fin3">${head}${rows}</table>`;
   }
 
-  showFinance() {
+  // Quarterly property tax: a pop-up that stays until the bill is paid.
+  showTaxes() {
+    const g = this.game, t = g?.taxDue;
+    if (!t) return;
+    this.openModal(`<div class="tax">
+        <div class="tax-seal">TAX</div>
+        <h2>Quarterly property tax</h2>
+        <p class="tagline">Sky City bills every tower ${+(TAX.rate * 100).toFixed(2)}% of its value each quarter.</p>
+        <div class="kv"><span>Tower value</span><b>${money(t.value)}</b></div>
+        <div class="kv"><span>Tax due (Q${t.quarter})</span><b class="tax-amt">${money(t.amount)}</b></div>
+        <div class="kv"><span>Funds after paying</span><b style="color:${g.money - t.amount < 0 ? 'var(--bad)' : 'var(--good)'}">${money(g.money - t.amount)}</b></div>
+        ${g.money - t.amount < 0 ? `<p class="sub" style="color:var(--bad)">This will put you in the red. You'll have ${GRACE_DAYS} days to get back above $0.</p>` : ''}
+        <div class="row" style="justify-content:flex-end"><button class="btn primary" data-a="pay">Pay ${money(t.amount)}</button></div>
+      </div>`, 'tax-modal');
+    $('#modal .modal-body').onclick = (e) => {
+      if (!e.target.closest('[data-a=pay]') || !g.taxDue) return;
+      g.spend('taxes', g.taxDue.amount);
+      this.toast({ msg: `Property tax paid: ${money(g.taxDue.amount)}.`, tone: 'info' });
+      g.taxDue = null;
+      this.closeModal();
+    };
+  }
+
+  // Bankrupt: the Mayor shows up to take the keys.
+  showGameOver() {
     const g = this.game;
-    const hist = g.history.slice(-30);
-    const max = Math.max(1, ...hist.map((h) => Math.abs(h.profit)));
-    const spark = hist.map((h) => `<i class="${h.profit < 0 ? 'n' : ''}" style="height:${(Math.abs(h.profit) / max) * 100}%" title="Day ${h.day + 1}: ${money(h.profit)}"></i>`).join('');
-    const y = g.stats.yesterday;
-    this.openModal(`<h2>Finances</h2>
-      <div id="fin-live">${this.financeTable()}</div>
-      <h5 style="margin-top:18px;color:var(--muted);text-transform:uppercase;font-size:10px;letter-spacing:.1em">Daily profit, last ${hist.length || 0} days</h5>
-      <div class="spark">${spark || '<span style="color:var(--muted)">No full days yet.</span>'}</div>
-      <div class="kv"><span>Yesterday: avg elevator wait</span><b>${g.avgWaitYesterday().toFixed(1)} min</b></div>
-      <div class="kv"><span>Yesterday: shop & café visits</span><b>${y.visits} (${y.turnedAway} turned away)</b></div>
-      <div class="kv"><span>Yesterday: brownout minutes</span><b>${y.brownoutMin}</b></div>
-      <div class="kv"><span>Market demand: office / residential / hotel / retail</span><b>${['office', 'residential', 'hotel', 'retail'].map((k) => Math.round(g.market[k] * 100) + '%').join(' / ')}</b></div>${g.counts?.ballroom ? `<div class="kv"><span>Ballrooms: hotel demand boost</span><b>+${Math.round((hotelBoost(g) - 1) * 100)}%</b></div>` : ''}
-      <div class="row" style="margin-top:16px"><button class="btn primary" data-a="close">Close</button></div>`);
-    $('#modal .modal-body').onclick = (e) => { if (e.target.closest('[data-a=close]')) this.closeModal(); };
+    if (!g) return;
+    this.app.setSpeed?.(0);
+    this.openModal(`<div class="mayor-card">
+        <img class="mayor-photo" src="assets/mayor.svg" alt="Mayor Chip Goldsworth, grinning">
+        <div class="mayor-talk">
+          <div class="mayor-name"><b>Mayor Chip Goldsworth</b><span>Office of the Mayor · Sky City</span></div>
+          <div class="mayor-bubble">
+            <p><b>${esc(g.towerName || 'Your tower')}</b> spent ${GRACE_DAYS} days in the red, and Sky City doesn't do red.</p>
+            <p>Better luck next time, Developer! Don't you worry about a thing: I've got a couple of guys who can handle this operation moving forward.</p>
+            <p class="mayor-signoff">No hard feelings!</p>
+          </div>
+          <div class="row"><button class="btn" data-a="load">Load a save</button><button class="btn primary" data-a="menu">Main menu</button></div>
+        </div>
+      </div>`, 'mayor gameover');
+    $('#modal .modal-body').onclick = (e) => {
+      const a = e.target.closest('[data-a]')?.dataset.a;
+      if (a === 'menu') this.app.exitToMenu();
+      if (a === 'load') this.showLoad();
+    };
+  }
+
+  // Skills: tower-wide upgrades bought with skill points. None at Tier 1; more appear as the tower climbs.
+  showSkills() {
+    const g = this.game;
+    if (!g) return;
+    const pts = g.points || 0;
+    const open = SKILLS.filter((k) => k.tier <= g.tier);
+    const tiles = open.map((k) => {
+      const own = hasSkill(g, k.id), afford = pts >= k.cost;
+      return `<div class="skill ${own ? 'owned' : ''}">
+        <div class="sk-icon">${SKILL_ICONS[k.icon] || ''}</div>
+        <b>${esc(k.name)}</b><p>${esc(k.desc)}</p>
+        <div class="sk-foot"><span class="sk-cost">${k.cost.toLocaleString('en-US')} pts</span>
+        ${own ? '<span class="sk-owned">✓ Owned</span>' : `<button class="btn ${afford ? 'primary' : ''}" data-sk="${k.id}" ${afford ? '' : 'disabled'}>${afford ? 'Unlock' : 'Not enough points'}</button>`}</div>
+      </div>`;
+    }).join('');
+    const next = SKILLS.filter((k) => k.tier > g.tier).reduce((t, k) => Math.min(t, k.tier), Infinity);
+    this.openModal(`<div class="skills-head"><h2>Skills</h2><span class="sk-points">${pts.toLocaleString('en-US')} points</span></div>
+      ${open.length ? `<div class="skills">${tiles}</div>` : `<p class="tagline">No skills are available at Tier ${g.tier}. Reach Tier ${next} to unlock your first upgrades.</p>`}
+      ${open.length && next < Infinity ? `<p class="sub" style="margin-top:10px">More skills unlock at Tier ${next}.</p>` : ''}
+      <div class="row" style="justify-content:flex-end"><button class="btn" data-a="close">Close</button></div>`, 'skills-modal');
+    $('#modal .modal-body').onclick = (e) => {
+      if (e.target.closest('[data-a=close]')) { this.closeModal(); return; }
+      const b = e.target.closest('[data-sk]');
+      if (!b) return;
+      const k = SKILLS.find((x) => x.id === b.dataset.sk);
+      if (!k || hasSkill(g, k.id) || (g.points || 0) < k.cost || k.tier > g.tier) return;
+      g.points -= k.cost;
+      (g.skills ||= {})[k.id] = true;
+      this.toast({ msg: `${k.name} unlocked!`, tone: 'good' });
+      this.showSkills();
+    };
+  }
+
+  showFinance(tab = 'fin') {
+    const g = this.game;
+    const tabs = `<div class="fin-tabs"><button data-tab="fin" class="${tab === 'fin' ? 'on' : ''}">Finances</button><button data-tab="loans" class="${tab === 'loans' ? 'on' : ''}">Loans${g.loans?.length ? ' <span class="fin-dot"></span>' : ''}</button></div>`;
     clearInterval(this._finTimer);
-    this._finTimer = setInterval(() => {                       // keep this month's column live while open
-      const el = document.getElementById('fin-live');
-      if (!el || !this.game) { clearInterval(this._finTimer); return; }
-      el.innerHTML = this.financeTable();
-    }, 1000);
+    if (tab === 'loans') {
+      this.openModal(`${tabs}${this.loansTab()}<div class="row" style="margin-top:16px"><button class="btn primary" data-a="close">Close</button></div>`, 'fin-modal');
+    } else {
+      const hist = g.history.slice(-30);
+      const max = Math.max(1, ...hist.map((h) => Math.abs(h.profit)));
+      const spark = hist.map((h) => `<i class="${h.profit < 0 ? 'n' : ''}" style="height:${(Math.abs(h.profit) / max) * 100}%" title="Day ${h.day + 1}: ${money(h.profit)}"></i>`).join('');
+      const y = g.stats.yesterday;
+      const tax = taxEstimate(g);
+      const head = `<div class="bank-head tower-head">${TOWER_LOGO}<div class="bank-name"><small>Financial statements</small><b>${esc(g.towerName || 'Your tower')}</b><span>${'★'.repeat(Math.min(5, g.tier))}${'☆'.repeat(Math.max(0, 5 - g.tier))} · Tier ${g.tier}: ${esc(TIERS[g.tier]?.name || '')} · Day ${g.day + 1}</span></div></div>`;
+      this.openModal(`${tabs}${head}
+        <div id="fin-live">${this.financeTable()}</div>
+        <h5 style="margin-top:18px;color:var(--muted);text-transform:uppercase;font-size:10px;letter-spacing:.1em">Daily profit, last ${hist.length || 0} days</h5>
+        <div class="spark">${spark || '<span style="color:var(--muted)">No full days yet.</span>'}</div>
+        <div class="kv"><span>Yesterday: avg elevator wait</span><b>${g.avgWaitYesterday().toFixed(1)} min</b></div>
+        <div class="kv"><span>Yesterday: shop & café visits</span><b>${y.visits} (${y.turnedAway} turned away)</b></div>
+        <div class="kv"><span>Yesterday: brownout minutes</span><b>${y.brownoutMin}</b></div>
+        <div class="kv"><span>Market demand: office / residential / hotel / retail</span><b>${['office', 'residential', 'hotel', 'retail'].map((k) => Math.round(g.market[k] * 100) + '%').join(' / ')}</b></div>${g.counts?.ballroom ? `<div class="kv"><span>Ballrooms: hotel demand boost</span><b>+${Math.round((hotelBoost(g) - 1) * 100)}%</b></div>` : ''}
+        <div class="kv fin-tax"><span>Property tax next quarter${tax ? ` (due end of day ${tax.day})` : ''}</span><b>${tax ? money(tax.amount) : `Starts at Tier ${TAX.fromTier}`}</b></div>
+        <div class="row" style="margin-top:16px"><button class="btn primary" data-a="close">Close</button></div>`, 'fin-modal');
+      this._finTimer = setInterval(() => {                       // keep this month's column live while open
+        const el = document.getElementById('fin-live');
+        if (!el || !this.game) { clearInterval(this._finTimer); return; }
+        el.innerHTML = this.financeTable();
+      }, 1000);
+    }
+    $('#modal .modal-body').onclick = (e) => {
+      if (e.target.closest('[data-a=close]')) { this.closeModal(); return; }
+      const t = e.target.closest('[data-tab]');
+      if (t) { this.showFinance(t.dataset.tab); return; }
+      const b = e.target.closest('[data-loan]');
+      if (b && !b.disabled) {
+        const [amt, mo] = b.dataset.loan.split(':').map(Number);
+        const r = takeLoan(g, amt, mo);
+        if (!r.ok) this.toast({ msg: r.reason, tone: 'bad' });
+        this.showFinance('loans');
+        return;
+      }
+      const po = e.target.closest('[data-payoff]');
+      if (po) {
+        const amt = +po.dataset.payoff, loan = g.loans?.find((l) => l.amount === amt);
+        if (loan && g.money >= loan.remaining) payOffLoan(g, amt); else this.toast({ msg: 'Not enough money to pay it off.', tone: 'bad' });
+        this.showFinance('loans');
+      }
+    };
+  }
+
+  // The Loans tab: the active loan, or the four offers (from Tier 2).
+  loansTab() {
+    const g = this.game, day = Math.floor(g.tick / 1440);
+    const bank = `<div class="bank-head">${BANK_LOGO}<div class="bank-name"><small>Sky City</small><b>National Bank</b><span>Est. 1902 · Building the skyline since day one</span></div></div>`;
+    if (g.tier < LOANS.fromTier) return `${bank}<p class="tagline">We don't lend to unproven developers. Loans become available at Tier ${LOANS.fromTier}.</p>`;
+    // Active loans first: one card each, with progress and an early payoff.
+    const active = (g.loans || []).map((loan) => {
+      const paid = loan.total - loan.remaining, nd = loan.nextDay - day;
+      return `<div class="loan-active">
+          <div class="loan-active-top"><div class="loan-big">${money(loan.amount)} <small>${loan.months} months · ${Math.round(loan.rate * 100)}% a year</small></div>
+            <button class="btn" data-payoff="${loan.amount}" ${g.money >= loan.remaining ? '' : 'disabled'}>Pay off · ${money(loan.remaining)}</button></div>
+          <div class="meter loan-meter"><i style="width:${(paid / loan.total) * 100}%"></i></div>
+          <div class="loan-facts"><span><b>${money(loan.weekly)}</b>/week</span><span><b>${loan.paymentsLeft}</b> of ${loan.weeks} payments left</span><span>Next ${nd <= 0 ? '<b>tonight</b>' : `in <b>${nd}</b> day${nd === 1 ? '' : 's'}`}</span><span><b>${money(loan.remaining)}</b> owed</span></div>
+        </div>`;
+    }).join('');
+    // One row per amount, with a button for each term; an amount already borrowed can't be taken again until repaid.
+    const terms = loanTerms(g.tier);
+    const rows = loanAmounts(g.tier).map((amt) => {
+      const held = g.loans?.some((l) => l.amount === amt);
+      return `<div class="loan-row ${held ? 'held' : ''}">
+        <div class="loan-big">${money(amt)}${held ? '<span class="loan-held">Active</span>' : ''}</div>
+        <div class="loan-btns">${terms.map((t) => { const q = loanQuote(amt, t.months); return `<button class="loan-btn" data-loan="${amt}:${t.months}" ${held ? 'disabled' : ''} title="${q.weeks} weekly payments of ${money(q.weekly)}: ${money(q.total)} in total, ${money(q.interest)} interest">
+          <b>Borrow for ${t.months} months</b><span>${Math.round(t.rate * 100)}% a year · ${money(q.weekly)}/week</span></button>`; }).join('')}</div>
+      </div>`;
+    }).join('');
+    const more = g.tier < 3 ? `<p class="sub" style="margin-top:12px">Tier 3 unlocks $250,000 and $500,000 loans and a 24-month term on every loan.</p>` : '';
+    return `${bank}
+      ${active ? `<h5 class="loan-h">Your loans</h5><div class="loan-actives">${active}</div><h5 class="loan-h">Borrow more</h5>` : ''}
+      <p class="tagline">Borrow now, repay in equal weekly payments. The shorter the term, the higher the rate. One loan of each amount at a time.</p>
+      <div class="loan-rows">${rows}</div>${more}`;
   }
 
   // Bomb threat: call the bomb squad, or rely on internal security to check the unit within 24 hours.
@@ -1341,21 +1527,76 @@ export class UI {
       ${rooms.length ? `<h3>Now unlocked</h3><div class="tu-rooms">${tiles}</div>` : ''}
       <div class="row" style="justify-content:center"><button class="btn primary" data-a="ok">Keep building</button></div>`, 'tierup');
     for (const c of document.querySelectorAll('#modal canvas[data-tile]')) drawTilePreview(c, c.dataset.tile);
-    $('#modal .modal-body').onclick = (e) => { if (e.target.closest('[data-a=ok]')) this.closeModal(); };
+    $('#modal .modal-body').onclick = (e) => { if (e.target.closest('[data-a=ok]')) { if (tier === TAX.fromTier) this.showMayorTaxes(); else this.closeModal(); } };
   }
 
   // The Mayor of Sky City greets every new developer (new games only, not the demo).
+  // Free Build: name the tower before breaking ground (a random name is filled in; the dice shuffle it).
+  showNameTower(difficulty) {
+    const start = randomTowerName();
+    this.openModal(`<div class="name-tower">
+        <h2>Name your tower</h2>
+        <p class="tagline">Every great skyline starts with a name. You can change it later by clicking it in the top bar.</p>
+        <div class="nt-row">
+          <input id="nt-input" maxlength="28" spellcheck="false" autocomplete="off" value="${esc(start)}" aria-label="Tower name">
+          <button class="btn" data-a="dice" title="Shuffle the name" aria-label="Shuffle the name">🎲</button>
+        </div>
+        <div class="row"><button class="btn" data-a="back">Back</button><button class="btn primary" data-a="go">Break ground</button></div>
+      </div>`, 'name-modal');
+    const input = $('#nt-input');
+    input.focus(); input.select();
+    const go = () => { const name = input.value.trim().slice(0, 28) || start; this.closeModal(); this.app.newGame('sandbox', false, difficulty, name); };
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); e.stopPropagation(); });
+    $('#modal .modal-body').onclick = (e) => {
+      const a = e.target.closest('[data-a]')?.dataset.a;
+      if (a === 'dice') { input.value = randomTowerName(input.value); input.focus(); input.select(); }
+      if (a === 'back') this.showStart('sandbox');
+      if (a === 'go') go();
+    };
+  }
+
   showMayorWelcome() {
+    // Two messages: the welcome, then a pointer to the Skills menu (highlighted while it's on screen).
+    const pages = [
+      { body: `<p>Welcome, Developer! We're <em>so</em> excited to have you in our city.</p>
+            <p>Sky City is bursting at the seams, so you'd better get moving! But don't forget: our world-class city has high expectations, and it isn't forgiving to those who don't understand that.</p>
+            <p class="mayor-signoff">Talk to you soon!</p>`, btn: 'Next' },
+      { body: `<p>Oh, I almost forgot! As you build and expand your tower and keep your tenants and visitors happy, you'll earn <b>points</b>.</p>
+            <p>You can spend those points on upgrades in the <b>Skills</b> menu, up there in the top right.</p>
+            <p class="mayor-signoff">Good luck!</p>`, btn: "Let's build!", skills: true },
+    ];
+    const show = (i) => {
+      const p = pages[i];
+      this.openModal(`<div class="mayor-card">
+          <img class="mayor-photo" src="assets/mayor.svg" alt="Mayor Chip Goldsworth, beaming, with a thumbs up">
+          <div class="mayor-talk">
+            <div class="mayor-name"><b>Mayor Chip Goldsworth</b><span>Office of the Mayor · Sky City</span></div>
+            <div class="mayor-bubble">${p.body}</div>
+            <div class="row"><span class="mayor-step">${i + 1} / ${pages.length}</span><button class="btn primary" data-a="ok">${p.btn}</button></div>
+          </div>
+        </div>`, 'mayor');
+      document.body.classList.toggle('spot-skills', !!p.skills);
+      $('#modal .modal-body').onclick = (e) => {
+        if (!e.target.closest('[data-a=ok]')) return;
+        if (i + 1 < pages.length) show(i + 1);
+        else { document.body.classList.remove('spot-skills'); this.closeModal(); }
+      };
+    };
+    show(0);
+  }
+
+  // After the Tier 2 banner: the Mayor drops by to announce property taxes.
+  showMayorTaxes() {
     this.openModal(`<div class="mayor-card">
         <img class="mayor-photo" src="assets/mayor.svg" alt="Mayor Chip Goldsworth, beaming, with a thumbs up">
         <div class="mayor-talk">
           <div class="mayor-name"><b>Mayor Chip Goldsworth</b><span>Office of the Mayor · Sky City</span></div>
           <div class="mayor-bubble">
-            <p>Welcome, Developer! We're <em>so</em> excited to have you in our city.</p>
-            <p>Sky City is bursting at the seams, so you'd better get moving! But don't forget: our world-class city has high expectations, and it isn't forgiving to those who don't understand that.</p>
-            <p class="mayor-signoff">Talk to you soon!</p>
+            <p>Congratulations! I honestly didn't think you'd make it this far.</p>
+            <p>Don't forget: now that you're established, we're going to have to start collecting taxes on this beautiful building. Taxes are now due at the end of each quarter: <b>${+(TAX.rate * 100).toFixed(2)}% of your building's value</b>.</p>
+            <p class="mayor-signoff">Keep up the good work!</p>
           </div>
-          <div class="row"><button class="btn primary" data-a="ok">Let's build!</button></div>
+          <div class="row"><button class="btn primary" data-a="ok">Understood</button></div>
         </div>
       </div>`, 'mayor');
     $('#modal .modal-body').onclick = (e) => { if (e.target.closest('[data-a=ok]')) this.closeModal(); };

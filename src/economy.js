@@ -1,7 +1,7 @@
 // Power grid, market demand, leasing, satisfaction, daily accounting and tier progression.
-import { TIER_GIFTS, solarOutput, BALLROOM_BOOST, MEETING_BOOST, MEETING_MIN_OCC, POINTS, MAIL, needsMail, MONTH_DAYS, ROOMS, POWER, TICKS_PER_DAY, RENT_LEVELS, TIERS, SERVICES, MAX_TIER, isShaft, PEDESTRIAN, groupOf, stallsOf, needsWater, needsData, HOUSEKEEPING, needsNightlyClean, SECURITY, needsPatrol, MAINTENANCE, needsMaintenance, RECEPTION, DECOR_RANGE, DECOR_BONUS, PARKING_FEES, utilMult, parkSpacesOf, shuttleLevel, shuttleCutAt, COMMERCE, COMMERCE_GROUPS, soldOut, STREET, streetWeight } from './config.js';
+import { TIER_GIFTS, solarOutput, BALLROOM_BOOST, MEETING_BOOST, MEETING_MIN_OCC, POINTS, MAIL, needsMail, MONTH_DAYS, ROOMS, POWER, TICKS_PER_DAY, RENT_LEVELS, TIERS, SERVICES, MAX_TIER, isShaft, PEDESTRIAN, groupOf, stallsOf, needsWater, needsData, HOUSEKEEPING, needsNightlyClean, SECURITY, needsPatrol, MAINTENANCE, needsMaintenance, RECEPTION, DECOR_RANGE, DECOR_BONUS, PARKING_FEES, utilMult, parkSpacesOf, shuttleLevel, shuttleCutAt, COMMERCE, COMMERCE_GROUPS, soldOut, STREET, streetWeight, HOTEL_DRAWS, cleansPerDay, patrolsPerNight, hasSkill, CARPOOL_CUT, TAX, GRACE_DAYS, LOANS, loanQuote, loanAmounts, loanTerms } from './config.js';
 import { findRoute, speedOf } from './transit.js';
-import { lobbyExtent, cellAt } from './world.js';
+import { lobbyExtent, cellAt, towerValue } from './world.js';
 import { groupUnlocked, recordShortage, altVenue, spawnTenants, spawnGuests, spawnVisitor, spawnVip, evictRoom, isOpen, planDay, staffCount, metroStation, METRO_SHARE } from './agents.js';
 
 const SHED_ORDER = ['garden', 'commercial', 'parking', 'metro', 'office', 'escalator', 'recycling', 'maintenance', 'housekeeping', 'hotel', 'residential', 'clinic', 'security', 'datacenter', 'lobby'];
@@ -212,7 +212,8 @@ export function tickVisitors(game) {
     const grp = groupOf(v.type);
     if (grp === 'cafe') curve = hour >= 11.5 && hour < 14 ? 1 : hour < 9.5 ? 0.6 : hour >= 18 && hour < 20.5 ? 0.8 : 0.3;
     else if (v.type === 'bank' || v.type === 'printshop') curve = (hour >= 11.5 && hour < 14 ? 1 : 0.6) * (weekend ? (v.type === 'bank' ? 0.3 : 0.6) : 1);   // weekday business hours
-    else if (grp === 'restaurant' || v.type === 'eventhall') curve = (hour >= 18.5 && hour < 21.5 ? 1 : 0.5) * (weekend ? 1.3 : 1);
+    else if (grp === 'bar') curve = (hour >= 19 ? 1 : 0.4) * (weekend ? 1.4 : 1);
+    else if (grp === 'restaurant') curve = (hour >= 18.5 && hour < 21.5 ? 1 : 0.5) * (weekend ? 1.3 : 1);
     else curve = (hour >= 17 && hour < 20 ? 1 : 0.55) * (weekend ? 1.4 : 1);
     // The metro mostly feeds the lower levels; the spire is a tourist magnet on its own.
     const local = def.landmark ? 1 : v.floor <= 1 ? metro : 1;
@@ -319,7 +320,7 @@ function nightlyHousekeeping(game, hour) {
     let missed = 0;
     // Each morning a room is still dirty counts as another missed night; the satisfaction hit grows with it.
     for (const e of game.entities.values()) if (e.dirty && ROOMS[e.type].kind !== 'hotel') { if (!e.overdue) missed++; e.overdue = true; e.missedNights = (e.missedNights || 0) + 1; }
-    if (missed) game.notify(`Housekeeping missed ${missed} room(s) overnight. Each housekeeper cleans up to ${HOUSEKEEPING.perDay} rooms a day; hire more or add a Housekeeping room.`, 'warn');
+    if (missed) game.notify(`Housekeeping missed ${missed} room(s) overnight. Each housekeeper cleans up to ${cleansPerDay(game)} rooms a day; hire more or add a Housekeeping room.`, 'warn');
   }
 }
 
@@ -366,7 +367,7 @@ function nightlyPatrols(game, hour) {
     let missed = 0;
     for (const e of game.entities.values()) if (e.patrolDue) { e.patrolDue = false; e.unsecured = true; missed++; }
     game.jobs = game.jobs.filter((j) => j.type !== 'patrol');
-    if (missed) game.notify(`Security missed ${missed} space(s) overnight. Each officer patrols up to ${SECURITY.perNight} a night; hire more or add a Security Office.`, 'warn');
+    if (missed) game.notify(`Security missed ${missed} space(s) overnight. Each officer patrols up to ${patrolsPerNight(game)} a night; hire more or add a Security Office.`, 'warn');
   }
 }
 
@@ -501,17 +502,96 @@ export function computeDemand(game) {
   }
   const sat = (k) => (n[k] ? sum[k] / n[k] : null);
   const m = game.market;
+  // Hospitality: 1/8 for each draw the tower offers (see HOTEL_DRAWS), never more than 8/8. Full is twice the
+  // old neutral check-in rate. Guest satisfaction can only pull it down (below 70%), never push it past 8/8.
+  const built = { type: new Set(), kind: new Set(), group: new Set() };
+  for (const e of game.entities.values()) {
+    if (e.damaged) continue;
+    const d = ROOMS[e.type]; if (!d) continue;
+    built.type.add(e.type); built.kind.add(d.kind); if (d.group) built.group.add(d.group);
+  }
+  const draws = HOTEL_DRAWS.map(([label, test]) => [label, !!test(built, game.tier)]);
+  const eighths = Math.min(8, draws.filter(([, ok]) => ok).length);
+  const hotelSat = sat('hotel');
+  // Word gets around: tower satisfaction below 60% halves all demand while it lasts; below 50% cuts it by
+  // three quarters for two full days (the clock restarts each hour it is still below 50%).
+  let cut = 1;
+  if (game.population() > 0) {
+    if (game.avgSat < 50) {
+      if (!(game.demandCutUntil > game.tick)) game.notify('Word is out that your tenants are miserable. Demand for new tenants, guests and shoppers is cut by three quarters for two days.', 'bad');
+      game.demandCutUntil = game.tick + 2 * TICKS_PER_DAY;
+    }
+    cut = game.demandCutUntil > game.tick ? 0.25 : game.avgSat < 60 ? 0.5 : 1;
+  }
   game.demand = {
-    residential: m.residential * demandSatFactor(sat('residential')),
-    office: m.office * demandSatFactor(sat('office')),
-    retail: m.retail * demandSatFactor(game.population() > 0 ? game.avgSat : null),
-    hotel: m.hotel * demandSatFactor(sat('hotel')),
+    cut,
+    residential: cut * m.residential * demandSatFactor(sat('residential')),
+    office: cut * m.office * demandSatFactor(sat('office')),
+    retail: cut * m.retail * demandSatFactor(game.population() > 0 ? game.avgSat : null),
+    hotel: cut * (eighths / 8) * 2 * Math.min(1, demandSatFactor(hotelSat)),
+    hotelDraws: draws, hotelEighths: eighths,
     sat: { residential: sat('residential'), office: sat('office'), retail: game.population() > 0 ? game.avgSat : null, hotel: sat('hotel') },
   };
   return game.demand;
 }
 
+// ---------- loans ----------
+export function takeLoan(game, amount, months) {
+  if (game.tier < LOANS.fromTier) return { ok: false, reason: `Loans open at Tier ${LOANS.fromTier}` };
+  if (game.loans?.some((l) => l.amount === amount)) return { ok: false, reason: `You already have a ${'$' + amount.toLocaleString('en-US')} loan: pay it off to take another` };
+  if (!loanAmounts(game.tier).includes(amount) || !loanTerms(game.tier).some((t) => t.months === months)) return { ok: false, reason: 'That loan is not available yet' };
+  const q = loanQuote(amount, months), day = Math.floor(game.tick / TICKS_PER_DAY);
+  const loan = { ...q, remaining: q.total, paymentsLeft: q.weeks, nextDay: day + 7, takenDay: day };
+  (game.loans ||= []).push(loan);
+  game.earn('loan', amount);
+  game.notify(`Loan approved: ${'$' + amount.toLocaleString('en-US')} over ${months} months, ${'$' + q.weekly.toLocaleString('en-US')} a week.`, 'info');
+  return { ok: true, loan };
+}
+export function payOffLoan(game, amount = game.loans?.[0]?.amount) {
+  const loan = game.loans?.find((l) => l.amount === amount);
+  if (!loan) return false;
+  game.spend('loanpay', loan.remaining);
+  game.loans = game.loans.filter((l) => l !== loan);
+  game.notify('Loan paid off in full.', 'good');
+  return true;
+}
+// Weekly payments, taken at midnight on the due day (they can push funds into the red).
+function payLoans(game, day) {
+  for (const loan of game.loans || []) {
+    if (day < loan.nextDay) continue;
+    const pay = loan.paymentsLeft <= 1 ? loan.remaining : Math.min(loan.weekly, loan.remaining);
+    game.spend('loanpay', pay);
+    loan.remaining -= pay; loan.paymentsLeft--; loan.nextDay += 7;
+  }
+  const done = (game.loans || []).filter((l) => l.remaining <= 0.5);
+  if (done.length) { game.loans = game.loans.filter((l) => l.remaining > 0.5); for (const l of done) game.notify(`Your ${'$' + l.amount.toLocaleString('en-US')} loan is fully repaid.`, 'good'); }
+}
+// What next quarter's property tax will come to at today's tower value (null below the tax tier).
+export function taxEstimate(game) {
+  if (game.tier < TAX.fromTier) return null;
+  const day = Math.floor(game.tick / TICKS_PER_DAY);
+  return { day: (Math.floor(day / TAX.everyDays) + 1) * TAX.everyDays, amount: Math.round(towerValue(game) * TAX.rate) };
+}
+
+// Negative funds: GRACE_DAYS to get back above zero, or the game is over.
+export function checkSolvency(game) {
+  if (game.gameOver) return;
+  if (game.money < 0) {
+    if (game.brokeSince == null) {
+      game.brokeSince = game.tick;
+      game.notify(`Your funds are negative! Get back above $0 within ${GRACE_DAYS} days or the city will take over your tower.`, 'bad');
+    } else if (game.tick - game.brokeSince >= GRACE_DAYS * TICKS_PER_DAY) {
+      game.gameOver = true;
+      game.notify('Bankrupt: the city has taken over your tower.', 'bad', { gameOver: true });
+    }
+  } else if (game.brokeSince != null) {
+    game.brokeSince = null;
+    game.notify('Back in the black. The city is watching, though.', 'good');
+  }
+}
+
 export function hourly(game) {
+  checkSolvency(game);
   if (game.venueVersion !== game.routeVersion) refreshVenues(game);
   computeServices(game);
   const hour = Math.floor((game.tick % TICKS_PER_DAY) / 60);
@@ -680,7 +760,7 @@ export function parkingDemand(game, now = false) {
     } else if (now && !isOpen(game, e)) continue;
     n += sp;
   }
-  return Math.round(n * parkingFee(game).demand * (1 - shuttleCut(game)) * (metroStation(game) ? 1 - METRO_SHARE : 1));
+  return Math.round(n * parkingFee(game).demand * (1 - shuttleCut(game)) * (metroStation(game) ? 1 - METRO_SHARE : 1) * (hasSkill(game, 'carpool') ? 1 - CARPOOL_CUT : 1));
 }
 
 // A working Metro Station cuts total parking demand by METRO_SHARE (a quarter of people come by train).
@@ -763,6 +843,13 @@ function vipHourly(game, hour, day) {
 
 export function daily(game) {
   const day = Math.floor(game.tick / TICKS_PER_DAY);
+  payLoans(game, day);
+  // Quarterly property tax: billed now, paid from the pop-up (which won't go away until it is).
+  if (day > 0 && day % TAX.everyDays === 0 && !game.taxDue && game.tier >= TAX.fromTier) {
+    const value = towerValue(game);
+    const amount = Math.round(value * TAX.rate);
+    if (amount > 0) { game.taxDue = { amount, value, quarter: day / TAX.everyDays }; game.notify(`Quarterly property tax is due: $${amount.toLocaleString('en-US')}.`, 'warn', { taxDue: true }); }
+  }
   // Parking fees: every car that parked today pays once.
   const fee = parkingFee(game).fee;
   game.parkingYesterday = { cars: game.parkedPeak || 0, fee, income: fee * (game.parkedPeak || 0) };

@@ -77,7 +77,7 @@ export function buildDemo(game) {
   }
   // Stairs stand in front of the rooms on the east side, one flight per floor.
   for (let f = 0; f <= 13; f++) put('stairs', f, 54);
-  // Two full housekeeping teams (6 each) and two security offices with 4 officers each (32 patrols per officer).
+  // Two full housekeeping teams (6 each) and two security offices with 4 officers each (30 patrols per officer).
   for (const e of game.entities.values()) {
     if (e.type === 'housekeeping') while (hireStaff(game, e));
     if (e.type === 'security') for (let k = 0; k < 4; k++) hireStaff(game, e);

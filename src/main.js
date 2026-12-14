@@ -98,8 +98,9 @@ class App {
     this.showHome();
   }
 
-  newGame(id, demo = false, difficulty = null) {
+  newGame(id, demo = false, difficulty = null, name = null) {
     const g = new Game(id);
+    if (name) g.towerName = name;
     if (difficulty && DIFFICULTY[difficulty]) {                 // Free Build Sandbox: Easy, Standard or Hard
       g.difficulty = difficulty;
       g.money = DIFFICULTY[difficulty].money;

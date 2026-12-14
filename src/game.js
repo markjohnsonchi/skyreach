@@ -7,6 +7,16 @@ import { tickElevators } from './transit.js';
 import { tickPower, tickVisitors, hourly, daily, refreshVenues } from './economy.js';
 import { tickEvents } from './events.js';
 
+// A starting name for each new tower (the player can rename it from the top bar).
+export const TOWER_NAMES = ['Meridian Tower', 'Aurora Heights', 'Summit Plaza', 'Beacon Tower', 'Crescent Place', 'Northgate Tower', 'Harbor Point', 'Skyline One', 'Lumen Tower', 'Parkview Spire',
+  'Halcyon Tower', 'Ember Point', 'Cobalt Heights', 'Silverline Plaza', 'Westwind Tower', 'Granite Crown', 'Starling Place', 'Bayside Spire', 'Orchard Tower', 'Copperfield Heights'];
+// A random starting name (different from `not`, so "shuffle" always changes it).
+export function randomTowerName(not = '') {
+  let n;
+  do n = TOWER_NAMES[Math.floor(Math.random() * TOWER_NAMES.length)]; while (n === not && TOWER_NAMES.length > 1);
+  return n;
+}
+
 export class Game {
   constructor(scenarioId = 'climb', seed = (Date.now() & 0xffffffff)) {
     const sc = scenarioById(scenarioId);
@@ -38,6 +48,9 @@ export class Game {
     this.ledger = { month: 0, cur: {}, prev: [] };
     this.points = 0; this.pointsFrac = 0;   // skill points (see POINTS)
     this.avgSat = 70;
+    this.loans = [];    // active loans (see LOANS)
+    this.skills = {};   // skills bought in the Skills menu (see SKILLS)
+    this.towerName = TOWER_NAMES[Math.abs(seed | 0) % TOWER_NAMES.length];
     this.cleanDays = 0;
     this.bestDayProfit = 0;
     this.history = [];
@@ -100,6 +113,7 @@ export class Game {
   }
 
   step() {
+    if (this.gameOver) return;   // bankrupt: the city has taken over
     this.tick++;
     this._pop = null;
     const minute = this.tick % TICKS_PER_DAY;

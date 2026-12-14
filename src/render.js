@@ -685,6 +685,10 @@ export class Renderer {
         ctx.fillStyle = '#c9ced6'; ctx.fillRect(wx + 1.3, fy0 - 11.2, 3, 0.5); ctx.fillStyle = '#f5f5f5'; ctx.fillRect(wx + 1.9, fy0 - 12.2, 1.8, 1);
       }
     }
+    // Taverns and country bars: a bartender pulling pints while open.
+    if (grp === 'bar' && e.type !== 'eventhall' && isOpenNow(game, def) && e.powered !== false && !e.fire && this.cam.zoom * H >= 22) {
+      drawPerson(ctx, x + w * (e.type === 'tavern' ? 0.72 : 0.22), y + H - 2, 'barista', e.id * 11 + 5, 0, Math.floor(this.anim * 1.2) % 2);
+    }
     // Flipped rooms: their live details (trucks, lights, bins …) are mirrored to match the sprite.
     const mirrored = !!e.flipped && FLIPPABLE.has(e.type);
     if (mirrored) { ctx.save(); ctx.translate(2 * x + w, 0); ctx.scale(-1, 1); }
@@ -951,6 +955,34 @@ export class Renderer {
           ctx.fillStyle = Math.floor(T * 5) % 3 === 0 ? '#ffd36b' : '#3a3220'; ctx.fillRect(x + 25, y + 16, 1, 1);
         }
         break;
+      case 'countrybar': {
+        // The mechanical bull: bucks and spins while the bar is open, with a rider hanging on when there are customers.
+        const T = this.anim, open = isOpenNow(game, def) && e.powered !== false && !e.fire;
+        const rx = x + w * 0.56, rw = w - w * 0.56 - 2, cx = rx + rw / 2, base = y + 23.4;
+        const a = open ? Math.sin(T * 5.2) * 0.28 + Math.sin(T * 13) * 0.05 : 0;
+        const lift = open ? Math.abs(Math.sin(T * 5.2)) * 0.9 : 0;
+        ctx.fillStyle = '#2b2f3a'; ctx.beginPath(); ctx.ellipse(cx, base, 3.4, 0.9, 0, 0, 7); ctx.fill();
+        ctx.fillStyle = '#4a505c'; ctx.fillRect(cx - 0.8, base - 5 - lift, 1.6, 5 + lift);
+        ctx.save(); ctx.translate(cx, base - 6.8 - lift); ctx.rotate(a); ctx.scale(1.3, 1.3);
+        const hide = '#3a2418', hide2 = '#5a3a24';
+        ctx.fillStyle = hide; ctx.beginPath(); ctx.ellipse(0, 0, 5.6, 2.4, 0, 0, 7); ctx.fill();                         // body
+        ctx.fillStyle = hide2; ctx.beginPath(); ctx.ellipse(-0.8, -0.8, 4, 1.1, 0, 0, 7); ctx.fill();                     // back sheen
+        ctx.fillStyle = hide; ctx.beginPath(); ctx.ellipse(5.4, -0.9, 2.1, 1.6, 0.3, 0, 7); ctx.fill();                   // head
+        ctx.fillStyle = '#f2e6cc'; ctx.beginPath(); ctx.moveTo(5.6, -2.2); ctx.quadraticCurveTo(7.8, -3.8, 8.4, -2.4); ctx.lineTo(7.6, -2.1); ctx.quadraticCurveTo(7.2, -3, 6, -1.6); ctx.fill();   // horn
+        ctx.fillStyle = '#1a0f08'; ctx.beginPath(); ctx.ellipse(7.1, -0.5, 0.6, 0.45, 0, 0, 7); ctx.fill();            // muzzle
+        ctx.strokeStyle = hide; ctx.lineWidth = 0.6; ctx.beginPath(); ctx.moveTo(-5.4, -0.4); ctx.quadraticCurveTo(-7.2, -1.2 + Math.sin(T * 9) * 0.8, -7.6, 0.6); ctx.stroke();   // tail
+        ctx.fillStyle = '#c9a227'; ctx.fillRect(-1.6, -2.5, 3.2, 0.5);                                                   // saddle strap
+        if (open && e.customers > 0) {
+          // Rider: jeans, plaid shirt, hat, one arm up for balance.
+          ctx.fillStyle = '#2f4f8a'; ctx.fillRect(-1.2, -3.4, 2.4, 1.6);
+          ctx.fillStyle = '#c8243c'; ctx.fillRect(-1, -7, 2, 3.8);
+          ctx.fillStyle = '#e8b896'; ctx.beginPath(); ctx.arc(0, -8.1, 1, 0, 7); ctx.fill();
+          ctx.fillStyle = '#7a5230'; ctx.fillRect(-1.8, -9.1, 3.6, 0.5); ctx.fillRect(-0.9, -10.2, 1.8, 1.2);
+          ctx.strokeStyle = '#c8243c'; ctx.lineWidth = 0.6; ctx.beginPath(); ctx.moveTo(-0.6, -6.4); ctx.lineTo(-2.8, -9.4 + Math.sin(T * 6) * 0.8); ctx.stroke();
+        }
+        ctx.restore();
+        break;
+      }
       case 'eventhall':
         if (isOpenNow(game, def)) for (let i = 0; i < 6; i++) {
           ctx.fillStyle = ['rgba(255,94,168,0.5)', 'rgba(94,225,255,0.5)', 'rgba(255,224,102,0.5)'][(i + (t >> 1)) % 3];
@@ -965,7 +997,7 @@ export class Renderer {
     }
     if (mirrored) ctx.restore();
 
-    if ((grp === 'shop' || grp === 'cafe' || grp === 'restaurant' || e.type === 'bank' || e.type === 'printshop') && !isOpenNow(game, def)) this.drawShopShutter(x, y, w, e.id, night);   // closed: shutters down
+    if ((grp === 'shop' || grp === 'cafe' || grp === 'restaurant' || (grp === 'bar' && e.type !== 'eventhall') || e.type === 'bank' || e.type === 'printshop') && !isOpenNow(game, def)) this.drawShopShutter(x, y, w, e.id, night);   // closed: shutters down
     if (!occupied && leasable) { ctx.fillStyle = 'rgba(40,44,56,0.35)'; ctx.fillRect(x, y + 2, w, hh - 4); }
     if (night && !lit) { ctx.fillStyle = 'rgba(8,12,28,0.58)'; ctx.fillRect(x, y, w, hh); }
     if (e.powered === false) { ctx.fillStyle = 'rgba(10,10,20,0.55)'; ctx.fillRect(x, y, w, hh); }

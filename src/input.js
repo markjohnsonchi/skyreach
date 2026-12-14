@@ -255,6 +255,7 @@ export function attachInput(app) {
     if (k === 'i') app.ui.setTool('inspect');
     if (k === 'o') app.ui.cycleOverlay();
     if (k === 'f') app.ui.showFinance();
+    if (k === 'k') app.ui.showSkills();
     if (k === 'm') app.ui.showLog();
     if (k === '=' || k === '+') r.zoomAt(r.w / 2, r.h / 2, 1.2);
     if (k === '-' || k === '_') r.zoomAt(r.w / 2, r.h / 2, 1 / 1.2);

@@ -13,30 +13,45 @@
     <canvas id="view"></canvas>
 
     <header id="topbar">
-      <div class="brand"><img class="logo" src="../assets/emblem.svg" alt=""><span class="brand-text">Skyreach</span></div>
-      <div class="stat" title="Funds"><label>Funds</label><b id="s-money">$0</b><small id="s-delta"></small></div>
-      <div class="stat s-pop" title="Workers, residents and hotel guests"><label>Population</label><b id="s-pop">0</b></div>
-      <div class="stat s-tier" title="Building tier"><label>Tier</label><b id="s-tier">1</b></div>
-      <div class="stat s-points" title="Skill points"><label>Points</label><b id="s-points">0</b></div>
-      <div class="stat s-sat" title="Average tenant satisfaction"><label>Satisfaction</label><b id="s-sat">—</b></div>
-      <div class="stat power" title="Power demand vs. available supply"><label>Power</label>
-        <div class="meter"><i id="s-power-bar"></i></div><small id="s-power">—</small></div>
-      <div class="stat power water"><label>Water</label><div class="meter"><i id="s-water-bar"></i></div><small id="s-water">—</small></div>
-      <div class="stat power data" title="Business units needing data vs. what your Telecom Rooms supply"><label>Data</label>
-        <div class="meter"><i id="s-data-bar"></i></div><small id="s-data">—</small></div>
-      <div class="spacer"></div>
-      <div class="stat wide s-time" title="Date and time"><label>Time</label><b id="s-clock">—</b></div>
-      <button class="icon" id="btn-finance" title="Finances (F)">$</button>
-      <button class="icon" id="btn-log" title="Messages (M)">✉</button>
-      <button class="icon" id="btn-menu" title="Menu (Esc twice)">☰</button>
+      <div class="tb-side tb-left">
+        <div class="brand"><img class="logo" src="../assets/emblem.svg" alt=""><span class="brand-text">Skyreach</span></div>
+        <div class="stat power" title="Power demand vs. available supply"><label>Power</label>
+          <div class="meter"><i id="s-power-bar"></i></div><small id="s-power">—</small></div>
+        <div class="stat power water"><label>Water</label><div class="meter"><i id="s-water-bar"></i></div><small id="s-water">—</small></div>
+        <div class="stat power data" title="Business units needing data vs. what your Telecom Rooms supply"><label>Data</label>
+          <div class="meter"><i id="s-data-bar"></i></div><small id="s-data">—</small></div>
+        <div class="stat s-funds" title="Funds"><label>Funds</label><b id="s-money">$0</b><small id="s-delta"></small></div>
+      </div>
+      <div id="towerbox">
+        <input id="s-name" maxlength="28" spellcheck="false" autocomplete="off" aria-label="Tower name" title="Click to rename your tower">
+        <div class="tb-pop" title="Workers, residents and hotel guests">Population <b id="s-pop">0</b></div>
+        <div class="tb-stars" id="s-tier" title="Building tier"></div>
+        <div class="tb-clock" title="Date and time"><b id="s-clock">—</b></div>
+      </div>
+      <div class="tb-side tb-right">
+        <div class="tb-stack">
+          <div class="tb-row s-sat" title="Average tenant satisfaction"><label>Satisfaction</label><b id="s-sat">—</b></div>
+          <div class="tb-row s-points" title="Skill points"><label>Points</label><b id="s-points">0</b></div>
+        </div>
+        <button class="icon" id="btn-finance" title="Finances (F)">$</button>
+        <button class="icon" id="btn-skills" title="Skills (K)" aria-label="Skills"><svg viewBox="0 0 16 16" width="14" height="14"><path d="M8 1.2l1.9 4.1 4.5.5-3.4 3 1 4.4L8 11l-4 2.2 1-4.4-3.4-3 4.5-.5z" fill="currentColor"/></svg></button>
+        <button class="icon" id="btn-log" title="Messages (M)">✉</button>
+        <button class="icon" id="btn-menu" title="Menu (Esc twice)">☰</button>
+      </div>
     </header>
 
     <footer id="bottombar">
       <div id="demand" role="group" aria-label="Demand"></div>
       <div class="seg" id="speed" role="group" aria-label="Game speed"></div>
       <nav id="palette" aria-label="Build tools"></nav>
-      <div class="seg" id="overlay" role="group" aria-label="Overlay"></div>
+      <div id="nowplaying" aria-label="Music player">
+        <span class="np-icon" aria-hidden="true"><i></i><i></i><i></i></span>
+        <div class="np-text"><small>Now playing</small><b class="np-name"></b></div>
+        <button class="np-btn" data-np="mute" title="Mute music" aria-label="Mute music"></button>
+        <button class="np-btn" data-np="next" title="Next song" aria-label="Next song"><svg viewBox="0 0 16 16" width="14" height="14"><path d="M2 3l7 5-7 5zM9 3l5 5-5 5z" fill="currentColor"/><rect x="13.2" y="3" width="1.8" height="10" fill="currentColor"/></svg></button>
+      </div>
     </footer>
+    <div class="seg" id="overlay" role="group" aria-label="Overlay"></div>
 
     <section id="side">
       <div id="inspector" class="card hidden"></div>
@@ -46,12 +61,6 @@
       <div id="powercard" class="card"></div>
     </section>
 
-    <div id="nowplaying" aria-label="Music player">
-      <span class="np-icon" aria-hidden="true"><i></i><i></i><i></i></span>
-      <div class="np-text"><small>Now playing</small><b class="np-name"></b></div>
-      <button class="np-btn" data-np="mute" title="Mute music" aria-label="Mute music"></button>
-      <button class="np-btn" data-np="next" title="Next song" aria-label="Next song"><svg viewBox="0 0 16 16" width="14" height="14"><path d="M2 3l7 5-7 5zM9 3l5 5-5 5z" fill="currentColor"/><rect x="13.2" y="3" width="1.8" height="10" fill="currentColor"/></svg></button>
-    </div>
     <div id="toasts" aria-live="polite"></div>
     <div id="tooltip" class="hidden"></div>
     <div id="hint"></div>

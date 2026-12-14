@@ -26,7 +26,7 @@ export function serialize(game) {
     vipApproved: game.vipApproved, vipRetry: game.vipRetry, fireAt: game.fireAt,
     parkingFee: game.parkingFee || 0, lotExpansions: game.lotExpansions || 0, officeLook: game.officeLook ?? -1, confLook: game.confLook ?? -1,
     difficulty: game.difficulty || null, satBonus: game.satBonus || 0, points: game.points || 0, pointsFrac: game.pointsFrac || 0,
-    bombThreat: game.bombThreat || null, lastThreatDay: game.lastThreatDay ?? null, shockUntil: game.shockUntil || 0, hotelNight: game.hotelNight || null, prearrival: !!game.prearrival, commerce: game.commerce || null,
+    bombThreat: game.bombThreat || null, lastThreatDay: game.lastThreatDay ?? null, shockUntil: game.shockUntil || 0, hotelNight: game.hotelNight || null, prearrival: !!game.prearrival, commerce: game.commerce || null, loans: game.loans || [], taxDue: game.taxDue || null, brokeSince: game.brokeSince ?? null, gameOver: !!game.gameOver, skills: game.skills || {}, towerName: game.towerName, demandCutUntil: game.demandCutUntil || 0,
     entities,
   });
 }
@@ -42,7 +42,7 @@ export function deserialize(json) {
     vipApproved: d.vipApproved || {}, vipRetry: d.vipRetry || 0, fireAt: d.fireAt ?? null,
     parkingFee: d.parkingFee || 0, lotExpansions: d.lotExpansions || 0, officeLook: d.officeLook ?? -1, confLook: d.confLook ?? -1,
     difficulty: d.difficulty || null, satBonus: d.satBonus || 0, points: d.points || 0, pointsFrac: d.pointsFrac || 0,
-    bombThreat: d.bombThreat || null, lastThreatDay: d.lastThreatDay ?? null, shockUntil: d.shockUntil || 0, hotelNight: d.hotelNight || null, prearrival: !!d.prearrival, commerce: d.commerce || {},
+    bombThreat: d.bombThreat || null, lastThreatDay: d.lastThreatDay ?? null, shockUntil: d.shockUntil || 0, hotelNight: d.hotelNight || null, prearrival: !!d.prearrival, commerce: d.commerce || {}, loans: d.loans || [], taxDue: d.taxDue || null, brokeSince: d.brokeSince ?? null, gameOver: !!d.gameOver, skills: d.skills || {}, ...(d.towerName ? { towerName: d.towerName } : {}), demandCutUntil: d.demandCutUntil || 0,
   });
   game.rng.state = d.rng;
   game.power.gridCap = d.gridCap;
@@ -109,7 +109,7 @@ export const SLOT_COUNT = 5;
 const slotKey = (i) => `skyreach.slot.${i}`;
 
 function metaOf(game) {
-  return { scenario: game.scenario.name + (game.difficulty ? ` (${game.difficulty[0].toUpperCase() + game.difficulty.slice(1)})` : ''), clock: game.clock(), population: game.population(), money: Math.round(game.money), savedAt: new Date().toISOString() };
+  return { tower: game.towerName || '', scenario: game.scenario.name + (game.difficulty ? ` (${game.difficulty[0].toUpperCase() + game.difficulty.slice(1)})` : ''), clock: game.clock(), population: game.population(), money: Math.round(game.money), savedAt: new Date().toISOString() };
 }
 
 // The autosave ("last game") plus each manual slot, with a short description of what is in it.
