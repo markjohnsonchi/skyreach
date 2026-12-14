@@ -282,9 +282,9 @@ export const ROOMS = {
                  uses: 50, desc: 'Everyone working in the tower needs a restroom once a day. Each restroom handles 50 uses, then closes until housekeeping cleans it. Also raises satisfaction of offices on its floor and the floors next to it, and lifts hotel demand by 5%. Needs water.' },
   garden:      { name: 'Sky Garden', cat: 'Services', w: 10, cost: 20000, tier: 3, kind: 'garden', upkeep: 80, power: 1, color: '#7cc47f',
                  desc: 'Raises satisfaction of everyone within 3 floors.' },
-  substation:  { name: 'Electric Substation', cat: 'Utilities', w: 12, cost: 300000, tier: 1, kind: 'substation', placement: 'low', critical: true, capacity: 400, upkeep: 300, color: '#c9a227',
+  substation:  { name: 'Electric Substation', cat: 'Utilities', w: 12, cost: 275000, tier: 1, kind: 'substation', placement: 'low', critical: true, capacity: 400, upkeep: 300, color: '#c9a227',
                  desc: 'CRITICAL. Ground floor or basement. Steps grid power down for the tower and distributes up to 400 kW. Without one, nothing in the tower runs: no lights, no elevators.' },
-  pump:        { name: 'Water Pump Room', cat: 'Utilities', w: 12, cost: 250000, tier: 1, kind: 'pump', critical: true, serves: 60, upkeep: 200, power: 4, color: '#3f8fc4',
+  pump:        { name: 'Water Pump Room', cat: 'Utilities', w: 12, cost: 225000, tier: 1, kind: 'pump', critical: true, serves: 60, upkeep: 200, power: 4, color: '#3f8fc4',
                  desc: 'CRITICAL. Supplies water to 60 rooms anywhere in the tower, at any height; add more pump rooms (or upgrade) as the tower grows. Homes, hotel rooms, restaurants, restrooms and housekeeping cannot operate without water. Needs power.' },
   telecom:     { name: 'Telecom Room', cat: 'Utilities', w: 10, cost: 200000, tier: 2, kind: 'telecom', placement: 'low', critical: true, serves: 60, upkeep: 250, power: 3, color: '#6a5acd',
                  desc: 'CRITICAL for business tenants. Ground floor or basement: where the fibre and carrier lines enter the building, producing data for up to 60 Office Suite LG, Co-work Hub, Data Center and Conference Room units. Needs power.' },
@@ -373,7 +373,7 @@ export const COMMERCE_GROUPS = ['cafe', 'shop', 'restaurant', 'bar'];
 // Every shop, café and restaurant serves at most 8 customers per unit of width a day. When a category sells
 // out and sims are still asking for it, the whole tower loses 5 satisfaction until a day passes with
 // demand fully met.
-export const COMMERCE = { perTile: 8, penalty: 5, fromTier: { shop: 3 }, labels: { cafe: 'Cafés & Quick Eats', shop: 'Shops', restaurant: 'Restaurants', bar: 'Bars & Gaming' } };
+export const COMMERCE = { perTile: 8, penalty: 5, fromTier: { shop: 3 }, salesMult: { cafe: 1.5, restaurant: 1.5, shop: 1.5 }, labels: { cafe: 'Cafés & Quick Eats', shop: 'Shops', restaurant: 'Restaurants', bar: 'Bars & Gaming' } };
 // Street demand: shoppers and diners the city sends each day whether or not the tower has the venues for them.
 // Daily total = (base + perPop × population) × Retail demand × metro, split across the three categories and
 // spread over each category's busy hours.
