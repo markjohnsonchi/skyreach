@@ -21,9 +21,9 @@ export const BIG_FIRE = { sat: 10, shockDays: 2 };
 // Negative funds must be fixed within GRACE_DAYS or the city takes the tower over (game over).
 export const TAX = { rate: 0.005, everyDays: 90, fromTier: 2 };
 export const GRACE_DAYS = 2;
-// Cynthia, Economic Development Board: one growth challenge offered on January 15th of year one.
+// Cynthia, Economic Development Board: one growth challenge offered on January 10th of year one.
 export const CHALLENGE = {
-  offerDay: 14,            // day index 14 = January 15th
+  offerDay: 9,             // day index 9 = January 10th
   days: 60, target: 20, points: 1000, cash: 100000, startBonus: 0.25, failCost: 50000, failSat: 10, failDays: 7,
   options: {
     offices: { title: 'Corporate talent pool', what: 'offices', kind: 'office' },

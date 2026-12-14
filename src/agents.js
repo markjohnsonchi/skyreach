@@ -16,6 +16,8 @@ export const MEAL_KINDS = ['cafe'];
 export const SHOP_SHARE = 0.25;
 // Bars & Gaming: 1 in 8 office workers after their shift, half of all hotel guests, 1 in 5 residents.
 export const BAR_SHARE = { worker: 1 / 8, guest: 1 / 2, resident: 1 / 5 };
+// Hotel guests: every one has breakfast at a café or quick-eats counter, and half go out for dinner at a restaurant.
+export const GUEST_DINNER_SHARE = 1 / 2;
 
 // Stress with a cause, so the inspector can say *why* tenants are unhappy.
 export function addStress(a, amt, cause) {
@@ -610,7 +612,7 @@ export function spawnGuests(game, room) {
   for (let i = 0; i < n; i++) {
     const a = spawnAgent(game, 'guest', room.id);
     a.plan = [{ at: game.tick + r.int(0, 60), act: 'checkin' }];   // the front desk first, then the room
-    if (r.chance(0.45)) schedule(a, { at: Math.max(game.tick + 90, base + r.int(1140, 1290)), act: 'visit', kinds: ['restaurant'] });
+    if (r.chance(GUEST_DINNER_SHARE)) schedule(a, { at: Math.max(game.tick + 90, base + r.int(1110, 1190)), act: 'visit', kinds: ['restaurant'] });   // dinner, before any bar
     if (r.chance(BAR_SHARE.guest)) schedule(a, { at: Math.max(game.tick + 100, base + r.int(1200, 1350)), act: 'visit', kinds: ['bar'] });
     if (r.chance(SHOP_SHARE)) schedule(a, { at: Math.max(game.tick + 75, base + r.int(1110, 1170)), act: 'visit', kinds: ['shop'] });
     const out = base + TICKS_PER_DAY + r.int(390, 660);

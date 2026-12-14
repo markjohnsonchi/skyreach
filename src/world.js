@@ -135,6 +135,7 @@ export function checkPlacement(game, type, floor, x, w, top = floor) {
   if (ext) x = ext.x;
   let cost = def ? buildCost(type, w, lo, hi, !!ext) : 0;
   if (type === 'ramp' && [...game.entities.values()].some((e) => e.type === 'ramp')) cost = Math.round(cost / 2);   // only the first ramp is full price
+  if (def.kind === 'hotel' && stackedOnHotel(game, floor, x, w)) cost = Math.round(cost * (1 - HOTEL_STACK_DISCOUNT));
   const fail = (reason) => ({ ok: false, reason, cost });
   if (!def) return fail('Unknown room');
   if (def.hidden) return fail(`${def.name} is no longer available`);
@@ -414,6 +415,15 @@ export function floorBehindShaft(game, s, lo = s.floor, hi = s.top) {
 // the per-tile price across the current width for drag-built lobbies and floors. Blank floor (which demolished
 // rooms leave behind for free) and pre-built rooms return nothing.
 export const SALVAGE_RATE = 0.6;
+// Hotel rooms built straight on top of other hotel rooms (every tile underneath) cost 25% less.
+export const HOTEL_STACK_DISCOUNT = 0.25;
+export function stackedOnHotel(game, floor, x, w) {
+  for (let cx = x; cx < x + w; cx++) {
+    const below = game.entities.get(cellAt(game, floor - 1, cx));
+    if (!below || ROOMS[below.type]?.kind !== 'hotel') return false;
+  }
+  return true;
+}
 // What the tower is worth for property tax: what every room cost to build (today's price for pre-built or
 // older rooms that never recorded one), plus the land bought.
 export function towerValue(game) {

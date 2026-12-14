@@ -599,7 +599,7 @@ export function acceptChallenge(game, kind) {
 export function declineChallenge(game) { game.challenge = { state: 'declined' }; }
 function tickChallenge(game, day) {
   const hour = Math.floor((game.tick % TICKS_PER_DAY) / 60);
-  if (!game.challengeOffered && game.year === 1 && (day > CHALLENGE.offerDay || (day === CHALLENGE.offerDay && hour >= 9))) {   // 9:00 on January 15th
+  if (!game.challengeOffered && game.year === 1 && (day > CHALLENGE.offerDay || (day === CHALLENGE.offerDay && hour >= 9))) {   // 9:00 on January 10th
     game.challengeOffered = true; game.cynthiaMsg = 'offer';
   }
   const p = challengeProgress(game);

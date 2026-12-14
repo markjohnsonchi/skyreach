@@ -1510,14 +1510,20 @@ test('Bars & Gaming: tavern, country bar and event hall; 1/8 of workers, 1/2 of 
   const w = share(worker), r = share(resident);
   assert(w > 0.09 && w < 0.17, `about 1 in 8 workers (${w.toFixed(3)})`);
   assert(r > 0.15 && r < 0.25, `about 1 in 5 residents (${r.toFixed(3)})`);
-  let gb = 0, gn = 0;
+  let gb = 0, gn = 0, gr = 0, gc = 0;
   const room = place(g, 'twin', 1, 21, 6);
   assert(room, 'hotel room placed');
   for (let i = 0; i < 200; i++) {
     const before = g.agents.length; spawnGuests(g, room);
-    for (const a of g.agents.slice(before)) { gn++; if (a.plan.some((p) => p.kinds?.includes('bar'))) gb++; }
+    for (const a of g.agents.slice(before)) {
+      gn++; if (a.plan.some((p) => p.kinds?.includes('bar'))) gb++;
+      if (a.plan.some((p) => p.kinds?.includes('restaurant'))) gr++;
+      if (a.plan.some((p) => p.kinds?.includes('cafe'))) gc++;
+    }
   }
   assert(gn > 20 && gb / gn > 0.35 && gb / gn < 0.65, `about half of hotel guests (${gb}/${gn})`);
+  assert(gc === gn, `every guest has breakfast at a café (${gc}/${gn})`);
+  assert(gr / gn > 0.35 && gr / gn < 0.65, `about half dine at a restaurant (${gr}/${gn})`);
 });
 
 test('tower satisfaction below 60% halves demand; below 50% cuts it by 3/4 for two days', () => {
@@ -1681,14 +1687,14 @@ test('satisfied hours: 1 point above 75%, 2 above 80%, 3 above 85%, 4 above 90%'
   for (const [sat, pts] of cases) assert(satPointsPerHour(sat) === pts, `${sat}% earns ${pts} (${satPointsPerHour(sat)})`);
 });
 
-test("Cynthia's challenge: offered on January 15th of year one; 20 new offices or hotel rooms in 2 months", () => {
+test("Cynthia's challenge: offered on January 10th of year one; 20 new offices or hotel rooms in 2 months", () => {
   const g = new Game('sandbox', 117);
   place(g, 'lobby', 0, 0, 110);
   utilities(g, 0);
   const home = place(g, 'apartment', 1, 90, 12); home.leased = true; spawnTenants(g, home);
-  g.tick = 13 * TICKS_PER_DAY + 9 * 60 - 1; g.step();
-  assert(!g.challengeOffered, 'not before January 15th');
-  g.tick = 14 * TICKS_PER_DAY + 9 * 60 - 1; g.step();
+  g.tick = 8 * TICKS_PER_DAY + 9 * 60 - 1; g.step();
+  assert(!g.challengeOffered, 'not before January 10th');
+  g.tick = 9 * TICKS_PER_DAY + 9 * 60 - 1; g.step();
   assert(g.challengeOffered && g.cynthiaMsg === 'offer', 'Cynthia appears');
   const mA = g.money;
   assert(acceptChallenge(g, 'offices') && challengeProgress(g).built === 0 && challengeProgress(g).daysLeft === 60, 'accepted: 0 of 20, 60 days');
@@ -1752,6 +1758,17 @@ test('a Hotel Bar lifts hospitality demand by 10%, restrooms by 5%', () => {
   const withBar = computeDemand(g).hotel;
   assert(place(g, 'restroom', 1, 51, 6), 'restroom built');
   assert(Math.abs(computeDemand(g).hotel - withBar * 1.05) < 1e-9, 'restrooms add another 5%');
+});
+
+test('hotel rooms stacked on hotel rooms cost 25% less', () => {
+  const g = new Game('sandbox', 127);
+  g.tier = 3;
+  place(g, 'lobby', 0, 0, 60);
+  place(g, 'hotel', 1, 0, 4); place(g, 'hotel', 1, 4, 4); place(g, 'office', 1, 8, 9);
+  assert(checkPlacement(g, 'hotel', 2, 0, 4).cost === 22000 * 0.75, 'a Single on a Single: 25% off');
+  assert(checkPlacement(g, 'twin', 2, 1, 6).cost === 32000 * 0.75, 'a Twin across two Singles: 25% off');
+  assert(checkPlacement(g, 'twin', 2, 4, 6).cost === 32000, 'partly over an office: full price');
+  assert(checkPlacement(g, 'hotel', 1, 20, 4).cost === 22000, 'on the lobby: full price');
 });
 
 log(failures ?`\n${failures} test(s) failed` : '\nall tests passed');
