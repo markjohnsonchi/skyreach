@@ -592,6 +592,7 @@ export function acceptChallenge(game, kind) {
   if (!opt || game.challenge?.state === 'active') return false;
   const day = Math.floor(game.tick / TICKS_PER_DAY);
   game.challenge = { kind, base: countKind(game, opt.kind), target: CHALLENGE.target, deadline: day + CHALLENGE.days, state: 'active' };
+  game.earn('grants', Math.round(CHALLENGE.cash * CHALLENGE.startBonus));   // a 25% signing bonus, paid on the spot
   game.notify(`Challenge accepted: build ${CHALLENGE.target} new ${opt.what} by day ${day + CHALLENGE.days + 1}.`, 'info');
   return true;
 }

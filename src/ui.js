@@ -1667,7 +1667,7 @@ export class UI {
         </div>
       </div>`;
     const done = () => { g.cynthiaMsg = null; this.closeModal(); };
-    const terms = `Do it within <b>2 months</b> and you'll receive a bonus <b>${C.points.toLocaleString('en-US')} points</b> and <b>${money(C.cash)}</b>. Fail, and you lose <b>${money(C.failCost)}</b> and <b>${C.failSat}% satisfaction for one week</b>.`;
+    const terms = `Accept either one and I'll pay you a <b>${Math.round(C.startBonus * 100)}% starting bonus (${money(C.cash * C.startBonus)})</b> on the spot. Do it within <b>2 months</b> and you'll receive a bonus <b>${C.points.toLocaleString('en-US')} points</b> and <b>${money(C.cash)}</b>. Fail, and you lose <b>${money(C.failCost)}</b> and <b>${C.failSat}% satisfaction for one week</b>.`;
     if (type === 'offer') {
       this.openModal(card(`<p>Hi there! It's my job to stimulate growth in our bustling city, and I have a proposal, should you accept…</p>
         <div class="cy-opts">
@@ -1686,7 +1686,7 @@ export class UI {
       return;
     }
     const msgs = {
-      accepted: [`<p>Great! I'm so glad you're looking out for this city as much as I am.</p><p>I've already told all of my contacts that you'll have this done in no time. You'd better not make me look like a fool.</p><p class="mayor-signoff">Thanks!</p>`, "I won't let you down"],
+      accepted: [`<p>Great! I'm so glad you're looking out for this city as much as I am. Your <b>${money(C.cash * C.startBonus)}</b> starting bonus is already in your account.</p><p>I've already told all of my contacts that you'll have this done in no time. You'd better not make me look like a fool.</p><p class="mayor-signoff">Thanks!</p>`, "I won't let you down"],
       won: [`<p>You did it! My contacts are thrilled, and so am I.</p><p>The Board has approved your bonus: <b>${C.points.toLocaleString('en-US')} points</b> and <b>${money(C.cash)}</b>.</p><p class="mayor-signoff">Pleasure doing business with you!</p>`, 'Thank you'],
       failed: [`<p>Well. I told everyone you'd deliver, and you didn't.</p><p>The Board is fining you <b>${money(C.failCost)}</b>, and word has spread: your tenants are ${C.failSat}% less satisfied for a week.</p><p class="mayor-signoff">Don't make me regret trusting you again.</p>`, 'Understood'],
     };

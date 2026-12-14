@@ -24,7 +24,7 @@ export const GRACE_DAYS = 2;
 // Cynthia, Economic Development Board: one growth challenge offered on January 15th of year one.
 export const CHALLENGE = {
   offerDay: 14,            // day index 14 = January 15th
-  days: 60, target: 20, points: 1000, cash: 100000, failCost: 50000, failSat: 10, failDays: 7,
+  days: 60, target: 20, points: 1000, cash: 100000, startBonus: 0.25, failCost: 50000, failSat: 10, failDays: 7,
   options: {
     offices: { title: 'Corporate talent pool', what: 'offices', kind: 'office' },
     hotel: { title: 'Tourism expansion', what: 'hotel rooms', kind: 'hotel' },

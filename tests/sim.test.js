@@ -1690,7 +1690,9 @@ test("Cynthia's challenge: offered on January 15th of year one; 20 new offices o
   assert(!g.challengeOffered, 'not before January 15th');
   g.tick = 14 * TICKS_PER_DAY + 9 * 60 - 1; g.step();
   assert(g.challengeOffered && g.cynthiaMsg === 'offer', 'Cynthia appears');
+  const mA = g.money;
   assert(acceptChallenge(g, 'offices') && challengeProgress(g).built === 0 && challengeProgress(g).daysLeft === 60, 'accepted: 0 of 20, 60 days');
+  assert(g.money === mA + 25000, `a $25,000 starting bonus on accepting (${g.money - mA})`);
   const p0 = g.points, m0 = g.money;
   for (let i = 0; i < 20; i++) place(g, 'office', 1 + Math.floor(i / 10), (i % 10) * 9, 9, 1 + Math.floor(i / 10), { free: true });
   assert(challengeProgress(g).built === 20, 'twenty offices built');
