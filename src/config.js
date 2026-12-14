@@ -263,7 +263,7 @@ export const needsNightlyClean = (e) => {
 };
 
 // Nightly security patrols: every leased space gets one visit between 22:00 and 06:00.
-export const SECURITY = { perNight: 30, nightStart: 22, nightEnd: 6 };
+export const SECURITY = { perNight: 30, nightStart: 22, nightEnd: 6, penalty: 20 };
 export const needsPatrol = (e) => !!e.leased && ['office', 'residential', 'datacenter', 'hotel'].includes(ROOMS[e.type]?.kind);
 
 // Utility upgrades: up to four, each costing 50% of the room's original price for +50% of its original capacity.

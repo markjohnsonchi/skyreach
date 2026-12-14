@@ -559,7 +559,7 @@ export function hourly(game) {
         const n = e.missedNights || 1, p = Math.min(HOUSEKEEPING.missedSatMax, HOUSEKEEPING.missedSat * n);
         mods -= p; reasons.push([n > 1 ? `Not cleaned for ${n} nights` : 'Not cleaned last night', p]);
       }
-      if (e.unsecured && game.tier >= 2) { mods -= 8; reasons.push(['No security patrol last night', 8]); }
+      if (e.unsecured && game.tier >= 2) { mods -= SECURITY.penalty; reasons.push(['No security patrol last night', SECURITY.penalty]); }
       if (e.maintDue && game.tick - (e.maintDueAt ?? game.tick) > MAINTENANCE.graceDays * TICKS_PER_DAY) { mods -= 10; reasons.push(['Maintenance overdue', 10]); }
       if (kind === 'office' && restroomNear(game, e)) mods += 5;
       if (decorNear(game, e)) mods += DECOR_BONUS;
