@@ -373,7 +373,7 @@ export const COMMERCE_GROUPS = ['cafe', 'shop', 'restaurant', 'bar'];
 // Every shop, café and restaurant serves at most 8 customers per unit of width a day. When a category sells
 // out and sims are still asking for it, the whole tower loses 5 satisfaction until a day passes with
 // demand fully met.
-export const COMMERCE = { perTile: 8, penalty: 5, fromTier: { shop: 3 }, salesMult: { cafe: 1.5, restaurant: 1.5, shop: 1.5 }, labels: { cafe: 'Cafés & Quick Eats', shop: 'Shops', restaurant: 'Restaurants', bar: 'Bars & Gaming' } };
+export const COMMERCE = { perTile: 8, penalty: 5, fromTier: { shop: 3 }, salesMult: { cafe: 1.5, restaurant: 1.5, shop: 1.5, bar: 1.5 }, labels: { cafe: 'Cafés & Quick Eats', shop: 'Shops', restaurant: 'Restaurants', bar: 'Bars & Gaming' } };
 // Street demand: shoppers and diners the city sends each day whether or not the tower has the venues for them.
 // Daily total = (base + perPop × population) × Retail demand × metro, split across the three categories and
 // spread over each category's busy hours.
