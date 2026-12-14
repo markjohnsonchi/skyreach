@@ -1,8 +1,8 @@
 // DOM user interface: top bar, build palette, inspector, side cards, toasts and modals.
 const MONTH_NAMES_FULL = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-import { CHALLENGE, LOANS, loanQuote, loanAmounts, loanTerms, TAX, GRACE_DAYS, SKILLS, hasSkill, cleansPerDay, patrolsPerNight, dailyCapOf, solarOutput, BIFACIAL, landStep, CLOCK_TPS, FLIPPABLE, SKY_LOBBY_FLOORS, isSkyLobbyFloor, TIER2_CATEGORIES, TIER_GIFTS, DIFFICULTY, MAIL, MONTH_DAYS, ROOMS, CATEGORIES, TIERS, RENT_LEVELS, SPEEDS, POWER, MAX_CARS, SKY_LOBBY_EVERY, SERVICES, MAX_TIER, MAX_SPEED_LV, SPEED_UPGRADE_RATE, ROUTING, LAND, PARKING_FEES, UTILITY_UPGRADE, utilMult, utilLevel, shuttleLevel, shuttleCutAt, EXTEND_COST, HOUSEKEEPING, needsNightlyClean, SECURITY, needsPatrol, MAINTENANCE, needsMaintenance, RECEPTION, DECOR_RANGE, DECOR_BONUS, isShaft, stallsOf } from './config.js';
+import { OTA, CHALLENGE, LOANS, loanQuote, loanAmounts, loanTerms, TAX, GRACE_DAYS, SKILLS, hasSkill, cleansPerDay, patrolsPerNight, dailyCapOf, solarOutput, BIFACIAL, landStep, CLOCK_TPS, FLIPPABLE, SKY_LOBBY_FLOORS, isSkyLobbyFloor, TIER2_CATEGORIES, TIER_GIFTS, DIFFICULTY, MAIL, MONTH_DAYS, ROOMS, CATEGORIES, TIERS, RENT_LEVELS, SPEEDS, POWER, MAX_CARS, SKY_LOBBY_EVERY, SERVICES, MAX_TIER, MAX_SPEED_LV, SPEED_UPGRADE_RATE, ROUTING, LAND, PARKING_FEES, UTILITY_UPGRADE, utilMult, utilLevel, shuttleLevel, shuttleCutAt, EXTEND_COST, HOUSEKEEPING, needsNightlyClean, SECURITY, needsPatrol, MAINTENANCE, needsMaintenance, RECEPTION, DECOR_RANGE, DECOR_BONUS, isShaft, stallsOf } from './config.js';
 import { SCENARIOS } from './scenarios.js';
-import { challengeProgress, acceptChallenge, declineChallenge, takeLoan, payOffLoan, taxEstimate, tierProgress, solarExposed, decorNear, receptionStatus, mailStatus, mailAssignments, hotelBoost } from './economy.js';
+import { MAYOR_GIFTS, mayorGiftDue, payMayorGift, challengeProgress, acceptChallenge, declineChallenge, takeLoan, payOffLoan, taxEstimate, tierProgress, solarExposed, decorNear, receptionStatus, mailStatus, mailAssignments, hotelBoost } from './economy.js';
 import { randomTowerName } from './game.js';
 import { THEMES, paintThemePreview } from './themes.js';
 
@@ -137,6 +137,7 @@ export class UI {
         + (d.cut < 1 ? `\n${d.cut === 0.25 ? 'Cut by 3/4: tower satisfaction fell below 50% (lasts two days)' : 'Halved: tower satisfaction is below 60%'}` : '')
         + (k === 'hotel' && d.hotelBar ? '\nHotel Bar: +10%' : '')
         + (k === 'hotel' && d.hotelRestroom ? '\nRestrooms: +5%' : '')
+        + (k === 'hotel' && d.ota ? '\nOTA Marketing Campaign: +10%' : '')
         + (k === 'hotel' && d.hotelDraws ? `\n${d.hotelDraws.map(([l, ok]) => `${ok ? '✓' : '✗'} ${l}`).join('\n')}` : '');
       if (this.demandLevels[k] === lv) continue;
       this.demandLevels[k] = lv;
@@ -345,7 +346,7 @@ export class UI {
     $('#s-money').textContent = money(g.money);
     $('#s-money').style.color = g.money < 0 ? 'var(--bad)' : '';
     // A tax bill or a game over always takes the screen until it is dealt with.
-    if (!this.app.modalOpen) { if (g.gameOver) this.showGameOver(); else if (g.taxDue) this.showTaxes(); else if (g.cynthiaMsg) this.showCynthia(g.cynthiaMsg); }
+    if (!this.app.modalOpen) { if (g.gameOver) this.showGameOver(); else if (g.taxDue) this.showTaxes(); else if (g.cynthiaMsg) this.showCynthia(g.cynthiaMsg); else if (mayorGiftDue(g)) this.showMayorGift(mayorGiftDue(g)); }
     const t = g.stats.today;
     const net = t.income - t.expense;
     $('#s-delta').textContent = `today ${net >= 0 ? '+' : ''}${money(net)}`;
@@ -531,6 +532,7 @@ export class UI {
         ? `Hotel rooms, twin rooms and suites only take guests while a reception is open. Each receptionist checks in up to ${RECEPTION.perNight} rooms a night; upgrade the desk up to level ${def.maxStaff} (${def.maxStaff} receptionists).</div>
       <div class="kv"><span>Check-in time per guest</span><b>${(checkinTicks(this.game) / CLOCK_TPS).toFixed(1)} s</b></div>
       <div class="row"><button class="btn" data-i="prearrival" ${this.game.prearrival ? 'disabled' : ''}>${this.game.prearrival ? '✓ Online Prearrival installed (all receptions)' : `📱 Online Prearrival: check-in 0.5 s faster for all guests · ${money(PREARRIVAL.cost)}`}</button></div>
+      <div class="row"><button class="btn ${this.game.otaCampaign ? 'primary' : ''}" data-i="ota">${this.game.otaCampaign ? `✓ OTA Marketing Campaign running · ${money(OTA.costPerDay)}/day (click to stop)` : `📣 OTA Marketing Campaign: +${Math.round(OTA.boost * 100)}% hotel demand · ${money(OTA.costPerDay)}/day`}</button></div>
       <div class="sub" style="margin-top:6px">Guests fill in their details online before they arrive, so every desk in the tower checks them in faster.`
         : k === 'maintenance'
         ? `Every rented unit (offices, homes, data centers, hotel rooms) needs a maintenance visit once every ${MAINTENANCE.everyDays} days. Mechanics work ${MAINTENANCE.start}:00–${MAINTENANCE.end}:00, one per unit, and each services up to ${MAINTENANCE.perDay} units a day. Units overdue by more than ${MAINTENANCE.graceDays} days lose 10 satisfaction.`
@@ -611,6 +613,12 @@ export class UI {
       e.bifacial = true; this.game.points++; this.game.dirty = true;   // a skill point, like any upgrade
       this.app.music?.playBuild();
       this.toast({ msg: `Bi-facial panels installed: this array now peaks at ${Math.round(solarOutput(e, 1))} kW.`, tone: 'good' });
+      this.inspect(e);
+    };
+    const ota = el.querySelector('[data-i=ota]');
+    if (ota) ota.onclick = () => {
+      this.game.otaCampaign = !this.game.otaCampaign;
+      this.toast({ msg: this.game.otaCampaign ? `OTA Marketing Campaign launched: +${Math.round(OTA.boost * 100)}% hotel demand for ${money(OTA.costPerDay)} a day.` : 'OTA Marketing Campaign stopped.', tone: this.game.otaCampaign ? 'good' : 'info' });
       this.inspect(e);
     };
     const pre = el.querySelector('[data-i=prearrival]');
@@ -1307,10 +1315,10 @@ export class UI {
     const g = this.game;
     const L = g.ledger || { month: 0, cur: {}, prev: [] };
     const cols = [L.cur, L.prev[0]?.byCat, L.prev[1]?.byCat];
-    const label = { rent: 'Rent', hotel: 'Hotel nights', condo: 'Condo sales', sales: 'Shop, café & restaurant sales', parking: 'Parking fees', export: 'Solar export', grants: 'Grants', salvage: 'Demolition refunds', cheat: 'Developer commands', taxes: 'Property taxes', loan: 'Loans received', loanpay: 'Loan repayments',
+    const label = { rent: 'Rent', hotel: 'Hotel nights', condo: 'Condo sales', sales: 'Shop, café & restaurant sales', parking: 'Parking fees', export: 'Solar export', grants: 'Grants', salvage: 'Demolition refunds', cheat: 'Developer commands', marketing: 'Marketing', taxes: 'Property taxes', loan: 'Loans received', loanpay: 'Loan repayments',
       construction: 'Construction', upkeep: 'Upkeep & staff', power: 'Electricity', contractors: 'Contractors', penalties: 'SLA penalties', buyback: 'Condo buybacks' };
     const REV = ['rent', 'hotel', 'condo', 'sales', 'parking', 'export', 'grants', 'salvage', 'loan'];
-    const EXP = ['construction', 'upkeep', 'power', 'contractors', 'penalties', 'buyback', 'taxes', 'loanpay'];
+    const EXP = ['construction', 'upkeep', 'power', 'contractors', 'penalties', 'buyback', 'marketing', 'taxes', 'loanpay'];
     // Any other category: classify by sign over the three months.
     for (const c of new Set(cols.flatMap((m) => Object.keys(m || {})))) {
       if (REV.includes(c) || EXP.includes(c)) continue;
@@ -1694,6 +1702,35 @@ export class UI {
     this.openModal(card(body, `<button class="btn primary" data-c="ok">${btn}</button>`), 'mayor');
     $('#modal .modal-body').onclick = (e) => { if (e.target.closest('[data-c=ok]')) done(); };
   }
+
+  // The Mayor's gifts: "TIF" money at 50 hotel rooms, a community-safety cut at 30 offices. Paid as the message opens.
+  showMayorGift(id) {
+    const g = this.game, gift = MAYOR_GIFTS[id];
+    if (!gift) return;
+    if (payMayorGift(g, id)) this.toast({ msg: `+${money(gift.cash)} ${gift.who === 'cynthia' ? 'from Cynthia' : "wired from the Mayor's office"}.`, tone: 'good' });
+    const say = {
+      meetup: [`<p>Hey there! I completely forgot to book a space for today's <b>Women on the Move</b> meeting, so I told everyone you'd be fine with us meeting in your lobby for drinks and light snacks at 2pm.</p>
+            <p>I knew you wouldn't mind! Here's a little something for your trouble, and an advance for next time: <b>${money(gift.cash)}</b>.</p>`, 'Happy to help'],
+      tif: [`<p>That hotel is looking rather sharp!</p>
+            <p>We have some unused TIF funds available in your area for infrastructure and… whatever. I've told my assistant to wire you <b>${money(gift.cash)}</b> right away.</p>
+            <p class="mayor-signoff">But let's keep this between us for the time being. 😉</p>`, 'My lips are sealed'],
+      safety: [`<p>It's your pal here! All of these new offices mean LOTS of new tax revenue for Sky City!</p>
+            <p>This neighborhood used to be blighted, but projects like yours have really turned this place around. It appears we've overfunded our neighborhood watch and community safety programs, so I've told my assistant to wire you a cut of the excess: <b>${money(gift.cash)}</b>.</p>
+            <p>Just make sure to tell anyone who asks that you used it to hire more security.</p>
+            <p class="mayor-signoff">I look forward to your vote in the next election cycle!</p>`, 'You can count on me'],
+    }[id];
+    const cy = gift.who === 'cynthia';
+    this.openModal(`<div class="mayor-card ${cy ? 'cynthia' : ''}">
+        <img class="mayor-photo" src="assets/${cy ? 'cynthia' : 'mayor'}.svg" alt="${cy ? 'Cynthia, Director of the Economic Development Board' : 'Mayor Chip Goldsworth, beaming, with a thumbs up'}">
+        <div class="mayor-talk">
+          <div class="mayor-name">${cy ? '<b>Cynthia</b><span>Director · Sky City Economic Development Board</span>' : '<b>Mayor Chip Goldsworth</b><span>Office of the Mayor · Sky City</span>'}</div>
+          <div class="mayor-bubble">${say[0]}</div>
+          <div class="row"><button class="btn primary" data-a="ok">${say[1]}</button></div>
+        </div>
+      </div>`, 'mayor');
+    $('#modal .modal-body').onclick = (e) => { if (e.target.closest('[data-a=ok]')) this.closeModal(); };
+  }
+  showMayorTif() { this.showMayorGift('tif'); }
 
   // After the Tier 2 banner: the Mayor drops by to announce property taxes.
   showMayorTaxes() {

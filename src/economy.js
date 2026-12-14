@@ -1,5 +1,5 @@
 // Power grid, market demand, leasing, satisfaction, daily accounting and tier progression.
-import { TIER_GIFTS, solarOutput, BALLROOM_BOOST, MEETING_BOOST, MEETING_MIN_OCC, POINTS, MAIL, needsMail, MONTH_DAYS, ROOMS, POWER, TICKS_PER_DAY, RENT_LEVELS, TIERS, SERVICES, MAX_TIER, isShaft, PEDESTRIAN, groupOf, stallsOf, needsWater, needsData, HOUSEKEEPING, needsNightlyClean, SECURITY, needsPatrol, MAINTENANCE, needsMaintenance, RECEPTION, DECOR_RANGE, DECOR_BONUS, PARKING_FEES, utilMult, parkSpacesOf, shuttleLevel, shuttleCutAt, COMMERCE, COMMERCE_GROUPS, soldOut, STREET, streetWeight, HOTEL_DRAWS, cleansPerDay, patrolsPerNight, hasSkill, CARPOOL_CUT, TAX, GRACE_DAYS, LOANS, loanQuote, loanAmounts, loanTerms, satPointsPerHour, CHALLENGE, BIG_FIRE } from './config.js';
+import { TIER_GIFTS, solarOutput, BALLROOM_BOOST, MEETING_BOOST, MEETING_MIN_OCC, POINTS, MAIL, needsMail, MONTH_DAYS, ROOMS, POWER, TICKS_PER_DAY, RENT_LEVELS, TIERS, SERVICES, MAX_TIER, isShaft, PEDESTRIAN, groupOf, stallsOf, needsWater, needsData, HOUSEKEEPING, needsNightlyClean, SECURITY, needsPatrol, MAINTENANCE, needsMaintenance, RECEPTION, DECOR_RANGE, DECOR_BONUS, PARKING_FEES, utilMult, parkSpacesOf, shuttleLevel, shuttleCutAt, COMMERCE, COMMERCE_GROUPS, soldOut, STREET, streetWeight, HOTEL_DRAWS, cleansPerDay, patrolsPerNight, hasSkill, CARPOOL_CUT, TAX, GRACE_DAYS, LOANS, loanQuote, loanAmounts, loanTerms, satPointsPerHour, CHALLENGE, BIG_FIRE, OTA } from './config.js';
 import { findRoute, speedOf } from './transit.js';
 import { lobbyExtent, cellAt, towerValue } from './world.js';
 import { groupUnlocked, recordShortage, altVenue, spawnTenants, spawnGuests, spawnVisitor, spawnVip, evictRoom, isOpen, planDay, staffCount, metroStation, METRO_SHARE } from './agents.js';
@@ -531,7 +531,8 @@ export function computeDemand(game) {
     residential: cut * m.residential * demandSatFactor(sat('residential')),
     office: cut * m.office * demandSatFactor(sat('office')),
     retail: cut * m.retail * demandSatFactor(game.population() > 0 ? game.avgSat : null),
-    hotel: cut * (eighths / 8) * 2 * Math.min(1, demandSatFactor(hotelSat)) * (built.type.has('hotelbar') ? 1 + HOTEL_BAR_BOOST : 1) * (built.type.has('restroom') ? 1 + RESTROOM_HOTEL_BOOST : 1),
+    hotel: cut * (eighths / 8) * 2 * Math.min(1, demandSatFactor(hotelSat)) * (built.type.has('hotelbar') ? 1 + HOTEL_BAR_BOOST : 1) * (built.type.has('restroom') ? 1 + RESTROOM_HOTEL_BOOST : 1) * (game.otaCampaign ? 1 + OTA.boost : 1),
+    ota: !!game.otaCampaign,
     hotelBar: built.type.has('hotelbar'), hotelRestroom: built.type.has('restroom'),
     hotelDraws: draws, hotelEighths: eighths,
     sat: { residential: sat('residential'), office: sat('office'), retail: game.population() > 0 ? game.avgSat : null, hotel: sat('hotel') },
@@ -597,6 +598,29 @@ export function acceptChallenge(game, kind) {
   return true;
 }
 export function declineChallenge(game) { game.challenge = { state: 'declined' }; }
+// The Mayor's quiet gifts, once per game each: "TIF" money at 50 hotel rooms, a community-safety "cut" at 30
+// offices. Each is paid the moment his message appears (payMayorGift).
+export const MAYOR_GIFTS = {
+  tif: { kind: 'hotel', count: 50, cash: 50000 },
+  safety: { kind: 'office', count: 30, cash: 50000 },
+  meetup: { kind: 'hotel', count: 60, cash: 10000, who: 'cynthia' },   // Cynthia borrows the lobby for a meeting
+};
+export const MAYOR_TIF = MAYOR_GIFTS.tif;
+function tickMayorGifts(game) {
+  const st = (game.mayorGifts ||= {});
+  if (game.mayorTifDone && !st.tif) st.tif = game.mayorTifPaid ? 'paid' : 'due';   // saves from before gifts were generalised
+  for (const [id, gift] of Object.entries(MAYOR_GIFTS)) if (!st[id] && countKind(game, gift.kind) >= gift.count) st[id] = 'due';
+}
+// The next gift waiting for the Mayor to deliver, if any.
+export const mayorGiftDue = (game) => Object.keys(MAYOR_GIFTS).find((id) => game.mayorGifts?.[id] === 'due') || null;
+export function payMayorGift(game, id) {
+  if (game.mayorGifts?.[id] !== 'due') return false;
+  game.mayorGifts[id] = 'paid';
+  game.earn('grants', MAYOR_GIFTS[id].cash);
+  return true;
+}
+export const payMayorTif = (game) => { tickMayorGifts(game); return payMayorGift(game, 'tif'); };
+
 function tickChallenge(game, day) {
   const hour = Math.floor((game.tick % TICKS_PER_DAY) / 60);
   if (!game.challengeOffered && game.year === 1 && (day > CHALLENGE.offerDay || (day === CHALLENGE.offerDay && hour >= 9))) {   // 9:00 on January 10th
@@ -639,6 +663,7 @@ export function checkSolvency(game) {
 export function hourly(game) {
   checkSolvency(game);
   tickChallenge(game, Math.floor(game.tick / TICKS_PER_DAY));
+  tickMayorGifts(game);
   if (game.venueVersion !== game.routeVersion) refreshVenues(game);
   computeServices(game);
   const hour = Math.floor((game.tick % TICKS_PER_DAY) / 60);
@@ -892,6 +917,7 @@ function vipHourly(game, hour, day) {
 
 export function daily(game) {
   const day = Math.floor(game.tick / TICKS_PER_DAY);
+  if (game.otaCampaign) game.spend('marketing', OTA.costPerDay);
   payLoans(game, day);
   // Quarterly property tax: billed now, paid from the pop-up (which won't go away until it is).
   if (day > 0 && day % TAX.everyDays === 0 && !game.taxDue && game.tier >= TAX.fromTier) {

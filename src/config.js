@@ -21,10 +21,12 @@ export const BIG_FIRE = { sat: 10, shockDays: 2 };
 // Negative funds must be fixed within GRACE_DAYS or the city takes the tower over (game over).
 export const TAX = { rate: 0.005, everyDays: 90, fromTier: 2 };
 export const GRACE_DAYS = 2;
+// OTA (online travel agency) marketing, switched on at the Reception: +10% hotel demand for $100 a day.
+export const OTA = { costPerDay: 100, boost: 0.1 };
 // Cynthia, Economic Development Board: one growth challenge offered on January 10th of year one.
 export const CHALLENGE = {
   offerDay: 9,             // day index 9 = January 10th
-  days: 60, target: 20, points: 1000, cash: 100000, startBonus: 0.25, failCost: 50000, failSat: 10, failDays: 7,
+  days: 60, target: 20, points: 1000, cash: 300000, startBonus: 0.25, failCost: 50000, failSat: 10, failDays: 7,
   options: {
     offices: { title: 'Corporate talent pool', what: 'offices', kind: 'office' },
     hotel: { title: 'Tourism expansion', what: 'hotel rooms', kind: 'hotel' },
@@ -88,7 +90,7 @@ export const TIER_GIFTS = { 2: 750_000, 3: 1_000_000 };
 export const TIERS = [
   null,
   { name: 'Walk-up', maxFloor: 20, minFloor: -3 },
-  { name: 'Mid-rise', maxFloor: 35, minFloor: -5, req: { pop: 200, points: 1000 } },
+  { name: 'Mid-rise', maxFloor: 35, minFloor: -5, req: { pop: 50, points: 1000 } },
   { name: 'High-rise', maxFloor: HEIGHT_CAP, minFloor: -7, req: { pop: 1000, points: 10000 } },
   { name: 'Skyscraper', maxFloor: HEIGHT_CAP, minFloor: -9, req: { pop: 2500, sat: 58, has: { suite: 2 }, services: ['medical', 'recycling'], vip: true } },
   { name: 'Supertall', maxFloor: HEIGHT_CAP, minFloor: -10, req: { pop: 5000, sat: 60, has: { metro: 1 }, services: ['medical', 'recycling', 'parking'], vip: true, cleanDays: 2 } },
@@ -263,7 +265,7 @@ export const ROOMS = {
                  desc: 'Two floors, both at −3 or deeper (a concourse over the platform), one per tower. A train calls every 3 hours. Floods the lower levels with shoppers; a quarter of tenants, guests and visitors arrive and leave by train each day, cutting parking demand by 25%. Needed for Tier 5.' },
   maintenance: { name: 'Maintenance Hub', cat: 'Services', w: 8, cost: 60000, tier: 1, kind: 'maintenance', staff: 1, maxStaff: 4, hireCost: 8000, staffWage: 90, upkeep: 150, power: 2, color: '#e0b14a',
                  desc: 'Starts with 1 mechanic (hire up to 4). Every rented unit needs a maintenance visit once every 7 days; each mechanic services up to 10 units a day (08:00–18:00). Units left overdue lose satisfaction.' },
-  housekeeping:{ name: 'Housekeeping', cat: 'Services', w: 10, cost: 80000, tier: 1, kind: 'housekeeping', staff: 2, maxStaff: 6, hireCost: 8000, staffWage: 90, upkeep: 120, power: 1, color: '#9fd3c7',
+  housekeeping:{ name: 'Housekeeping', cat: 'Services', w: 10, cost: 80000, tier: 1, kind: 'housekeeping', staff: 2, maxStaff: 6, hireCost: 5000, staffWage: 90, upkeep: 120, power: 1, color: '#9fd3c7',
                  desc: 'Starts with 2 housekeepers (hire up to 6). Each cleans up to 10 rooms a day, working alongside the others: every occupied office, shop, café, restaurant, home and restroom nightly (22:00–08:00), and hotel rooms after checkout (10:00–18:00).' },
   security:    { name: 'Security Office', cat: 'Services', w: 12, cost: 55000, tier: 2, kind: 'security', staff: 2, maxStaff: 6, hireCost: 8000, staffWage: 90, upkeep: 120, power: 1.5, color: '#5d7896',
                  desc: 'Starts with 2 officers (hire up to 6). Every leased space needs a security patrol each night (22:00–06:00); each officer covers 30. Hiring the first extra officer adds two more CCTV monitors. Officers also rush to fires. Needed for Tier 3.' },
@@ -333,7 +335,7 @@ export const solarOutput = (e, sun) => POWER.solarPeak * sun * (e.bifacial ? 1 +
 export const FLIPPABLE = new Set(['restroom', 'mailroom', 'recycling', 'housekeeping', 'substation', 'pump', 'telecom', 'solar', 'battery']);
 // Telecom server racks: 2 at first, a 3rd after the first upgrade, a 4th after the third.
 export const telecomRackCount = (e) => { const u = e.upgrades ?? (e.upgraded ? 1 : 0); return u >= 3 ? 4 : u >= 1 ? 3 : 2; };
-export const UTILITY_UPGRADE = { costRate: 0.5, capStep: 0.5, max: 4, kinds: new Set(['substation', 'pump', 'telecom']) };
+export const UTILITY_UPGRADE = { costRate: 0.24, capStep: 0.5, max: 4, kinds: new Set(['substation', 'pump', 'telecom']) };
 export const utilLevel = (e) => e.upgrades ?? (e.upgraded ? 1 : 0);
 export const utilMult = (e) => 1 + UTILITY_UPGRADE.capStep * utilLevel(e);
 

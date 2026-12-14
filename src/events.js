@@ -11,7 +11,7 @@ export const EVENTS = {
 
 const BURN_OUT = 300;      // minutes before a burning room is gutted
 const BRIGADE_AFTER = 150; // the city fire brigade arrives if you have no security
-const BRIGADE_FEE = 60000;
+const BRIGADE_FEE = 25000;
 
 export function tickEvents(game) {
   const minute = game.tick % TICKS_PER_DAY;

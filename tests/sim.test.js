@@ -7,7 +7,7 @@ import { serialize, deserialize } from '../src/save.js';
 import { satPointsPerHour, loanQuote, SKILLS, cleansPerDay, patrolsPerNight, dailyCapOf, solarOutput, POWER, LAND, FLIPPABLE, telecomRackCount, TICKS_PER_DAY, ROOMS, TIERS, UTILITY_UPGRADE, shuttleCutAt } from '../src/config.js';
 import { ignite, startBombThreat, respondToThreat, disasterGap, BOMB } from '../src/events.js';
 import { pickVenue, ridesMetro, metroStation, sendTo, staffCount, hireStaff, dismissStaff, useRestroom, spawnTenants, planDay, spawnGuests, CHECKIN_TICKS, PREARRIVAL } from '../src/agents.js';
-import { challengeProgress, acceptChallenge, declineChallenge, takeLoan, payOffLoan, taxEstimate, checkSolvency, parkingDemand, streetDemand, computeDemand, demandSatFactor, daily, tickPower, computeServices, refreshVenues, parkCars, decorNear, hourly, mailStatus, mailAssignments, tierProgress, checkTier, firstOccupied, hotelBoost } from '../src/economy.js';
+import { mayorGiftDue, payMayorGift, challengeProgress, acceptChallenge, declineChallenge, takeLoan, payOffLoan, taxEstimate, checkSolvency, parkingDemand, streetDemand, computeDemand, demandSatFactor, daily, tickPower, computeServices, refreshVenues, parkCars, decorNear, hourly, mailStatus, mailAssignments, tierProgress, checkTier, firstOccupied, hotelBoost } from '../src/economy.js';
 
 const log = globalThis.print || console.log;
 let failures = 0;
@@ -480,7 +480,7 @@ test('office suites rotate through four designs as they are placed', () => {
   assert([...back.entities.values()].filter((e) => e.look != null).length === placed.length && back.officeLook === g.officeLook, 'designs survive save/load');
 });
 
-test('utility upgrades: up to four, each +50% capacity for 50% of the price', () => {
+test('utility upgrades: up to four, each +50% capacity for 24% of the price', () => {
   const g = new Game('sandbox', 57);
   place(g, 'lobby', 0, 0, 90);
   const sub = place(g, 'substation', -1, 0, 12), pump = place(g, 'pump', -1, 12, 12), tel = place(g, 'telecom', -1, 24, 10);
@@ -498,7 +498,7 @@ test('utility upgrades: up to four, each +50% capacity for 50% of the price', ()
   for (const e of [sub, pump, tel]) e.upgrades = 4;
   run(g, 20);
   assert(g.power.substationCap === 1200 && g.water.cap === 180 && g.data.cap === 180, `fourth upgrade: 1200 kW, 180 rooms, 180 units (${g.power.substationCap}/${g.water.cap}/${g.data.cap})`);
-  assert(UTILITY_UPGRADE.costRate === 0.5 && UTILITY_UPGRADE.capStep === 0.5 && UTILITY_UPGRADE.max === 4, 'four upgrades, each 50% of the price for +50%');
+  assert(UTILITY_UPGRADE.costRate === 0.24 && UTILITY_UPGRADE.capStep === 0.5 && UTILITY_UPGRADE.max === 4, 'four upgrades, each 24% of the price for +50%');
   assert(ROOMS.telecom.serves === 60, 'telecom base capacity 60');
   const back = deserialize(serialize(g));
   assert([...back.entities.values()].filter((e) => e.upgrades === 4).length === 3, 'upgrades survive save/load');
@@ -1136,7 +1136,7 @@ test('bomb threat: security finds it, the squad clears it, or it detonates and s
   d.difficulty = 'standard'; assert(disasterGap(d) === 1080, 'standard: three years');
 });
 
-test('skill points: $1,000 earned, satisfied hours, new rentable spaces; tier 2 needs 200 people and 1,000 points', () => {
+test('skill points: $1,000 earned, satisfied hours, new rentable spaces; tier 2 needs 50 people and 1,000 points', () => {
   const g = new Game('climb', 72);
   const p0 = g.points;
   g.earn('rent', 2500);
@@ -1161,7 +1161,7 @@ test('skill points: $1,000 earned, satisfied hours, new rentable spaces; tier 2 
   dismissStaff(g, hub); hireStaff(g, hub);
   assert(g.points === b4 + 1, 'dismissing and rehiring to the same level earns nothing more');
   const prog = tierProgress(g, 2);
-  assert(prog.items.some((i) => i.label === '1,000 skill points') && prog.items.some((i) => i.label === 'Population 200'), 'tier 2 asks for 200 people and 1,000 points');
+  assert(prog.items.some((i) => i.label === '1,000 skill points') && prog.items.some((i) => i.label === 'Population 50'), 'tier 2 asks for 50 people and 1,000 points');
   assert(tierProgress(g, 3).items.some((i) => i.label === '10,000 skill points'), 'tier 3 asks for 10,000 points');
   // Reaching a tier sends a notification carrying the new tier, which opens the congratulations banner.
   const seen = []; g.listeners.add((n) => seen.push(n));
@@ -1242,7 +1242,7 @@ test('fires: security responds; without it the brigade bills you', () => {
     assert(!room.fire, `fire out (security=${withSec})`);
     const fee = -(g.stats.today.byCat.contractors || 0) - (g.stats.yesterday.byCat.contractors || 0);
     if (withSec) assert(!room.damaged, 'security saved the room');
-    else assert(fee >= 60000, 'brigade fee charged');
+    else assert(fee >= 25000, 'brigade fee charged');
   }
 });
 
@@ -1698,12 +1698,12 @@ test("Cynthia's challenge: offered on January 10th of year one; 20 new offices o
   assert(g.challengeOffered && g.cynthiaMsg === 'offer', 'Cynthia appears');
   const mA = g.money;
   assert(acceptChallenge(g, 'offices') && challengeProgress(g).built === 0 && challengeProgress(g).daysLeft === 60, 'accepted: 0 of 20, 60 days');
-  assert(g.money === mA + 25000, `a $25,000 starting bonus on accepting (${g.money - mA})`);
+  assert(g.money === mA + 75000, `a $75,000 starting bonus on accepting (${g.money - mA})`);
   const p0 = g.points, m0 = g.money;
   for (let i = 0; i < 20; i++) place(g, 'office', 1 + Math.floor(i / 10), (i % 10) * 9, 9, 1 + Math.floor(i / 10), { free: true });
   assert(challengeProgress(g).built === 20, 'twenty offices built');
   g.tick += 59; g.step();
-  assert(g.challenge.state === 'won' && g.points >= p0 + 1000 && g.money >= m0 + 100000 - 5000, 'reward: 1,000 points and $100,000');
+  assert(g.challenge.state === 'won' && g.points >= p0 + 1000 && g.money >= m0 + 300000 - 5000, 'reward: 1,000 points and $300,000');
   // Failing: a fresh game that accepts and lets the clock run out.
   const f = new Game('sandbox', 118);
   f.money = 1e6; f.tick = 50 * TICKS_PER_DAY;
@@ -1758,6 +1758,11 @@ test('a Hotel Bar lifts hospitality demand by 10%, restrooms by 5%', () => {
   const withBar = computeDemand(g).hotel;
   assert(place(g, 'restroom', 1, 51, 6), 'restroom built');
   assert(Math.abs(computeDemand(g).hotel - withBar * 1.05) < 1e-9, 'restrooms add another 5%');
+  const withRR = computeDemand(g).hotel;
+  g.otaCampaign = true;
+  assert(Math.abs(computeDemand(g).hotel - withRR * 1.1) < 1e-9, 'the OTA campaign adds 10%');
+  const m = g.money; daily(g);
+  assert(g.ledger.cur.marketing === -100, 'and costs $100 a day');
 });
 
 test('hotel rooms stacked on hotel rooms cost 25% less', () => {
@@ -1769,6 +1774,30 @@ test('hotel rooms stacked on hotel rooms cost 25% less', () => {
   assert(checkPlacement(g, 'twin', 2, 1, 6).cost === 32000 * 0.75, 'a Twin across two Singles: 25% off');
   assert(checkPlacement(g, 'twin', 2, 4, 6).cost === 32000, 'partly over an office: full price');
   assert(checkPlacement(g, 'hotel', 1, 20, 4).cost === 22000, 'on the lobby: full price');
+});
+
+test('the Mayor wires $50,000 at 50 hotel rooms and again at 30 offices (once each)', () => {
+  const g = new Game('sandbox', 129);
+  place(g, 'lobby', 0, 0, 100);
+  utilities(g, 76);
+  for (let f = 1; f <= 3; f++) for (let x = 0; x + 4 <= 68; x += 4) place(g, 'hotel', f, x, 4, f, { free: true });
+  const rooms = [...g.entities.values()].filter((e) => e.type === 'hotel');
+  assert(rooms.length >= 50, `${rooms.length} hotel rooms`);
+  hourly(g);
+  assert(mayorGiftDue(g) === 'tif', 'the Mayor has something to say');
+  const m = g.money;
+  assert(payMayorGift(g, 'tif') && g.money === m + 50000, 'the $50,000 arrives with his message');
+  assert(!payMayorGift(g, 'tif') && g.money === m + 50000 && !mayorGiftDue(g), 'only once');
+  for (let f = 4; f <= 8; f++) for (let x = 0; x + 9 <= 63; x += 9) place(g, 'office', f, x, 9, f, { free: true });
+  hourly(g);
+  assert(mayorGiftDue(g) === 'safety', 'thirty offices: the community-safety cut');
+  const m2 = g.money;
+  assert(payMayorGift(g, 'safety') && g.money === m2 + 50000, 'another $50,000');
+  for (let f = 9; f <= 10; f++) for (let x = 0; x + 4 <= 60; x += 4) place(g, 'hotel', f, x, 4, f, { free: true });
+  hourly(g);
+  assert(mayorGiftDue(g) === 'meetup', 'sixty hotel rooms: Cynthia borrows the lobby');
+  const m3 = g.money;
+  assert(payMayorGift(g, 'meetup') && g.money === m3 + 10000, 'and leaves $10,000');
 });
 
 log(failures ?`\n${failures} test(s) failed` : '\nall tests passed');
