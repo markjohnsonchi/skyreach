@@ -415,6 +415,7 @@ export class Renderer {
     for (const e of game.entities.values()) if (isShaft(e)) this.drawShaft(e, view, labels, alpha);
     if (this.showHandles) this.drawHandles(view);
     this.drawAgents(view, alpha);
+    this.drawEscalatorRides(view);
     this.drawOverlay(view);
     this.drawGhost();
     if (this.selected && game.entities.has(this.selected.id)) this.drawSelection(this.selected);
@@ -1346,6 +1347,35 @@ export class Renderer {
           if (waited > WAIT_WARN) { ctx.fillStyle = waited > WAIT_BAD ? '#ff3b30' : '#ff9f1a'; ctx.beginPath(); ctx.arc(a.x * U, -a.floor * H - 2 - 19.2, 1.1, 0, 7); ctx.fill(); ctx.strokeStyle = 'rgba(0,0,0,0.45)'; ctx.lineWidth = 0.3; ctx.stroke(); }
         }
       }
+    }
+  }
+
+  // People riding escalators: each ride the simulation logged is replayed as a figure gliding along the treads
+  // (up from the escalator's floor to the next, or down), standing still as the steps carry them.
+  drawEscalatorRides(view) {
+    const { ctx, game } = this, now = this.anim, DUR = 1.6;
+    this.rides ||= [];
+    if (game.escRides?.length) {
+      const busy = new Map();
+      for (const r of this.rides) busy.set(r.id, (busy.get(r.id) || 0) + 1);
+      for (const r of game.escRides) {
+        if ((busy.get(r.id) || 0) >= 4) continue;   // a packed escalator: four riders on screen at once is plenty
+        busy.set(r.id, (busy.get(r.id) || 0) + 1);
+        this.rides.push({ ...r, start: now + (busy.get(r.id) - 1) * 0.35 });   // stagger riders who stepped on together
+      }
+      game.escRides.length = 0;
+    }
+    this.rides = this.rides.filter((r) => now - r.start < DUR && game.entities.has(r.id));
+    if (this.cam.zoom * H < 14) return;   // too small to make out
+    for (const r of this.rides) {
+      const t = (now - r.start) / DUR;
+      if (t < 0) continue;
+      const e = game.entities.get(r.id);
+      const x = e.x * U, w = e.w * U, y = -((e.top ?? e.floor) + 1) * H - H / 2;
+      if (x > view.x1 || x + w < view.x0 || y > view.y1 || y + H * 1.5 < view.y0) continue;
+      const p = r.up ? t : 1 - t, x0 = 4, x1 = w - 5, flip = Math.abs(e.floor) % 2 === 1;
+      const px = x0 + p * (x1 - x0);
+      drawPerson(ctx, x + (flip ? w - px : px), y + H * 1.5 - 3.5 - p * H + 1.5, r.look, r.agentId, r.stress, 0);
     }
   }
 

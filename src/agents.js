@@ -217,6 +217,14 @@ export function tickAgents(game) {
 
 // Stairs take STAIR_TICKS per flight. Escalators are faster than a tick per flight, so a rider can carry on
 // up (or down) several stacked escalators within one tick, using up the remaining time.
+// Escalator rides last a fraction of a tick, too quick to see; the renderer replays each one as a short glide
+// along the treads (see Renderer.drawEscalatorRides). Not saved; capped so it can't grow if nothing draws it.
+function noteRide(game, a, escId, to) {
+  const q = (game.escRides ||= []);
+  q.push({ id: escId, up: to > a.floor, agentId: a.id, look: a.look || a.kind, stress: a.stress });
+  if (q.length > 200) q.splice(0, q.length - 200);
+}
+
 function climb(game, a) {
   let left = 1;
   for (;;) {
@@ -229,6 +237,7 @@ function climb(game, a) {
     const walkTo = a.steps?.[a.si], next = a.steps?.[a.si + 1];
     if (!walkTo || walkTo.t !== 'walk' || !next || next.t !== 'escalator' || Math.abs(walkTo.x - a.x) > 6 || !game.entities.get(next.id)) return;
     a.x = walkTo.x; a.si++;              // skip the short walk; a.si now points at the next escalator step
+    noteRide(game, a, next.id, next.to);
     a.state = 'stairs'; a.timer = ESCALATOR_TICKS; a.stairTo = next.to;
   }
 }
@@ -251,7 +260,7 @@ function walk(game, a) {
     a.timer = a.onEscalator ? ESCALATOR_TICKS : STAIR_TICKS;
     a.stairTo = st.to;
     if (st.t === 'stairs') addStress(a, 1.5, 'stairs');
-    else climb(game, a);   // escalators start moving the moment you step on
+    else { noteRide(game, a, st.id, st.to); climb(game, a); }   // escalators start moving the moment you step on
     return;
   }
   if (st.t === 'elev') {
