@@ -1,6 +1,6 @@
 // DOM user interface: top bar, build palette, inspector, side cards, toasts and modals.
 const MONTH_NAMES_FULL = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-import { solarOutput, BIFACIAL, landStep, BASE_TPS, FLIPPABLE, SKY_LOBBY_FLOORS, isSkyLobbyFloor, TIER2_CATEGORIES, DIFFICULTY, MAIL, MONTH_DAYS, ROOMS, CATEGORIES, TIERS, RENT_LEVELS, SPEEDS, POWER, MAX_CARS, SKY_LOBBY_EVERY, SERVICES, MAX_TIER, MAX_SPEED_LV, SPEED_UPGRADE_RATE, ROUTING, LAND, PARKING_FEES, UTILITY_UPGRADE, utilMult, utilLevel, shuttleLevel, shuttleCutAt, EXTEND_RATE, HOUSEKEEPING, needsNightlyClean, SECURITY, needsPatrol, MAINTENANCE, needsMaintenance, RECEPTION, DECOR_RANGE, DECOR_BONUS, isShaft, stallsOf } from './config.js';
+import { solarOutput, BIFACIAL, landStep, CLOCK_TPS, FLIPPABLE, SKY_LOBBY_FLOORS, isSkyLobbyFloor, TIER2_CATEGORIES, DIFFICULTY, MAIL, MONTH_DAYS, ROOMS, CATEGORIES, TIERS, RENT_LEVELS, SPEEDS, POWER, MAX_CARS, SKY_LOBBY_EVERY, SERVICES, MAX_TIER, MAX_SPEED_LV, SPEED_UPGRADE_RATE, ROUTING, LAND, PARKING_FEES, UTILITY_UPGRADE, utilMult, utilLevel, shuttleLevel, shuttleCutAt, EXTEND_COST, HOUSEKEEPING, needsNightlyClean, SECURITY, needsPatrol, MAINTENANCE, needsMaintenance, RECEPTION, DECOR_RANGE, DECOR_BONUS, isShaft, stallsOf } from './config.js';
 import { SCENARIOS } from './scenarios.js';
 import { tierProgress, solarExposed, decorNear, receptionStatus, mailStatus, hotelBoost } from './economy.js';
 import { canDemolish, demolish, demolishTile, canExpandLot, expandLot, landCost } from './world.js';
@@ -64,6 +64,31 @@ export class UI {
     $('#btn-menu').onclick = () => this.showPauseMenu();
     document.addEventListener('pointerdown', (e) => { if (!e.target.closest?.('#ctxmenu') && e.target.id !== 'view') this.closeContextMenu(); });
     $('#modal').addEventListener('click', (e) => { if (e.target.id === 'modal' && this.app.game) this.closeModal(); });
+    this.bindNowPlaying();
+  }
+
+  // Floating music player (bottom right): song name, mute and next.
+  bindNowPlaying() {
+    const box = $('#nowplaying'), m = this.app.music;
+    if (!box) return;
+    if (!m) { box.remove(); return; }
+    box.querySelector('[data-np=mute]').addEventListener('click', (ev) => { ev.stopPropagation(); m.setEnabled(!m.enabled); this.syncNowPlaying(); });
+    box.querySelector('[data-np=next]').addEventListener('click', (ev) => { ev.stopPropagation(); m.skip(); this.syncNowPlaying(); });
+    this.syncNowPlaying();
+  }
+
+  syncNowPlaying() {
+    const box = $('#nowplaying'), m = this.app.music;
+    if (!box || !m) return;
+    box.querySelector('.np-name').textContent = m.track.name;
+    box.classList.toggle('muted', !m.enabled);
+    box.classList.toggle('playing', m.enabled && !!m.ctx);
+    const mute = box.querySelector('[data-np=mute]');
+    const speaker = '<path d="M2 6h3l4-3v10l-4-3H2z" fill="currentColor"/>';
+    mute.innerHTML = `<svg viewBox="0 0 16 16" width="15" height="15">${speaker}${m.enabled
+      ? '<path d="M11 5.5a3.5 3.5 0 010 5M12.6 3.8a6 6 0 010 8.4" stroke="currentColor" stroke-width="1.4" fill="none" stroke-linecap="round"/>'
+      : '<path d="M11 6l4 4M15 6l-4 4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>'}</svg>`;
+    mute.title = mute.ariaLabel = m.enabled ? 'Mute music' : 'Unmute music';
   }
 
   get game() { return this.app.game; }
@@ -71,7 +96,15 @@ export class UI {
   // ---------- top bar ----------
   buildSpeed() {
     const el = $('#speed');
-    el.innerHTML = SPEEDS.map((s, i) => `<button data-i="${i}" title="${s ? s + '× speed' : 'Pause'} (${i === 0 ? 'Space' : i})">${s ? s + '×' : '❚❚'}</button>`).join('');
+    // Pause, then one play triangle per speed step (▶ 1×, ▶▶ 2×, ▶▶▶ 4×, ▶▶▶▶ 8×).
+    const icon = (i) => {
+      if (!i) return `<svg viewBox="0 0 14 14" width="14" height="14" aria-hidden="true"><rect x="2.5" y="2" width="3.2" height="10" rx="0.8" fill="currentColor"/><rect x="8.3" y="2" width="3.2" height="10" rx="0.8" fill="currentColor"/></svg>`;
+      const w = 4 + i * 7;
+      let p = '';
+      for (let k = 0; k < i; k++) p += `<path d="M${2 + k * 7} 2.5 L${10 + k * 7} 7 L${2 + k * 7} 11.5Z" fill="currentColor"/>`;
+      return `<svg viewBox="0 0 ${w} 14" width="${w}" height="14" aria-hidden="true">${p}</svg>`;
+    };
+    el.innerHTML = SPEEDS.map((s, i) => `<button data-i="${i}" title="${s ? s + '× speed' : 'Paused'} (${i === 0 ? 'Space' : i})" aria-label="${s ? s + '× speed' : 'Pause'}">${icon(i)}</button>`).join('');
     el.onclick = (e) => { const b = e.target.closest('button'); if (b) this.app.setSpeed(+b.dataset.i); };
   }
 
@@ -104,14 +137,14 @@ export class UI {
       <button class="tool icon-tool" data-t="pointer" title="Pointer: move the map and drag handles (V or Esc)" aria-label="Pointer"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M5 2.5v16.2l4.3-4.1 2.8 6.4 3-1.3-2.8-6.3h6z" fill="currentColor" stroke="currentColor" stroke-width="0.6" stroke-linejoin="round"/></svg></button>
       <button class="tool icon-tool" data-t="inspect" title="Inspect (I)" aria-label="Inspect"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="10" cy="10" r="6" fill="none" stroke="currentColor" stroke-width="2.2"/><circle cx="10" cy="10" r="3.2" fill="currentColor" opacity="0.15"/><path d="M14.6 14.6 20.5 20.5" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg></button>
       <button class="tool icon-tool" data-t="demolish" title="Demolish (X)" aria-label="Demolish"><svg viewBox="0 0 30 22" width="26" height="20" aria-hidden="true"><path d="M2 7h3.2l1.6 2v8.5H2.6A1.6 1.6 0 0 1 1 15.9V8a1 1 0 0 1 1-1Z" fill="currentColor"/><path d="M6.8 12.5H9" stroke="currentColor" stroke-width="1.6"/><rect x="9" y="9" width="13" height="6" rx="1" fill="currentColor"/><path d="M15 9V3.8a.8.8 0 0 1 .8-.8h5.4a.8.8 0 0 1 .8.8V9" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="16.4" y="4.4" width="4.2" height="3.2" fill="currentColor" opacity="0.35"/><path d="M11 9V5.5" stroke="currentColor" stroke-width="1.4"/><rect x="8" y="15.5" width="17.5" height="5.5" rx="2.75" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="10.8" cy="18.25" r="1.2" fill="currentColor"/><circle cx="16.75" cy="18.25" r="1.2" fill="currentColor"/><circle cx="22.7" cy="18.25" r="1.2" fill="currentColor"/></svg></button></div>`;
-    // Category tiles; the chosen category's rooms open in a panel to the right.
+    // Category tiles; the chosen category's rooms open in a band above the bottom bar.
     const cats = CATEGORIES.filter((cat) => g.tier >= 2 || !TIER2_CATEGORIES.has(cat));   // Residences, Hotel and Landmark open at Tier 2
     if (this.openCat && !cats.includes(this.openCat)) this.openCat = null;
     html += `<div class="cats">` + cats.map((cat) => `<button class="cat-tile" data-cat="${cat}" title="${cat}" aria-label="${cat}">${CAT_ICONS[cat] || ''}<span>${cat}</span></button>`).join('') + `</div>`;
     const el = $('#palette');
     el.innerHTML = html;
     let panel = $('#buildpanel');
-    if (!panel) { panel = document.createElement('aside'); panel.id = 'buildpanel'; panel.setAttribute('aria-label', 'Build options'); el.after(panel); }
+    if (!panel) { panel = document.createElement('aside'); panel.id = 'buildpanel'; panel.setAttribute('aria-label', 'Build options'); $('#bottombar').after(panel); }
     this.renderCategory();
     const pick = (e) => {
       const tile = e.target.closest('[data-cat]');
@@ -142,19 +175,21 @@ export class UI {
     const panel = $('#buildpanel'), g = this.game;
     if (!panel || !g) return;
     for (const t of document.querySelectorAll('#palette .cat-tile')) t.classList.toggle('open', t.dataset.cat === this.openCat);
+    document.body.classList.toggle('build-open', !!this.openCat);
     if (!this.openCat) { panel.classList.add('hidden'); panel.innerHTML = ''; this._stylesGroup = null; return; }
-    // Tiles, two across: a picture of the room with its name and price below.
-    let html = `<h4>${this.openCat}</h4><div class="room-tiles">`;
-    for (const [k, d] of Object.entries(ROOMS)) {
+    // Tiles in a row along the band above the bottom bar: a picture of the room with its name and price below.
+    let html = `<div class="room-tiles">`;
+    // Ordered by tier (Tier 1 on the left), keeping the catalogue order within a tier.
+    for (const [k, d] of Object.entries(ROOMS).sort(([, a], [, b]) => a.tier - b.tier)) {
       if (d.cat !== this.openCat || d.variantOf || d.hidden) continue;
       const locked = d.tier > g.tier;
       const styles = d.group ? Object.values(ROOMS).filter((r) => r.group === d.group).length : 0;
-      const cost = locked ? `Tier ${d.tier}` : styles ? `${styles} styles` : d.drag === 'h' ? `${money(d.cost)}/u` : money(d.cost);
+      const cost = locked ? `Tier ${d.tier}` : styles ? `${styles} styles` : d.drag === 'h' ? `${money(d.cost)}/${d.step ? 'stall' : 'u'}` : money(d.cost);
       html += `<button class="tool room-tile ${locked ? 'locked' : ''}" data-t="${k}" title="${esc(d.groupName ? d.groupName : d.desc)}">
         <canvas width="200" height="120" data-tile="${k}"></canvas><span class="nm">${d.groupName || d.name}</span><span class="cost">${cost}</span></button>`;
     }
     html += `</div>`;
-    html += `<div id="styles" class="styles hidden"></div><div class="desc" id="tool-desc"></div>`;
+    html += `<div class="bp-side"><h4>${this.openCat}</h4><div id="styles" class="styles hidden"></div><div class="desc" id="tool-desc"></div></div>`;
     panel.innerHTML = html;
     for (const c of panel.querySelectorAll('canvas[data-tile]')) drawTilePreview(c, c.dataset.tile);
     panel.classList.remove('hidden');
@@ -169,10 +204,8 @@ export class UI {
     const d = ROOMS[t];
     if (!d?.group) { box.classList.add('hidden'); box.innerHTML = ''; this._stylesGroup = null; return; }
     box.classList.remove('hidden');
-    const leaderBtn = document.querySelector(`#buildpanel .tool[data-t="${d.variantOf || t}"]`);
-    if (leaderBtn && leaderBtn.nextElementSibling !== box) leaderBtn.after(box);
     if (this._stylesGroup !== d.group || this._stylesTier !== this.game.tier) {
-      const members = Object.entries(ROOMS).filter(([, r]) => r.group === d.group);
+      const members = Object.entries(ROOMS).filter(([, r]) => r.group === d.group).sort(([, a], [, b]) => a.tier - b.tier);
       box.innerHTML = `<div class="styles-h">Choose a style</div>` + members.map(([k, r]) => {
         const locked = r.tier > this.game.tier;
         return `<button class="style ${locked ? 'locked' : ''}" data-style="${k}" title="${esc(r.desc)}">
@@ -189,7 +222,6 @@ export class UI {
       this._stylesTier = this.game.tier;
     }
     for (const b of box.querySelectorAll('[data-style]')) b.classList.toggle('on', b.dataset.style === t);
-    box.scrollIntoView({ block: 'nearest' });
   }
 
   setTool(t) {
@@ -299,7 +331,7 @@ export class UI {
     if (tp) {
       html += `<h5>Next: Tier ${tp.tier} · ${tp.name}</h5>`;
       for (const it of tp.items) html += `<div class="goal ${it.ok ? 'ok' : ''}"><span class="ck">${it.ok ? '✔' : '○'}</span><span>${esc(it.label)}</span><small>${esc(it.now)}</small></div>`;
-      html += `<div class="sub" style="margin:4px 0 0">Checked every midnight. Unlocks height up to floor ${TIERS[tp.tier].maxFloor}.</div>`;
+      html += `<div class="sub" style="margin:4px 0 0">Checked every midnight.${TIERS[tp.tier].maxFloor > TIERS[g.tier].maxFloor ? ` Unlocks height up to floor ${TIERS[tp.tier].maxFloor}.` : ''}</div>`;
     } else html += `<h5>Tier 5 · ${TIERS[5].name}</h5><div class="sub">Top tier reached. Height limit: floor ${TIERS[5].maxFloor}.</div>`;
     if (html !== this._progHtml) { $('#progress').innerHTML = html; this._progHtml = html; }
   }
@@ -400,7 +432,7 @@ export class UI {
       <div class="row"><button class="btn" data-i="hire">${k === 'reception' ? `+ Upgrade desk (add receptionist) · ${money(def.hireCost)}` : `+ Hire ${k === 'security' ? 'officer' : k === 'maintenance' ? 'mechanic' : 'housekeeper'} · ${money(def.hireCost)}`}</button><button class="btn" data-i="fire">${k === 'reception' ? '− Downgrade' : '− Let one go'}</button></div>
       <div class="sub" style="margin-top:6px">${k === 'reception'
         ? `Hotel rooms, twin rooms and suites only take guests while a reception is open. Each receptionist checks in up to ${RECEPTION.perNight} rooms a night; upgrade the desk up to level ${def.maxStaff} (${def.maxStaff} receptionists).</div>
-      <div class="kv"><span>Check-in time per guest</span><b>${(checkinTicks(this.game) / BASE_TPS).toFixed(1)} s</b></div>
+      <div class="kv"><span>Check-in time per guest</span><b>${(checkinTicks(this.game) / CLOCK_TPS).toFixed(1)} s</b></div>
       <div class="row"><button class="btn" data-i="prearrival" ${this.game.prearrival ? 'disabled' : ''}>${this.game.prearrival ? '✓ Online Prearrival installed (all receptions)' : `📱 Online Prearrival: check-in 0.5 s faster for all guests · ${money(PREARRIVAL.cost)}`}</button></div>
       <div class="sub" style="margin-top:6px">Guests fill in their details online before they arrive, so every desk in the tower checks them in faster.`
         : k === 'maintenance'
@@ -490,7 +522,7 @@ export class UI {
       this.game.spend('construction', PREARRIVAL.cost);
       this.game.prearrival = true; this.game.points++;   // a skill point, like any upgrade
       this.app.music?.playBuild();
-      this.toast({ msg: `Online Prearrival is live: check-in now takes ${(checkinTicks(this.game) / BASE_TPS).toFixed(1)} s per guest.`, tone: 'good' });
+      this.toast({ msg: `Online Prearrival is live: check-in now takes ${(checkinTicks(this.game) / CLOCK_TPS).toFixed(1)} s per guest.`, tone: 'good' });
       this.inspect(e);
     };
     const hire = el.querySelector('[data-i=hire]');
@@ -580,7 +612,7 @@ export class UI {
       <div class="row"><button class="btn" data-i="add">+ Car · ${money(d.perCar)}</button><button class="btn" data-i="rem">− Car</button></div>
       <div class="row"><button class="btn" data-i="faster"></button></div>
       <div class="row"><button class="btn" data-i="routing"></button></div>
-      <div class="sub">Extend it: drag the ▲/▼ arrows on its top and bottom (click one to add a single floor), for ${money(d.cost * EXTEND_RATE)} per floor (max ${d.maxSpan} floors). Drag an arrow back into the shaft to shorten it (no refund). Right-click an elevator for quick options.</div>
+      <div class="sub">Extend it: drag the ▲/▼ arrows on its top and bottom (click one to add a single floor), for ${money(EXTEND_COST)} per floor (max ${d.maxSpan} floors). Drag an arrow back into the shaft to shorten it (no refund). Right-click an elevator for quick options.</div>
       <h5>Idle cars wait at</h5>
       <div class="seg" data-i="park"><button data-p="lobby">Lobby</button><button data-p="spread">Spread out</button><button data-p="stay">Where they stop</button></div>
       <label class="kv" style="cursor:pointer"><span>Morning rush: return empty cars to the lobby (weekdays 6:30–9:30)</span><input type="checkbox" data-i="rush"></label>
@@ -929,6 +961,7 @@ export class UI {
 
   // ---------- toasts ----------
   toast(n) {
+    if (/Not enough money/.test(n.msg)) this.app.music?.playDenied();   // every refused purchase gets the "denied" sound
     const el = document.createElement('div');
     el.className = `toast ${n.tone || ''}`;
     el.textContent = n.msg;
@@ -1078,7 +1111,7 @@ export class UI {
   bindMusicControls(root, redraw) {
     const m = this.app.music;
     if (!m) return;
-    root.querySelector('[data-m=toggle]')?.addEventListener('click', (ev) => { ev.stopPropagation(); m.setEnabled(!m.enabled); redraw(); });
+    root.querySelector('[data-m=toggle]')?.addEventListener('click', (ev) => { ev.stopPropagation(); m.setEnabled(!m.enabled); this.syncNowPlaying(); redraw(); });
     root.querySelector('[data-m=skip]')?.addEventListener('click', (ev) => { ev.stopPropagation(); m.skip(); redraw(); });
     root.querySelector('[data-m=sfx]')?.addEventListener('click', (ev) => { ev.stopPropagation(); m.setSfx(!m.sfxOn); if (m.sfxOn) m.playBuild(); redraw(); });
     root.querySelector('[data-m=vol]')?.addEventListener('input', (ev) => m.setVolume(ev.target.value / 100));

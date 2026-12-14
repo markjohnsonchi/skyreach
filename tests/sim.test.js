@@ -523,7 +523,7 @@ test('shuttle stop: beside the B1 ramp only; cuts parking demand 15%, compoundin
     assert(g.services.parking.need === Math.round(base * Math.pow(0.85, lv + 1)), `upgrade ${lv}: ${g.services.parking.need} of ${base} (compounding 15%)`);
   }
   assert(Math.round(shuttleCutAt(5) * 100) === 62 && ROOMS.shuttle.maxUpgrades === 5, 'five upgrades, 62% at most');
-  assert(ROOMS.shuttle.cost === 60000, 'upgrade costs the same as the stop');
+  assert(ROOMS.shuttle.cost === 220000, 'upgrade costs the same as the stop');
 });
 
 test('metro station: parking demand −25%; a quarter of people arrive and leave by train each day', () => {
@@ -582,7 +582,7 @@ test('solar: bi-facial panels add 50% to an array\'s output', () => {
   g.tick = 12 * 60; tickPower(g);
   const sun = g.power.sun;
   assert(sun > 0 && Math.abs(g.power.solar - POWER.solarPeak * sun * 2.5) < 1e-6, `tower solar counts the boost (${g.power.solar.toFixed(1)} kW)`);
-  assert(ROOMS.solar.cost === 18000, 'the upgrade costs the same as the array');
+  assert(ROOMS.solar.cost === 25000, 'the upgrade costs the same as the array');
 });
 
 test('every extra substation, pump room and telecom room adds to the tower\'s supply', () => {
@@ -758,17 +758,17 @@ test('stairs and escalators stand in front of rooms without replacing them', () 
   assert(!checkPlacement(g, 'stairs', 1, 18, 4).ok, 'stairs cannot block a shaft');
 });
 
-test('elevators extend above/below for 10% per floor, up to 30 floors', () => {
+test('elevators extend above/below for $20,000 per floor, up to 30 floors', () => {
   const g = new Game('sandbox', 22);
   place(g, 'lobby', 0, 0, 40);
   utilities(g, 0);
   const el = place(g, 'elevator', 0, 10, 4, 10);
   const base = ROOMS.elevator.cost;
   const c = checkPlacement(g, 'elevator', 11, 10, 4, 11);
-  assert(c.ok && c.extends === el.id && c.cost === base * 0.1, `one floor above costs 10% (${c.cost})`);
+  assert(c.ok && c.extends === el.id && c.cost === 20000, `one floor above costs $20,000 (${c.cost})`);
   const m = g.money;
   assert(place(g, 'elevator', 11, 11, 4, 14) === el, 'extends the same shaft (x snaps to it)');
-  assert(el.top === 14 && el.served[14] && g.money === m - base * 0.1 * 4, 'four floors added for 40%');
+  assert(el.top === 14 && el.served[14] && g.money === m - 20000 * 4, 'four floors added for $80,000');
   assert(entityAt(g, 13, 11) === el, 'new floors belong to the shaft');
   assert(!checkPlacement(g, 'elevator', 15, 10, 4, 30).ok, 'total span capped at 30 floors');
   assert(checkPlacement(g, 'elevator', 15, 10, 4, 29).ok, 'exactly 30 floors is fine');
@@ -865,7 +865,7 @@ test('skybridge: above ground, spans open air between two sky lobbies, double th
   assert(!checkPlacement(g, 'skybridge', 20, 20, 29).ok, 'must reach the far sky lobby');
   assert(!checkPlacement(g, 'skybridge', 1, 20, 30).ok, 'not between plain floors');
   const c = checkPlacement(g, 'skybridge', 20, 20, 30);
-  assert(c.ok && c.cost === 30 * 2400, 'spans the gap with nothing below: ' + c.reason);
+  assert(c.ok && c.cost === 30 * ROOMS.skybridge.cost, 'spans the gap with nothing below: ' + c.reason);
   const b = place(g, 'skybridge', 20, 20, 30);
   assert(b && b.w === 30 && entityAt(g, 20, 35) === b, 'bridge placed across the gap');
   place(g, 'express', 0, 2, 6, 20);

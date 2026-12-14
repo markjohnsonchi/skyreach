@@ -4,7 +4,7 @@ import { solarExposed } from './economy.js';
 import { waitingCount, capacityOf, canStop } from './transit.js';
 import { Rng } from './rng.js';
 import { landCost } from './world.js';
-import { roomSprite, drawPerson, drawSeated, drawShuttleBus, drawMetroTrain, dirtPattern, shade, drawCarRear, telecomRacks } from './sprites.js';
+import { SCALE, roomSprite, roomSpriteAt, spriteFrame, spriteStats, drawPerson, drawSeated, drawShuttleBus, drawMetroTrain, dirtPattern, shade, drawCarRear, telecomRacks } from './sprites.js';
 
 const SKY = [ // minute, top, horizon
   [0, '#070b1d', '#18203f'], [300, '#0d1330', '#2b2d57'], [370, '#33427a', '#f0a080'],
@@ -377,6 +377,13 @@ export class Renderer {
     const light = daylight(m);
     const dpr = this.dpr, z = this.cam.zoom;
 
+    spriteFrame(); this.buildMs = 0;
+    {   // what lighting will look like in 30 game-minutes (see the pre-painting in drawRoom)
+      const m2 = (game.minuteOfDay + 30) % TICKS_PER_DAY, h2 = m2 / 60, day2 = Math.floor((game.tick + 30) / TICKS_PER_DAY) % 7;
+      this.nightSoon = daylight(m2) < 0.5;
+      this.workSoon = h2 >= 7 && h2 < 20 && day2 < 5;
+    }
+    if (!this.lastSprite) this.lastSprite = new WeakMap();   // each room's most recent picture (see drawRoom)
     // Sky (screen space)
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     const [top, hor] = skyAt(m);
@@ -645,8 +652,25 @@ export class Renderer {
     if (e.damaged) { e.bombed ? this.drawBombed(e, x, y, w, labels) : this.drawDamaged(e, x, y, w, labels); return; }
 
     ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(roomSprite(e, night, lit), x, y, w, hh);
+    const need = this.cam.zoom * (window.devicePixelRatio || 1);   // screen px per world px
+    ctx.imageSmoothingQuality = need > SCALE ? 'high' : 'low';     // the mip level is already within 2× of the screen
+    // Painting a new sprite costs a few ms. When many rooms change look at once (dusk, dawn, lights going off) the
+    // work is spread over frames: past ~6 ms of painting in a frame, rooms keep their previous picture for a moment.
+    const canBuild = this.buildMs < 6 || !this.lastSprite.has(e);
+    const b0 = spriteStats.built, t0 = b0 === spriteStats.built && canBuild ? performance.now() : 0;
+    let spr = roomSpriteAt(e, night, lit, need, canBuild);
+    if (spriteStats.built !== b0) this.buildMs += performance.now() - t0;
+    if (spr) this.lastSprite.set(e, spr); else spr = this.lastSprite.get(e);
+    if (spr?.width) ctx.drawImage(spr, x, y, w, hh);   // a picture freed from the cache is 0×0: skip it for a frame
+    // Pre-paint the look this room is about to switch to (night falling or lifting, office hours starting or
+    // ending) in frames with time to spare, so the switch itself doesn't have to paint anything.
+    if (this.buildMs < 3 && (this.nightSoon !== night || (kind === 'office' && this.workSoon !== workHours))) {
+      const ws = kind === 'office' ? this.workSoon : workHours, ns = this.nightSoon;
+      const litSoon = e.powered !== false && occupied && !(kind === 'meeting' && !e.inUse) && !(kind === 'office' && !ws) && !(kind === 'commercial' && !isOpenNow(game, def) && ns);
+      const p0 = spriteStats.built, p1 = performance.now();
+      roomSpriteAt(e, ns, litSoon, need, true);
+      if (spriteStats.built !== p0) this.buildMs += performance.now() - p1;
+    }
     if (game.isDecember && (kind === 'lobby' || (kind === 'residential' && e.leased))) this.drawXmas(e, x, y, w, hh, night, kind === 'lobby');
 
     // Live details on top of the cached sprite.

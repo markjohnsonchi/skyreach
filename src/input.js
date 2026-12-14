@@ -1,5 +1,5 @@
 // Mouse, trackpad and keyboard handling: camera control and the build tools.
-import { landStep, ROOMS, UNIT_W, FLOOR_H, LAND, TIERS, groupOf } from './config.js';
+import { landStep, ROOMS, UNIT_W, FLOOR_H, LAND, TIERS, groupOf, EXTEND_COST } from './config.js';
 import { checkPlacement, place, entityAt, findShaftExtension, landCost, checkShrink, shrinkShaft } from './world.js';
 
 export function attachInput(app) {
@@ -95,6 +95,7 @@ export function attachInput(app) {
       if (c.ok) { place(app.game, tool, p.floor, p.x, p.w, p.top); built++; } else reason = reason || c.reason;
     }
     if (!built && reason) app.ui.toast({ msg: reason, tone: 'warn' });
+    else if (built && reason === 'Not enough money') app.music?.playDenied();   // ran out partway through a drag
     if (built) app.music?.playBuild();
   };
 
@@ -168,7 +169,7 @@ export function attachInput(app) {
     if (h) {
       r.ghost = null;
       const d = ROOMS[h.shaft.type];
-      app.ui.tooltipText(`<b>Extend or shorten ${d.name}</b><br>Drag ${h.end === 'top' ? 'up' : 'down'} (or click for one floor)<br>Drag ${h.end === 'top' ? 'down' : 'up'} into the shaft to shorten it<br>$${Math.round(d.cost * 0.1).toLocaleString('en-US')} per floor · max ${d.maxSpan} floors`, e.offsetX, e.offsetY);
+      app.ui.tooltipText(`<b>Extend or shorten ${d.name}</b><br>Drag ${h.end === 'top' ? 'up' : 'down'} (or click for one floor)<br>Drag ${h.end === 'top' ? 'down' : 'up'} into the shaft to shorten it<br>$${EXTEND_COST.toLocaleString('en-US')} per floor · max ${d.maxSpan} floors`, e.offsetX, e.offsetY);
       return;
     }
     updateGhost(cell);

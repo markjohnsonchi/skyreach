@@ -1,5 +1,5 @@
 // The building grid: occupancy, placement rules, construction and demolition.
-import { landStep, SKY_LOBBY_FLOORS, isSkyLobbyFloor, RENTABLE_KINDS, ROOMS, TIERS, SKY_LOBBY_EVERY, LEASABLE, isShaft, SHAFT_TYPES, PEDESTRIAN, EXTEND_RATE, LAND, isLobbyType, isCarvable } from './config.js';
+import { landStep, SKY_LOBBY_FLOORS, isSkyLobbyFloor, RENTABLE_KINDS, ROOMS, TIERS, SKY_LOBBY_EVERY, LEASABLE, isShaft, SHAFT_TYPES, PEDESTRIAN, EXTEND_COST, LAND, isLobbyType, isCarvable } from './config.js';
 import { newCar, invalidateRoutes, ejectShaft, defaultServed, canStop } from './transit.js';
 import { evictRoom, spawnStaff, reroute } from './agents.js';
 
@@ -119,8 +119,8 @@ export function rampOnLevel(game, floor) {
 
 export function buildCost(type, w, lo, hi, extending = false) {
   const def = ROOMS[type];
-  if (extending) return Math.round(def.cost * EXTEND_RATE) * (hi - lo + 1);
-  if (def.drag === 'h') return def.cost * w;
+  if (extending) return EXTEND_COST * (hi - lo + 1);
+  if (def.drag === 'h') return def.cost * (def.step ? w / def.step : w);   // stepped pieces (parking) are priced per stall
   if (SHAFT_TYPES.has(type)) return def.cost + def.perFloor * (hi - lo + 1);
   return def.cost;
 }

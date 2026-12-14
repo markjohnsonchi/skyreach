@@ -1,5 +1,5 @@
 // Entry point: wires the simulation, renderer, UI and input together and runs the main loop.
-import { ROOMS, BASE_TPS, SPEEDS, DIFFICULTY } from './config.js';
+import { ROOMS, CLOCK_TPS, SPEEDS, DIFFICULTY } from './config.js';
 import { Game } from './game.js';
 import { buildDemo } from './demo.js';
 import { Renderer } from './render.js';
@@ -7,6 +7,7 @@ import { UI } from './ui.js';
 import { attachInput } from './input.js';
 import { saveLocal, loadLocal } from './save.js';
 import { MusicPlayer } from './music.js';
+import { flushSpriteCaches } from './sprites.js';
 
 class App {
   constructor() {
@@ -14,7 +15,7 @@ class App {
     this.music = new MusicPlayer();
     this.ui = new UI(this);
     this.music.onTrack = (name) => {
-      if (this.game) this.ui.toast({ msg: `♪ Now playing: ${name}`, tone: 'info' });
+      this.ui?.syncNowPlaying();
       document.querySelectorAll('.music-now').forEach((el) => { el.textContent = `Now playing: ${name}`; });
     };
     this.speedIndex = 1;
@@ -150,11 +151,24 @@ class App {
 
   togglePause() { this.setSpeed(this.speedIndex ? 0 : this.lastSpeed); }
 
+  // One bad frame (e.g. the browser refusing a canvas when its graphics memory is full) must not stop the game:
+  // free the picture caches and carry on; only a run of failures is reported.
   frame = (now) => {
+    try { this.step(now); this.frameErrors = 0; }
+    catch (err) {
+      this.frameErrors = (this.frameErrors || 0) + 1;
+      console.warn('Frame failed; freeing picture caches', err);
+      flushSpriteCaches();
+      if (this.frameErrors === 5) setTimeout(() => { throw err; });
+    }
+    requestAnimationFrame(this.frame);
+  };
+
+  step = (now) => {
     const dt = Math.min(0.25, (now - this.last) / 1000);
     this.last = now;
     this.pollKeys(dt);
-    const tps = BASE_TPS * SPEEDS[this.speedIndex];
+    const tps = CLOCK_TPS * SPEEDS[this.speedIndex];
     if (this.game && !this.modalOpen && tps > 0) {
       this.acc += dt * tps;
       let n = 0;
@@ -170,15 +184,13 @@ class App {
       // The home-screen tower keeps living at a gentle pace.
       // The skyline backdrop is purely visual: no need to keep simulating the hidden tower.
       if (!this.renderer.homeScene) {
-        this.bgAcc = (this.bgAcc || 0) + dt * BASE_TPS;
+        this.bgAcc = (this.bgAcc || 0) + dt * CLOCK_TPS;
         while (this.bgAcc >= 1) { this.backdrop.step(); this.bgAcc -= 1; }
       }
       this.renderer.draw(Math.min(1, this.bgAcc));
-      requestAnimationFrame(this.frame);
       return;
     }
     this.renderer.draw(tps > 0 && !this.modalOpen ? Math.min(1, this.acc) : 1);
-    requestAnimationFrame(this.frame);
   };
 }
 

@@ -1,4 +1,4 @@
-// Background music: four original pieces synthesised live with the Web Audio API (no audio files).
+// Background music: five original pieces synthesised live with the Web Audio API (no audio files).
 // Each track is a fixed composition (built once from a seed, so it plays the same every time) of soft pads,
 // a warm bass, electric-piano melody, arpeggios and bells, arranged into sections that build and recede.
 import { Rng } from './rng.js';
@@ -38,7 +38,20 @@ export const TRACKS = [
     scale: [62, 64, 66, 69, 71, 74, 76, 78, 81],                // D major pentatonic: bright and open
     sections: [['intro', 8], ['A', 16], ['B', 16], ['A2', 16], ['break', 8], ['B2', 16], ['A', 16], ['A2', 16], ['B2', 16], ['outro', 10]],
   },
+  {
+    // A busy, productive city day: syncopated funk bass, clavinet-style lead, marimba arpeggios, brassy offbeat
+    // chord stabs and a shaker over four-on-the-floor drums.
+    name: 'City at Work', bpm: 122, seed: 131, drive: true, funk: true,   // A major, I–vi–IV–V
+    voices: { keys: 'pluck', arp: 'mallet' },
+    progA: [[45, [61, 64, 68, 71]], [42, [61, 64, 68, 69]], [38, [61, 64, 66, 69]], [40, [59, 62, 66, 68]]],   // Amaj9 F#m9 Dmaj9 E6
+    progB: [[38, [57, 62, 66, 69]], [40, [56, 59, 62, 64]], [37, [56, 59, 64, 68]], [42, [57, 61, 64, 69]]],   // D E7 C#m7 F#m7
+    scale: [69, 71, 73, 76, 78, 81, 83, 85, 88],                // A major pentatonic
+    sections: [['intro', 8], ['A', 16], ['B', 16], ['A2', 16], ['break', 8], ['B2', 16], ['A', 16], ['B', 16], ['A2', 16], ['B2', 8], ['outro', 10]],
+  },
 ];
+
+// Funk bass: [16th-note slot, interval above the root, accent] for a one-bar groove.
+const FUNK_BASS = [[0, 0, 1], [3, 0, 0.6], [4, 12, 0.7], [6, 0, 0.8], [8, 0, 0.9], [10, 7, 0.6], [11, 12, 0.55], [14, 10, 0.65]];
 
 // `drums` only applies to tracks with `drive` (the upbeat piece): 'hats', 'full', 'light' or 'fade'.
 const SECTION = {
@@ -93,7 +106,9 @@ export function compose(track) {
         const c = finalBar ? track.progA[0] : chord;
         ev.push({ beat: 0, inst: 'pad', notes: c[1], beats: finalBar ? 10 : 8, vel: introRise * Math.max(0.35, outroFade) });
       }
-      if (track.drive && sec.bass && !(name === 'outro' && i >= count - 4)) {
+      if (track.funk && sec.bass && !(name === 'outro' && i >= count - 4)) {
+        for (const [s16, iv, acc] of FUNK_BASS) ev.push({ beat: s16 / 4, inst: 'bass', note: chord[0] + iv, beats: 0.22, vel: acc * 0.68 * outroFade });
+      } else if (track.drive && sec.bass && !(name === 'outro' && i >= count - 4)) {
         // Driving eighth-note bass: root with an octave pop, accenting the downbeats.
         for (let e = 0; e < 8; e++) ev.push({ beat: e / 2, inst: 'bass', note: chord[0] + (e % 4 === 3 ? 12 : 0), beats: 0.42, vel: (e % 2 ? 0.5 : 0.75) * outroFade });
       } else if (sec.bass && chordStart && !(name === 'outro' && i >= count - 4)) {
@@ -109,6 +124,11 @@ export function compose(track) {
         if (d === 'full' || (d === 'fade' && i < count - 4)) for (const b of [1, 3]) ev.push({ beat: b, inst: 'snare', vel: 0.8 });
         if (hats) for (let e = 0; e < 8; e++) if (e % 2 === 1 || (d === 'full' && rng.chance(0.35))) ev.push({ beat: e / 2, inst: 'hat', vel: e % 2 ? 0.85 : 0.45 });
         if (d === 'full' && i % 8 === 7 && !last2) for (const b of [3, 3.25, 3.5, 3.75]) ev.push({ beat: b, inst: 'snare', vel: 0.45 + b / 10 });   // fill into the next phrase
+      }
+      if (track.funk && sec.drums === 'full') {
+        // Shaker sixteenths, and brassy chord stabs on the offbeats once the arrangement fills out.
+        for (let q = 0; q < 16; q++) if (q % 2 || rng.chance(0.6)) ev.push({ beat: q / 4, inst: 'shaker', vel: q % 4 === 2 ? 0.9 : 0.5 });
+        if (sec.arp || name === 'A2') for (const b of i % 2 ? [1.5, 3.5] : [0.5, 1.5, 3]) ev.push({ beat: b, inst: 'stab', notes: chord[1], vel: 0.8 });
       }
       if (finalBar) ev.push({ beat: 0, inst: 'bass', note: track.progA[0][0], beats: 8, vel: 0.6 });
       if (sec.arp && !(i % 8 === 7 && rng.chance(0.5))) {
@@ -278,6 +298,46 @@ const INSTRUMENTS = {
     g.gain.exponentialRampToValueAtTime(0.0001, t + 0.55);
     o.connect(g); g.connect(bus); o.start(t); o.stop(t + 0.6);
   },
+  // ---- city voices (used by 'City at Work') ----
+  pluck(ctx, bus, t, ev, beat) {
+    // Clavinet-style lead: a bright saw/square pair through a snappy lowpass sweep.
+    const f = hz(ev.note), g = ctx.createGain(), lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass'; lp.Q.value = 3;
+    lp.frequency.setValueAtTime(4200, t); lp.frequency.exponentialRampToValueAtTime(900, t + 0.22);
+    const len = Math.min(0.9, ev.beats * beat * 0.85) + 0.2;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.06 * ev.vel, t + 0.005);
+    g.gain.exponentialRampToValueAtTime(0.025 * ev.vel, t + 0.18);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+    for (const [type, det, lvl] of [['sawtooth', -4, 1], ['square', 5, 0.5]]) { const o = osc(ctx, type, f, det), og = ctx.createGain(); og.gain.value = lvl; o.connect(og); og.connect(lp); o.start(t); o.stop(t + len + 0.05); }
+    lp.connect(g); g.connect(bus);
+  },
+  mallet(ctx, bus, t, ev) {
+    // Marimba: a woody fundamental with a fast-fading 4th partial.
+    const f = hz(ev.note), g = ctx.createGain();
+    for (const [mult, lvl, dec] of [[1, 1, 0.7], [4, 0.25, 0.12], [10, 0.05, 0.04]]) {
+      const o = osc(ctx, 'sine', f * mult), gg = ctx.createGain();
+      gg.gain.setValueAtTime(lvl, t); gg.gain.exponentialRampToValueAtTime(0.0001, t + dec);
+      o.connect(gg); gg.connect(g); o.start(t); o.stop(t + dec + 0.05);
+    }
+    g.gain.value = 0.085 * ev.vel; g.connect(bus);
+  },
+  stab(ctx, bus, t, ev) {
+    // Short brass-section chord stab: detuned saws with a filter that blooms and closes.
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 1.2;
+    lp.frequency.setValueAtTime(700, t); lp.frequency.exponentialRampToValueAtTime(2600, t + 0.04); lp.frequency.exponentialRampToValueAtTime(800, t + 0.28);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.02 * ev.vel, t + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.32);
+    for (const m of ev.notes) for (const det of [-9, 9]) { const o = osc(ctx, 'sawtooth', hz(m), det); o.connect(lp); o.start(t); o.stop(t + 0.36); }
+    lp.connect(g); g.connect(bus);
+  },
+  shaker(ctx, bus, t, ev, beat, mixer) {
+    const n = ctx.createBufferSource(); n.buffer = mixer.noise;
+    const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 6500; bp.Q.value = 1.1;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.03 * ev.vel, t + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.07);
+    n.connect(bp); bp.connect(g); g.connect(bus); n.start(t, Math.random() * 0.5); n.stop(t + 0.09);
+  },
   bell(ctx, bus, t, ev) {
     const f = hz(ev.note), g = ctx.createGain();
     for (const [mult, lvl] of [[1, 1], [2.76, 0.18], [5.4, 0.06]]) {
@@ -326,7 +386,8 @@ export function buildMixer(ctx, destination) {
     master,
     buses: { pad: bus(1500, 0.6), bass: bus(500, 0.1), keys: bus(3200, 0.55), arp: bus(2600, 0.6), bell: bus(5000, 0.8),
       kick: bus(9000, 0.03), hat: bus(16000, 0.12), snare: bus(9000, 0.18),
-      violin: bus(5200, 0.5), strpad: bus(2200, 0.6), spicc: bus(4500, 0.3), cello: bus(1000, 0.15), pizz: bus(4000, 0.5) },
+      violin: bus(5200, 0.5), strpad: bus(2200, 0.6), spicc: bus(4500, 0.3), cello: bus(1000, 0.15), pizz: bus(4000, 0.5),
+      pluck: bus(4500, 0.3), mallet: bus(5000, 0.45), stab: bus(3200, 0.3), shaker: bus(14000, 0.08) },
     noise,
   };
 }
@@ -561,6 +622,23 @@ export function doorbellSound(ctx, out, noise, t0) {
   }
 }
 
+// "Can't afford it": a soft two-note descending buzz (a low square through a lowpass), like a declined till.
+export function deniedSound(ctx, out, noise, t0) {
+  const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1400; lp.Q.value = 0.7; lp.connect(out);
+  for (const [dt, f, len] of [[0, 330, 0.13], [0.15, 220, 0.24]]) {
+    const t = t0 + dt, g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.11, t + 0.01);
+    g.gain.setValueAtTime(0.11, t + len - 0.05);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+    for (const [type, det, lvl] of [['square', 0, 0.5], ['sawtooth', -12, 0.35], ['sine', 0, 1]]) {
+      const o = ctx.createOscillator(), og = ctx.createGain(); o.type = type; o.frequency.value = f; o.detune.value = det; og.gain.value = lvl;
+      o.connect(og); og.connect(g); o.start(t); o.stop(t + len + 0.02);
+    }
+    g.connect(lp);
+  }
+}
+
 const INSPECT_SOUNDS = { register: registerSound, crowd: crowdSound, cans: cansSound, phone: phoneSound, elevator: elevatorSound, flush: flushSound, typing: typingSound, honk: honkSound, washer: washerSound, hum: humSound, pump: pumpSound, beeps: beepSound, doorbell: doorbellSound };
 
 // ---------- player ----------
@@ -669,6 +747,16 @@ export class MusicPlayer {
     buildSound(ctx, this.sfxBus, this.mixer.noise, now + 0.02);
   }
 
+  // Played when a purchase is refused for lack of money.
+  playDenied() {
+    if (!this.sfxOn || !this.ensureCtx()) return;
+    const ctx = this.ctx;
+    if (ctx.state !== 'running') ctx.resume();
+    if (this.lastDenied && ctx.currentTime - this.lastDenied < 0.4) return;
+    this.lastDenied = ctx.currentTime;
+    deniedSound(ctx, this.sfxBus, this.mixer.noise, ctx.currentTime + 0.02);
+  }
+
   // Short sound effects played when inspecting rooms (elevator chime, toilet flush, office phone).
   playSfx(name) {
     const fn = INSPECT_SOUNDS[name];
@@ -681,9 +769,9 @@ export class MusicPlayer {
   }
 
   skip() {
-    if (!this.ctx) return;
     this.trackIndex = (this.trackIndex + 1) % TRACKS.length;
     store.set('track', this.trackIndex);
+    if (!this.ctx || !this.enabled) { this.bar = 0; if (this.ctx) this.nextTime = this.ctx.currentTime + 0.2; this.announce(); return; }
     this.bar = 0;
     // Fade out what is already scheduled, then start the next piece.
     const m = this.mixer.master.gain, t = this.ctx.currentTime;
