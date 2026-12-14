@@ -75,7 +75,7 @@ button.icon:hover, .seg button:hover { color: var(--text); }
 }
 #bottombar #speed, #bottombar #overlay { flex-shrink: 0; }
 /* Demand gauge: anchored to the bottom, a little taller than the bar so it stands proud of it. */
-#demand { flex-shrink: 0; align-self: flex-end; height: 72px; margin-left: -4px; padding: 5px 8px 4px; display: flex; flex-direction: column; gap: 3px;
+#demand { flex-shrink: 0; align-self: flex-end; height: 86px; margin-left: -4px; padding: 5px 8px 4px; display: flex; flex-direction: column; gap: 3px;
   background: var(--panel-solid); border: 1px solid var(--line); border-bottom: 0; border-radius: 9px 9px 0 0; }
 #demand small { font-size: 8.5px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; line-height: 1; text-align: center; }
 #demand .dm-bars { display: flex; gap: 5px; flex: 1; min-height: 0; }
@@ -104,7 +104,7 @@ button.icon:hover, .seg button:hover { color: var(--text); }
 .cat-tile.open { background: rgba(127,179,255,0.18); border-color: rgba(127,179,255,0.7); color: var(--text); }
 /* The open category's rooms: a band just above the bottom bar */
 #buildpanel {
-  position: absolute; left: 12px; width: 75%; bottom: 74px; height: 146px; display: flex; gap: 10px; z-index: 4;
+  position: absolute; left: 12px; width: 75%; bottom: 92px; height: 146px; display: flex; gap: 10px; z-index: 4;
   background: rgba(18, 22, 32, 0.75); backdrop-filter: blur(6px); border: 1px solid var(--line); border-radius: var(--radius); padding: 8px;   /* 25% translucent */
 }
 #buildpanel.hidden { display: none; }
@@ -183,7 +183,7 @@ button.icon:hover, .seg button:hover { color: var(--text); }
 .toast.fade { opacity: 0; transition: opacity .6s; }
 @keyframes rise { from { transform: translateY(8px); opacity: 0; } }
 #tooltip { position: absolute; z-index: 7; pointer-events: none; background: var(--panel-solid); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; font-size: 11px; max-width: 240px; }
-#hint { position: absolute; left: 14px; bottom: 74px; z-index: 3; font-size: 11px; color: rgba(255,255,255,0.55); pointer-events: none; }
+#hint { position: absolute; left: 14px; bottom: 92px; z-index: 3; font-size: 11px; color: rgba(255,255,255,0.55); pointer-events: none; }
 
 /* Modal */
 #modal { position: absolute; inset: 0; background: rgba(5,7,12,0.5); backdrop-filter: blur(2px); display: grid; place-items: center; z-index: 10; }
@@ -341,9 +341,9 @@ body.pointer-mode #side { display: none; }
 @keyframes tu-spin { to { transform: rotate(360deg); } }
 
 /* While a build category is open, the side cards, toasts and hint sit above its band */
-body.build-open #side { bottom: 230px; }
-body.build-open #toasts { bottom: 238px; }
-body.build-open #hint { bottom: 228px; }
+body.build-open #side { bottom: 248px; }
+body.build-open #toasts { bottom: 256px; }
+body.build-open #hint { bottom: 246px; }
 /* Narrower windows: compact the bottom bar so speed, tools, categories and views all fit */
 @media (max-width: 1360px) {
   #bottombar, #palette { gap: 8px; }
@@ -374,7 +374,7 @@ body.build-open #hint { bottom: 228px; }
 @media (prefers-reduced-motion: reduce) { #nowplaying.playing .np-icon i { animation: none; height: 70%; } }
 body.menu #nowplaying { display: none; }
 #side { bottom: 128px; }
-body.build-open #side { bottom: 230px; }
+body.build-open #side { bottom: 248px; }
 
 /* Tier-up cash gift */
 #modal .tu-gift { display: inline-flex; flex-direction: column; align-items: center; gap: 2px; margin: 4px auto 10px; padding: 8px 22px; border-radius: 12px;
