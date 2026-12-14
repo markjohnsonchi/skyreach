@@ -1,5 +1,5 @@
 // Power grid, market demand, leasing, satisfaction, daily accounting and tier progression.
-import { TIER_GIFTS, solarOutput, BALLROOM_BOOST, MEETING_BOOST, MEETING_MIN_OCC, POINTS, MAIL, needsMail, MONTH_DAYS, ROOMS, POWER, TICKS_PER_DAY, RENT_LEVELS, TIERS, SERVICES, MAX_TIER, isShaft, PEDESTRIAN, groupOf, stallsOf, needsWater, needsData, HOUSEKEEPING, needsNightlyClean, SECURITY, needsPatrol, MAINTENANCE, needsMaintenance, RECEPTION, DECOR_RANGE, DECOR_BONUS, PARKING_FEES, utilMult, parkSpacesOf, shuttleLevel, shuttleCutAt, COMMERCE, COMMERCE_GROUPS, soldOut, STREET, streetWeight, HOTEL_DRAWS, cleansPerDay, patrolsPerNight, hasSkill, CARPOOL_CUT, TAX, GRACE_DAYS, LOANS, loanQuote, loanAmounts, loanTerms } from './config.js';
+import { TIER_GIFTS, solarOutput, BALLROOM_BOOST, MEETING_BOOST, MEETING_MIN_OCC, POINTS, MAIL, needsMail, MONTH_DAYS, ROOMS, POWER, TICKS_PER_DAY, RENT_LEVELS, TIERS, SERVICES, MAX_TIER, isShaft, PEDESTRIAN, groupOf, stallsOf, needsWater, needsData, HOUSEKEEPING, needsNightlyClean, SECURITY, needsPatrol, MAINTENANCE, needsMaintenance, RECEPTION, DECOR_RANGE, DECOR_BONUS, PARKING_FEES, utilMult, parkSpacesOf, shuttleLevel, shuttleCutAt, COMMERCE, COMMERCE_GROUPS, soldOut, STREET, streetWeight, HOTEL_DRAWS, cleansPerDay, patrolsPerNight, hasSkill, CARPOOL_CUT, TAX, GRACE_DAYS, LOANS, loanQuote, loanAmounts, loanTerms, satPointsPerHour, CHALLENGE, BIG_FIRE } from './config.js';
 import { findRoute, speedOf } from './transit.js';
 import { lobbyExtent, cellAt, towerValue } from './world.js';
 import { groupUnlocked, recordShortage, altVenue, spawnTenants, spawnGuests, spawnVisitor, spawnVip, evictRoom, isOpen, planDay, staffCount, metroStation, METRO_SHARE } from './agents.js';
@@ -170,7 +170,7 @@ function shedLoad(game, shortage, hour, weekday, offline = false) {
 // one with servings left; if every one is sold out, or the category is unlocked but nothing is built, the
 // demand goes unmet (a shortage). If the only ones are closed at this hour, they simply walk on.
 export function streetDemand(game, hour) {
-  const pop = game.population();
+  const pop = game.population(false);   // visitors don't summon more visitors
   if (!pop) return { cafe: 0, shop: 0, restaurant: 0 };
   const daily = (STREET.base + STREET.perPop * pop) * (game.demand?.retail ?? game.market.retail) * (game.counts.metro ? STREET.metro : 1);
   const out = {};
@@ -492,6 +492,8 @@ const CAUSES = { restroom: 'No restroom available', wait: 'Long elevator waits',
 // Demand for new leases in each sector: the market, scaled by how satisfied that sector's tenants are.
 // Satisfaction 70 is neutral (×1); 95 gives ×1.5, 45 gives ×0.5, 30 or below ×0.2. A sector with no
 // tenants yet takes the market as it is. Retail follows the whole tower's satisfaction.
+export const HOTEL_BAR_BOOST = 0.1;          // a Hotel Bar lifts hospitality demand (and so hotel check-ins) by 10%
+export const RESTROOM_HOTEL_BOOST = 0.05;    // public restrooms in the tower lift hospitality demand by 5%
 export const DEMAND_TIER1_BOOST = 2 / 8;   // one segment of the demand gauge
 export const demandSatFactor = (sat) => (sat == null ? 1 : Math.max(0.2, Math.min(1.6, (sat - 20) / 50)));
 export function computeDemand(game) {
@@ -529,7 +531,8 @@ export function computeDemand(game) {
     residential: cut * m.residential * demandSatFactor(sat('residential')),
     office: cut * m.office * demandSatFactor(sat('office')),
     retail: cut * m.retail * demandSatFactor(game.population() > 0 ? game.avgSat : null),
-    hotel: cut * (eighths / 8) * 2 * Math.min(1, demandSatFactor(hotelSat)),
+    hotel: cut * (eighths / 8) * 2 * Math.min(1, demandSatFactor(hotelSat)) * (built.type.has('hotelbar') ? 1 + HOTEL_BAR_BOOST : 1) * (built.type.has('restroom') ? 1 + RESTROOM_HOTEL_BOOST : 1),
+    hotelBar: built.type.has('hotelbar'), hotelRestroom: built.type.has('restroom'),
     hotelDraws: draws, hotelEighths: eighths,
     sat: { residential: sat('residential'), office: sat('office'), retail: game.population() > 0 ? game.avgSat : null, hotel: sat('hotel') },
   };
@@ -576,6 +579,45 @@ export function taxEstimate(game) {
   return { day: (Math.floor(day / TAX.everyDays) + 1) * TAX.everyDays, amount: Math.round(towerValue(game) * TAX.rate) };
 }
 
+// ---------- Cynthia's growth challenge ----------
+const countKind = (game, kind) => { let n = 0; for (const e of game.entities.values()) if (!e.damaged && ROOMS[e.type]?.kind === kind) n++; return n; };
+export function challengeProgress(game) {
+  const c = game.challenge;
+  if (!c || c.state !== 'active') return null;
+  const opt = CHALLENGE.options[c.kind];
+  return { ...c, opt, built: Math.max(0, countKind(game, opt.kind) - c.base), daysLeft: c.deadline - Math.floor(game.tick / TICKS_PER_DAY) };
+}
+export function acceptChallenge(game, kind) {
+  const opt = CHALLENGE.options[kind];
+  if (!opt || game.challenge?.state === 'active') return false;
+  const day = Math.floor(game.tick / TICKS_PER_DAY);
+  game.challenge = { kind, base: countKind(game, opt.kind), target: CHALLENGE.target, deadline: day + CHALLENGE.days, state: 'active' };
+  game.notify(`Challenge accepted: build ${CHALLENGE.target} new ${opt.what} by day ${day + CHALLENGE.days + 1}.`, 'info');
+  return true;
+}
+export function declineChallenge(game) { game.challenge = { state: 'declined' }; }
+function tickChallenge(game, day) {
+  const hour = Math.floor((game.tick % TICKS_PER_DAY) / 60);
+  if (!game.challengeOffered && game.year === 1 && (day > CHALLENGE.offerDay || (day === CHALLENGE.offerDay && hour >= 9))) {   // 9:00 on January 15th
+    game.challengeOffered = true; game.cynthiaMsg = 'offer';
+  }
+  const p = challengeProgress(game);
+  if (!p) return;
+  if (p.built >= p.target) {
+    game.challenge.state = 'won';
+    game.points = (game.points || 0) + CHALLENGE.points;
+    game.earn('grants', CHALLENGE.cash);
+    game.cynthiaMsg = 'won';
+    game.notify(`Challenge complete! +${CHALLENGE.points.toLocaleString('en-US')} points and $${CHALLENGE.cash.toLocaleString('en-US')} from the Economic Development Board.`, 'good');
+  } else if (p.daysLeft <= 0) {
+    game.challenge.state = 'failed';
+    game.spend('penalties', CHALLENGE.failCost);
+    game.challengePenaltyUntil = game.tick + CHALLENGE.failDays * TICKS_PER_DAY;
+    game.cynthiaMsg = 'failed';
+    game.notify(`Challenge failed: $${CHALLENGE.failCost.toLocaleString('en-US')} penalty and −${CHALLENGE.failSat} satisfaction for a week.`, 'bad');
+  }
+}
+
 // Negative funds: GRACE_DAYS to get back above zero, or the game is over.
 export function checkSolvency(game) {
   if (game.gameOver) return;
@@ -595,6 +637,7 @@ export function checkSolvency(game) {
 
 export function hourly(game) {
   checkSolvency(game);
+  tickChallenge(game, Math.floor(game.tick / TICKS_PER_DAY));
   if (game.venueVersion !== game.routeVersion) refreshVenues(game);
   computeServices(game);
   const hour = Math.floor((game.tick % TICKS_PER_DAY) / 60);
@@ -603,7 +646,7 @@ export function hourly(game) {
   const dm = computeDemand(game);
   streetDemand(game, hour);
   updateMail(game);
-  if (game.population() > 0 && game.avgSat > POINTS.satAbove) game.points = (game.points || 0) + (game.avgSat > POINTS.satHigh ? 2 : 1);   // skill points for every satisfied hour
+  if (game.population() > 0) game.points = (game.points || 0) + satPointsPerHour(game.avgSat);   // skill points for every satisfied hour (1–4 by satisfaction)
   const day = Math.floor(game.tick / TICKS_PER_DAY);
   // Check-in closes at 23:00: record tonight's hotel occupancy (meeting rooms rent the next day only if ≥ 50%).
   if (hour === 23) game.hotelNight = { day, ...hotelOccupancy(game) };
@@ -681,6 +724,8 @@ export function hourly(game) {
       if (pf.sat && (kind === 'office' || kind === 'residential') && game.stalls > 0) { mods -= pf.sat; reasons.push(['Parking fees', pf.sat]); }
       if (!e.accessible) { mods -= 40; reasons.push(['No access', 40]); }
       for (const g of COMMERCE_GROUPS) if (game.commerce?.[g]?.short && game.tier >= (COMMERCE.fromTier[g] || 0)) { mods -= COMMERCE.penalty; reasons.push([`Not enough ${COMMERCE.labels[g]}`, COMMERCE.penalty]); }
+      if (game.fireShockUntil > game.tick) { mods -= BIG_FIRE.sat; reasons.push(['Fire in the tower', BIG_FIRE.sat]); }
+      if (game.challengePenaltyUntil > game.tick) { mods -= CHALLENGE.failSat; reasons.push(['Let the Development Board down', CHALLENGE.failSat]); }
       if (game.satBonus) mods += game.satBonus;                 // Easy difficulty: a permanent boost
       let target = Math.max(0, Math.min(100, 92 - stress * 1.3 + mods));
       if (game.shockUntil > game.tick) { reasons.push(['Bomb blast: the tower is shaken', Math.round(target * 0.5)]); target *= 0.5; }   // three days at half

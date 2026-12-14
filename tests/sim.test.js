@@ -4,10 +4,10 @@ import { buildDemo } from '../src/demo.js';
 import { towerValue, place, checkPlacement, demolishRefund, demolish, demolishTile, canDemolish, entityAt, expandLot, cellAt, checkShrink, shrinkShaft } from '../src/world.js';
 import { findRoute, speedOf } from '../src/transit.js';
 import { serialize, deserialize } from '../src/save.js';
-import { loanQuote, SKILLS, cleansPerDay, patrolsPerNight, dailyCapOf, solarOutput, POWER, LAND, FLIPPABLE, telecomRackCount, TICKS_PER_DAY, ROOMS, TIERS, UTILITY_UPGRADE, shuttleCutAt } from '../src/config.js';
+import { satPointsPerHour, loanQuote, SKILLS, cleansPerDay, patrolsPerNight, dailyCapOf, solarOutput, POWER, LAND, FLIPPABLE, telecomRackCount, TICKS_PER_DAY, ROOMS, TIERS, UTILITY_UPGRADE, shuttleCutAt } from '../src/config.js';
 import { ignite, startBombThreat, respondToThreat, disasterGap, BOMB } from '../src/events.js';
 import { pickVenue, ridesMetro, metroStation, sendTo, staffCount, hireStaff, dismissStaff, useRestroom, spawnTenants, planDay, spawnGuests, CHECKIN_TICKS, PREARRIVAL } from '../src/agents.js';
-import { takeLoan, payOffLoan, taxEstimate, checkSolvency, parkingDemand, streetDemand, computeDemand, demandSatFactor, daily, tickPower, computeServices, refreshVenues, parkCars, decorNear, hourly, mailStatus, mailAssignments, tierProgress, checkTier, firstOccupied, hotelBoost } from '../src/economy.js';
+import { challengeProgress, acceptChallenge, declineChallenge, takeLoan, payOffLoan, taxEstimate, checkSolvency, parkingDemand, streetDemand, computeDemand, demandSatFactor, daily, tickPower, computeServices, refreshVenues, parkCars, decorNear, hourly, mailStatus, mailAssignments, tierProgress, checkTier, firstOccupied, hotelBoost } from '../src/economy.js';
 
 const log = globalThis.print || console.log;
 let failures = 0;
@@ -619,7 +619,7 @@ test('recycling center: 18 wide, 2 floors, must reach the parking network; upgra
   assert(place(g, 'parking', -2, 32, 9), 'fill the gap with parking');
   refreshVenues(g);
   assert(r1.linked && r2.linked && lone.linked && rc.linked && g.truckLinked === 1, 'linked through the parking spaces: trucks get in');
-  g._pop = 1200; g._popKey = g.tick * 1e6 + g.agents.length;   // above one centre's 900
+  g._pop = 1200; g._popVisitors = 0; g._popKey = g.tick * 1e6 + g.agents.length;   // above one centre's 900
   computeServices(g);
   assert(g.services.recycling.cap === 900 && g.services.recycling.coverage < 1, 'one bay covers 900 people');
   rc.upgrades = 1; refreshVenues(g); computeServices(g);
@@ -1136,7 +1136,7 @@ test('bomb threat: security finds it, the squad clears it, or it detonates and s
   d.difficulty = 'standard'; assert(disasterGap(d) === 1080, 'standard: three years');
 });
 
-test('skill points: $1,000 earned, satisfied hours, new rentable spaces; tier 2 needs 250 people and 1,000 points', () => {
+test('skill points: $1,000 earned, satisfied hours, new rentable spaces; tier 2 needs 200 people and 1,000 points', () => {
   const g = new Game('climb', 72);
   const p0 = g.points;
   g.earn('rent', 2500);
@@ -1147,7 +1147,7 @@ test('skill points: $1,000 earned, satisfied hours, new rentable spaces; tier 2 
   const before = g.points;
   place(g, 'office', 1, 0, 9);
   assert(g.points === before + 1, 'a new rentable space: +1 point');
-  g.avgSat = 80; g._pop = 10; g._popKey = g.tick * 1e6 + g.agents.length;
+  g.avgSat = 80; g._pop = 10; g._popVisitors = 0; g._popKey = g.tick * 1e6 + g.agents.length;
   g.avgSat = 78; const b2 = g.points; hourly(g);
   assert(g.points === b2 + 1, `an hour at 78% satisfaction: +1 point (${g.points - b2})`);
   g.avgSat = 85; const b2b = g.points; hourly(g);
@@ -1161,7 +1161,7 @@ test('skill points: $1,000 earned, satisfied hours, new rentable spaces; tier 2 
   dismissStaff(g, hub); hireStaff(g, hub);
   assert(g.points === b4 + 1, 'dismissing and rehiring to the same level earns nothing more');
   const prog = tierProgress(g, 2);
-  assert(prog.items.some((i) => i.label === '1,000 skill points') && prog.items.some((i) => i.label === 'Population 250'), 'tier 2 asks for 250 people and 1,000 points');
+  assert(prog.items.some((i) => i.label === '1,000 skill points') && prog.items.some((i) => i.label === 'Population 200'), 'tier 2 asks for 200 people and 1,000 points');
   assert(tierProgress(g, 3).items.some((i) => i.label === '10,000 skill points'), 'tier 3 asks for 10,000 points');
   // Reaching a tier sends a notification carrying the new tier, which opens the congratulations banner.
   const seen = []; g.listeners.add((n) => seen.push(n));
@@ -1266,7 +1266,7 @@ test('services: demand appears past 800 people and scales with clinics', () => {
   const m = g.services.medical;
   assert(m.units === 1, 'one clinic counted once: ' + m.units);
   assert(g.population() < 800 && m.need === 0 && m.coverage === 1, 'no demand below 800 people');
-  g._pop = 2000; g._popKey = g.tick * 1e6 + g.agents.length;
+  g._pop = 2000; g._popVisitors = 0; g._popKey = g.tick * 1e6 + g.agents.length;
   computeServices(g);
   assert(Math.abs(g.services.medical.coverage - 0.5) < 1e-9, 'one clinic covers half of 2,000 people');
 });
@@ -1660,6 +1660,96 @@ test('demand: Tier 1 gets a free 1/8 boost in every sector; it goes away at Tier
   g.tier = 1; const d1 = computeDemand(g);
   for (const k of ['residential', 'office', 'retail', 'hotel']) assert(Math.abs(d1[k] - d2[k] - 0.25) < 1e-9, `${k} is 1/8 of the gauge higher at Tier 1`);
   assert(d1.hotel === 0.25, 'hospitality starts on 1/8 instead of nothing');
+});
+
+test("Bars & Gaming: the Hotel Bar needs a Reception; Saturday's opens at Tier 2; both 12 wide", () => {
+  assert(ROOMS.hotelbar.group === 'bar' && ROOMS.saturdays.group === 'bar' && ROOMS.hotelbar.w === 12 && ROOMS.saturdays.w === 12, 'two more bar styles, 12 wide');
+  const g = new Game('sandbox', 115);
+  g.tier = 1;
+  place(g, 'lobby', 0, 0, 80);
+  const no = checkPlacement(g, 'hotelbar', 1, 0, 12);
+  assert(!no.ok && /Reception/.test(no.reason), `no reception: ${no.reason}`);
+  assert(!checkPlacement(g, 'saturdays', 1, 0, 12).ok, "Saturday's is Tier 2");
+  assert(place(g, 'reception', 1, 40, 20), 'reception built');
+  assert(checkPlacement(g, 'hotelbar', 1, 0, 12).ok, 'the Hotel Bar can now be built');
+  g.tier = 2;
+  assert(checkPlacement(g, 'saturdays', 1, 0, 12).ok, "Saturday's at Tier 2");
+});
+
+test('satisfied hours: 1 point above 75%, 2 above 80%, 3 above 85%, 4 above 90%', () => {
+  const cases = [[75, 0], [76, 1], [80, 1], [81, 2], [85, 2], [86, 3], [90, 3], [91, 4], [100, 4]];
+  for (const [sat, pts] of cases) assert(satPointsPerHour(sat) === pts, `${sat}% earns ${pts} (${satPointsPerHour(sat)})`);
+});
+
+test("Cynthia's challenge: offered on January 15th of year one; 20 new offices or hotel rooms in 2 months", () => {
+  const g = new Game('sandbox', 117);
+  place(g, 'lobby', 0, 0, 110);
+  utilities(g, 0);
+  const home = place(g, 'apartment', 1, 90, 12); home.leased = true; spawnTenants(g, home);
+  g.tick = 13 * TICKS_PER_DAY + 9 * 60 - 1; g.step();
+  assert(!g.challengeOffered, 'not before January 15th');
+  g.tick = 14 * TICKS_PER_DAY + 9 * 60 - 1; g.step();
+  assert(g.challengeOffered && g.cynthiaMsg === 'offer', 'Cynthia appears');
+  assert(acceptChallenge(g, 'offices') && challengeProgress(g).built === 0 && challengeProgress(g).daysLeft === 60, 'accepted: 0 of 20, 60 days');
+  const p0 = g.points, m0 = g.money;
+  for (let i = 0; i < 20; i++) place(g, 'office', 1 + Math.floor(i / 10), (i % 10) * 9, 9, 1 + Math.floor(i / 10), { free: true });
+  assert(challengeProgress(g).built === 20, 'twenty offices built');
+  g.tick += 59; g.step();
+  assert(g.challenge.state === 'won' && g.points >= p0 + 1000 && g.money >= m0 + 100000 - 5000, 'reward: 1,000 points and $100,000');
+  // Failing: a fresh game that accepts and lets the clock run out.
+  const f = new Game('sandbox', 118);
+  f.money = 1e6; f.tick = 50 * TICKS_PER_DAY;
+  acceptChallenge(f, 'hotel');
+  const fm = f.money;
+  f.tick = (50 + 60) * TICKS_PER_DAY + 60 - 1; f.step();
+  assert(f.challenge.state === 'failed' && f.money <= fm - 50000 && f.challengePenaltyUntil > f.tick, 'failure: $50,000 and a week of lower satisfaction');
+  const d = new Game('sandbox', 119); declineChallenge(d);
+  assert(d.challenge.state === 'declined' && !challengeProgress(d), 'declining is allowed');
+});
+
+test('major fires: Standard every 6 months, Hard every 5; security puts it out; -10 satisfaction for 2 days', () => {
+  const g = new Game('sandbox', 121);
+  g.difficulty = 'standard';
+  place(g, 'lobby', 0, 0, 80);
+  utilities(g, 50);
+  for (let x = 0; x + 9 <= 45; x += 9) { const o = place(g, 'office', 1, x, 9); o.leased = true; spawnTenants(g, o); }
+  assert(place(g, 'stairs', 0, 45, 4) && place(g, 'security', 1, 49, 12), 'stairs and a security office');
+  let fires = 0, shocked = 0, seen = false;
+  for (let d = 0; d < 360; d++) {
+    for (let i = 0; i < TICKS_PER_DAY; i++) {
+      g.step();
+      const burning = [...g.entities.values()].some((e) => e.fire);
+      if (burning && !seen) { fires++; seen = true; } else if (!burning) seen = false;
+    }
+    if (g.fireShockUntil > g.tick) shocked++;
+  }
+  assert(g.bigFireWindow === 1, `both 6-month windows had their fire (${g.bigFireWindow})`);
+  assert(fires >= 2, `at least two fires in a year (${fires})`);
+  assert(shocked >= 2 && shocked <= 6, `about two days of shock per fire (${shocked} days)`);
+  const hard = new Game('sandbox', 123); hard.difficulty = 'hard'; hard.satBonus = 100;   // keep the lone tenant from moving out
+  place(hard, 'lobby', 0, 0, 40); utilities(hard, 0); place(hard, 'stairs', 0, 9, 4);
+  const ho = place(hard, 'office', 1, 0, 9); ho.leased = true; spawnTenants(hard, ho);
+  for (let i = 0; i < 300 * TICKS_PER_DAY; i++) hard.step();
+  assert(hard.bigFireWindow === 1, `hard: a fire in each 5-month window (${hard.bigFireWindow})`);
+  const easy = new Game('sandbox', 122); easy.difficulty = 'easy';
+  place(easy, 'lobby', 0, 0, 40); utilities(easy, 0);
+  const o = place(easy, 'office', 1, 0, 9); o.leased = true; spawnTenants(easy, o);
+  for (let i = 0; i < 200 * TICKS_PER_DAY; i++) easy.step();
+  assert(easy.bigFireWindow == null, 'easy: no scheduled fires');
+});
+
+test('a Hotel Bar lifts hospitality demand by 10%, restrooms by 5%', () => {
+  const g = new Game('sandbox', 125);
+  g.tier = 2;
+  place(g, 'lobby', 0, 0, 100);
+  utilities(g, 70);
+  place(g, 'cafe', 1, 0, 10); place(g, 'office', 1, 10, 9); place(g, 'reception', 1, 19, 20);
+  const before = computeDemand(g).hotel;
+  assert(before > 0 && place(g, 'hotelbar', 1, 39, 12), 'hotel bar built');
+  assert(Math.abs(computeDemand(g).hotel - before * 1.1) < 1e-9, `+10% (${before} → ${computeDemand(g).hotel})`);
+  const withBar = computeDemand(g).hotel;
+  assert(place(g, 'restroom', 1, 51, 6), 'restroom built');
+  assert(Math.abs(computeDemand(g).hotel - withBar * 1.05) < 1e-9, 'restrooms add another 5%');
 });
 
 log(failures ?`\n${failures} test(s) failed` : '\nall tests passed');

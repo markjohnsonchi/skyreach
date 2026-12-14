@@ -140,6 +140,7 @@ export function checkPlacement(game, type, floor, x, w, top = floor) {
   if (def.hidden) return fail(`${def.name} is no longer available`);
   if (def.step && w % def.step) return fail(`Size must be whole stalls (${def.step} units each)`);
   if (def.tier > game.tier) return fail(`Unlocks at Tier ${def.tier}`);
+  if (def.requires && ![...game.entities.values()].some((e) => e.type === def.requires && !e.damaged)) return fail(`Needs a ${ROOMS[def.requires].name} first`);
   const t = TIERS[game.tier];
   if (hi > t.maxFloor) return fail(`Tier ${game.tier} height limit is floor ${t.maxFloor}`);
   if (lo < t.minFloor) return fail(`Tier ${game.tier} depth limit is floor ${t.minFloor}`);
@@ -266,6 +267,7 @@ export function place(game, type, floor, x, w, top = floor, { free = false } = {
   } else {
     Object.assign(ent, { leased: false, rentLevel: 1, sat: 70, unhappy: 0, powered: true, dirty: false, pests: false,
       fire: false, damaged: false, customers: 0, revenueToday: 0, outageMin: 0, reasons: [] });
+    if (ROOMS[type].kind === 'hotel') ent.rentLevel = game.hotelRates?.[type] ?? 1;   // the rate set at the Reception
   }
   if (!SHAFT_TYPES.has(type) && !PEDESTRIAN.has(type)) for (let f = lo; f <= hi; f++) carveLobby(game, f, x, ent.w, true);
   game.entities.set(ent.id, ent);

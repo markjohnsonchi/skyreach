@@ -103,14 +103,20 @@ export class Game {
     this.jobs.push({ type, targetId, car, assigned: false, createdAt: this.tick });
   }
 
-  population() {
+  // Everyone in the tower: workers, residents, checked-in hotel guests (and a visiting critic) and today's
+  // visitors. Pass false to leave the visitors out (street demand does, so visitors don't breed more visitors).
+  population(withVisitors = true) {
     if (this._pop == null || this._popKey !== this.tick * 1e6 + this.agents.length) {
       this._popKey = this.tick * 1e6 + this.agents.length;
-      let n = 0;
-      for (const a of this.agents) if (!a.dead && (a.kind === 'worker' || a.kind === 'resident' || a.kind === 'guest')) n++;
-      this._pop = n;
+      let n = 0, v = 0;
+      for (const a of this.agents) {
+        if (a.dead) continue;
+        if (a.kind === 'worker' || a.kind === 'resident' || a.kind === 'guest' || a.kind === 'vip') n++;
+        else if (a.kind === 'visitor') v++;
+      }
+      this._pop = n; this._popVisitors = v;
     }
-    return this._pop;
+    return withVisitors ? this._pop + this._popVisitors : this._pop;
   }
 
   step() {

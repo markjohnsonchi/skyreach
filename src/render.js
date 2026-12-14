@@ -644,7 +644,7 @@ export class Renderer {
     }
     // Taverns and country bars: a bartender pulling pints while open.
     if (grp === 'bar' && e.type !== 'eventhall' && isOpenNow(game, def) && e.powered !== false && !e.fire && this.cam.zoom * H >= 22) {
-      drawPerson(ctx, x + w * (e.type === 'tavern' ? 0.72 : 0.22), y + H - 2, 'barista', e.id * 11 + 5, 0, Math.floor(this.anim * 1.2) % 2);
+      drawPerson(ctx, x + w * ({ tavern: 0.72, countrybar: 0.22, hotelbar: 0.66, saturdays: 0.3 }[e.type] ?? 0.5), y + H - 2, 'barista', e.id * 11 + 5, 0, Math.floor(this.anim * 1.2) % 2);
     }
     // Flipped rooms: their live details (trucks, lights, bins …) are mirrored to match the sprite.
     const mirrored = !!e.flipped && FLIPPABLE.has(e.type);

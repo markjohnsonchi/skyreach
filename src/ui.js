@@ -1,8 +1,8 @@
 // DOM user interface: top bar, build palette, inspector, side cards, toasts and modals.
 const MONTH_NAMES_FULL = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-import { LOANS, loanQuote, loanAmounts, loanTerms, TAX, GRACE_DAYS, SKILLS, hasSkill, cleansPerDay, patrolsPerNight, dailyCapOf, solarOutput, BIFACIAL, landStep, CLOCK_TPS, FLIPPABLE, SKY_LOBBY_FLOORS, isSkyLobbyFloor, TIER2_CATEGORIES, TIER_GIFTS, DIFFICULTY, MAIL, MONTH_DAYS, ROOMS, CATEGORIES, TIERS, RENT_LEVELS, SPEEDS, POWER, MAX_CARS, SKY_LOBBY_EVERY, SERVICES, MAX_TIER, MAX_SPEED_LV, SPEED_UPGRADE_RATE, ROUTING, LAND, PARKING_FEES, UTILITY_UPGRADE, utilMult, utilLevel, shuttleLevel, shuttleCutAt, EXTEND_COST, HOUSEKEEPING, needsNightlyClean, SECURITY, needsPatrol, MAINTENANCE, needsMaintenance, RECEPTION, DECOR_RANGE, DECOR_BONUS, isShaft, stallsOf } from './config.js';
+import { CHALLENGE, LOANS, loanQuote, loanAmounts, loanTerms, TAX, GRACE_DAYS, SKILLS, hasSkill, cleansPerDay, patrolsPerNight, dailyCapOf, solarOutput, BIFACIAL, landStep, CLOCK_TPS, FLIPPABLE, SKY_LOBBY_FLOORS, isSkyLobbyFloor, TIER2_CATEGORIES, TIER_GIFTS, DIFFICULTY, MAIL, MONTH_DAYS, ROOMS, CATEGORIES, TIERS, RENT_LEVELS, SPEEDS, POWER, MAX_CARS, SKY_LOBBY_EVERY, SERVICES, MAX_TIER, MAX_SPEED_LV, SPEED_UPGRADE_RATE, ROUTING, LAND, PARKING_FEES, UTILITY_UPGRADE, utilMult, utilLevel, shuttleLevel, shuttleCutAt, EXTEND_COST, HOUSEKEEPING, needsNightlyClean, SECURITY, needsPatrol, MAINTENANCE, needsMaintenance, RECEPTION, DECOR_RANGE, DECOR_BONUS, isShaft, stallsOf } from './config.js';
 import { SCENARIOS } from './scenarios.js';
-import { takeLoan, payOffLoan, taxEstimate, tierProgress, solarExposed, decorNear, receptionStatus, mailStatus, mailAssignments, hotelBoost } from './economy.js';
+import { challengeProgress, acceptChallenge, declineChallenge, takeLoan, payOffLoan, taxEstimate, tierProgress, solarExposed, decorNear, receptionStatus, mailStatus, mailAssignments, hotelBoost } from './economy.js';
 import { randomTowerName } from './game.js';
 import { THEMES, paintThemePreview } from './themes.js';
 
@@ -12,6 +12,11 @@ const TOWER_LOGO = '<svg class="bank-logo" viewBox="0 0 64 56" width="58" height
   + '<g fill="#1b2334">' + [13, 19, 25, 31, 37, 43].map((y) => `<rect x="27" y="${y}" width="3" height="3"/><rect x="34" y="${y}" width="3" height="3"/>`).join('')
   + [26, 32, 38, 44].map((y) => `<rect x="17" y="${y}" width="4" height="2.5"/>`).join('') + [22, 28, 34, 40, 46].map((y) => `<rect x="43" y="${y}" width="4" height="2.5"/>`).join('') + '</g>'
   + '<rect x="6" y="52" width="52" height="3" rx="1" fill="#c9952a"/></svg>';
+
+// Developer commands for the Shift+X console: name → action (returns a short confirmation).
+const DEV_COMMANDS = {
+  MONEYCHEAT: (g) => { g.earn('cheat', 10000); return '+$10,000 added to funds'; },
+};
 
 // Sky City National Bank: a little classical bank front for the Loans tab.
 const BANK_LOGO = '<svg class="bank-logo" viewBox="0 0 64 56" width="58" height="51" aria-hidden="true"><defs><linearGradient id="bk-g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff1a6"/><stop offset="1" stop-color="#c9952a"/></linearGradient></defs>'
@@ -130,6 +135,8 @@ export class UI {
       bar.title = `${name} demand: ${lv}/8${s == null ? '' : ` · ${k === 'retail' ? 'tower' : k === 'hotel' ? 'guest' : 'tenant'} satisfaction ${Math.round(s)}%`}`
         + (d.boost ? '\nTier 1 boost: +1/8' : '')
         + (d.cut < 1 ? `\n${d.cut === 0.25 ? 'Cut by 3/4: tower satisfaction fell below 50% (lasts two days)' : 'Halved: tower satisfaction is below 60%'}` : '')
+        + (k === 'hotel' && d.hotelBar ? '\nHotel Bar: +10%' : '')
+        + (k === 'hotel' && d.hotelRestroom ? '\nRestrooms: +5%' : '')
         + (k === 'hotel' && d.hotelDraws ? `\n${d.hotelDraws.map(([l, ok]) => `${ok ? '✓' : '✗'} ${l}`).join('\n')}` : '');
       if (this.demandLevels[k] === lv) continue;
       this.demandLevels[k] = lv;
@@ -273,13 +280,15 @@ export class UI {
     const d = ROOMS[t];
     if (!d?.group) { box.classList.add('hidden'); box.innerHTML = ''; this._stylesGroup = null; return; }
     box.classList.remove('hidden');
-    if (this._stylesGroup !== d.group || this._stylesTier !== this.game.tier) {
+    const builtKey = [...new Set([...this.game.entities.values()].map((e) => e.type))].filter((k) => Object.values(ROOMS).some((r) => r.requires === k)).join();
+    if (this._stylesGroup !== d.group || this._stylesTier !== this.game.tier || this._stylesBuilt !== builtKey) {
       const members = Object.entries(ROOMS).filter(([, r]) => r.group === d.group).sort(([, a], [, b]) => a.tier - b.tier);
       box.innerHTML = `<div class="styles-h">Choose a style</div>` + members.map(([k, r]) => {
-        const locked = r.tier > this.game.tier;
+        const needs = r.requires && ![...this.game.entities.values()].some((e) => e.type === r.requires && !e.damaged);
+        const locked = r.tier > this.game.tier || needs;
         return `<button class="style ${locked ? 'locked' : ''}" data-style="${k}" title="${esc(r.desc)}">
           <canvas width="${r.w * 8 * 2}" height="56" data-prev="${k}"></canvas>
-          <span class="nm">${r.name}</span><span class="cost">${locked ? 'Tier ' + r.tier : money(r.cost)} · w${r.w}</span></button>`;
+          <span class="nm">${esc(r.name)}</span><span class="cost">${r.tier > this.game.tier ? 'Tier ' + r.tier : needs ? 'Needs ' + ROOMS[r.requires].name : money(r.cost)} · w${r.w}</span></button>`;
       }).join('');
       for (const c of box.querySelectorAll('canvas[data-prev]')) {
         const k = c.dataset.prev;
@@ -289,6 +298,7 @@ export class UI {
       }
       this._stylesGroup = d.group;
       this._stylesTier = this.game.tier;
+      this._stylesBuilt = builtKey;
     }
     for (const b of box.querySelectorAll('[data-style]')) b.classList.toggle('on', b.dataset.style === t);
   }
@@ -335,7 +345,7 @@ export class UI {
     $('#s-money').textContent = money(g.money);
     $('#s-money').style.color = g.money < 0 ? 'var(--bad)' : '';
     // A tax bill or a game over always takes the screen until it is dealt with.
-    if (!this.app.modalOpen) { if (g.gameOver) this.showGameOver(); else if (g.taxDue) this.showTaxes(); }
+    if (!this.app.modalOpen) { if (g.gameOver) this.showGameOver(); else if (g.taxDue) this.showTaxes(); else if (g.cynthiaMsg) this.showCynthia(g.cynthiaMsg); }
     const t = g.stats.today;
     const net = t.income - t.expense;
     $('#s-delta').textContent = `today ${net >= 0 ? '+' : ''}${money(net)}`;
@@ -407,6 +417,8 @@ export class UI {
       for (const it of tp.items) html += `<div class="goal ${it.ok ? 'ok' : ''}"><span class="ck">${it.ok ? '✔' : '○'}</span><span>${esc(it.label)}</span><small>${esc(it.now)}</small></div>`;
       html += `<div class="sub" style="margin:4px 0 0">Checked every midnight.${TIER_GIFTS[tp.tier] ? ` Reward: ${money(TIER_GIFTS[tp.tier])} cash gift.` : ''}${TIERS[tp.tier].maxFloor > TIERS[g.tier].maxFloor ? ` Unlocks height up to floor ${TIERS[tp.tier].maxFloor}.` : ''}</div>`;
     } else html += `<h5>Tier 5 · ${TIERS[5].name}</h5><div class="sub">Top tier reached. Height limit: floor ${TIERS[5].maxFloor}.</div>`;
+    const ch = challengeProgress(g);
+    if (ch) html += `<h5>Development Board challenge</h5><div class="goal ${ch.built >= ch.target ? 'ok' : ''}"><span class="ck">${ch.built >= ch.target ? '✔' : '○'}</span><span>Build ${ch.target} new ${ch.opt.what}</span><small>${ch.built}/${ch.target}</small></div><div class="sub" style="margin:4px 0 0">${ch.daysLeft} day${ch.daysLeft === 1 ? '' : 's'} left.</div>`;
     if (html !== this._progHtml) { $('#progress').innerHTML = html; this._progHtml = html; }
   }
 
@@ -484,7 +496,17 @@ export class UI {
     }
     if (def.sale) html += `<div class="kv"><span>Sale price</span><b data-i="sale"></b></div>`;
     else if (leasable) html += `<div class="kv"><span>${k === 'hotel' ? 'Nightly rate' : 'Rent'}</span><b data-i="rent"></b></div>`;
-    if (leasable) html += `<h5>Pricing</h5><div class="seg" data-i="rentseg">${RENT_LEVELS.map((r, i) => `<button data-r="${i}">${r.name}</button>`).join('')}</div>`;
+    if (leasable && k !== 'hotel') html += `<h5>Pricing</h5><div class="seg" data-i="rentseg">${RENT_LEVELS.map((r, i) => `<button data-r="${i}">${r.name}</button>`).join('')}</div>`;
+    if (k === 'hotel') html += `<div class="sub" style="margin-top:6px">Nightly rates for every ${esc(def.name)} are set at the Hotel Reception.</div>`;
+    if (k === 'reception') {
+      // Nightly rates by room type: Low draws more guests (and happier ones), High earns more per night but fills slower.
+      const types = Object.entries(ROOMS).filter(([, d]) => d.kind === 'hotel');
+      html += `<h5>Nightly rates</h5><div class="rates">${types.map(([t, d]) => {
+        const n = [...this.game.entities.values()].filter((x) => x.type === t).length, lv = this.game.hotelRates?.[t] ?? 1, locked = d.tier > this.game.tier;
+        return `<div class="rate-row ${locked ? 'locked' : ''}"><div><b>${esc(d.name)}</b><small>${locked ? `Tier ${d.tier}` : `${n} room${n === 1 ? '' : 's'} · ${money(d.rent * RENT_LEVELS[lv].mult)}/night`}</small></div>
+          <div class="seg" data-rate="${t}">${['Low', 'Medium', 'High'].map((nm, i) => `<button data-r="${i}" class="${i === lv ? 'on' : ''}" ${locked ? 'disabled' : ''}>${nm}</button>`).join('')}</div></div>`;
+      }).join('')}</div><div class="sub" style="margin-top:4px">Low rates fill rooms faster and please guests; high rates earn more per night but fill slower.</div>`;
+    }
     if (def.sale) html += `<div class="sub" style="margin-top:6px">Sold once. If the owners move out unhappy, you must buy the condo back.</div>`;
     if (k === 'hotel') html += `<div class="sub" style="margin-top:6px">Guests check in 17:00–23:00 and pay at checkout. Housekeeping cleans hotel rooms 10:00–18:00. Rooms left dirty get pests, which spread.</div>`;
     if (k === 'commercial') {
@@ -676,6 +698,13 @@ export class UI {
     if (pf) pf.onclick = (ev) => { const b = ev.target.closest('button'); if (b) { this.game.parkingFee = +b.dataset.fee; this.refreshInspector(); } };
     const seg = el.querySelector('[data-i=rentseg]');
     if (seg) seg.onclick = (ev) => { const b = ev.target.closest('button'); if (b) { e.rentLevel = +b.dataset.r; this.refreshInspector(); } };
+    for (const rs of el.querySelectorAll('[data-rate]')) rs.onclick = (ev) => {
+      const b = ev.target.closest('button'); if (!b || b.disabled) return;
+      const t = rs.dataset.rate, lv = +b.dataset.r;
+      (this.game.hotelRates ||= {})[t] = lv;
+      for (const x of this.game.entities.values()) if (x.type === t) x.rentLevel = lv;
+      this.inspect(e);
+    };
   }
 
   buildShaftInspector(s, el) {
@@ -1278,7 +1307,7 @@ export class UI {
     const g = this.game;
     const L = g.ledger || { month: 0, cur: {}, prev: [] };
     const cols = [L.cur, L.prev[0]?.byCat, L.prev[1]?.byCat];
-    const label = { rent: 'Rent', hotel: 'Hotel nights', condo: 'Condo sales', sales: 'Shop, café & restaurant sales', parking: 'Parking fees', export: 'Solar export', grants: 'Grants', salvage: 'Demolition refunds', taxes: 'Property taxes', loan: 'Loans received', loanpay: 'Loan repayments',
+    const label = { rent: 'Rent', hotel: 'Hotel nights', condo: 'Condo sales', sales: 'Shop, café & restaurant sales', parking: 'Parking fees', export: 'Solar export', grants: 'Grants', salvage: 'Demolition refunds', cheat: 'Developer commands', taxes: 'Property taxes', loan: 'Loans received', loanpay: 'Loan repayments',
       construction: 'Construction', upkeep: 'Upkeep & staff', power: 'Electricity', contractors: 'Contractors', penalties: 'SLA penalties', buyback: 'Condo buybacks' };
     const REV = ['rent', 'hotel', 'condo', 'sales', 'parking', 'export', 'grants', 'salvage', 'loan'];
     const EXP = ['construction', 'upkeep', 'power', 'contractors', 'penalties', 'buyback', 'taxes', 'loanpay'];
@@ -1348,6 +1377,37 @@ export class UI {
       if (a === 'menu') this.app.exitToMenu();
       if (a === 'load') this.showLoad();
     };
+  }
+
+  // Developer commands (Shift+X): a small type box at the bottom of the screen. Enter runs, Esc closes.
+  showDevConsole() {
+    let box = document.getElementById('devcon');
+    if (!box) {
+      box = document.createElement('div'); box.id = 'devcon';
+      box.innerHTML = `<span class="dc-prompt">&gt;</span><input id="dc-in" spellcheck="false" autocomplete="off" placeholder="Developer command" aria-label="Developer command"><span class="dc-out"></span>`;
+      document.body.appendChild(box);
+      const input = box.querySelector('#dc-in'), out = box.querySelector('.dc-out');
+      input.addEventListener('keydown', (e) => {
+        e.stopPropagation();
+        if (e.key === 'Escape') { box.classList.add('hidden'); input.blur(); return; }
+        if (e.key !== 'Enter') return;
+        const res = this.runDevCommand(input.value.trim());
+        out.textContent = res.msg; out.className = 'dc-out ' + (res.ok ? 'ok' : 'bad');
+        input.value = '';
+      });
+      input.addEventListener('blur', () => setTimeout(() => box.classList.add('hidden'), 150));
+    }
+    box.classList.remove('hidden');
+    box.querySelector('.dc-out').textContent = '';
+    box.querySelector('#dc-in').focus();
+  }
+
+  runDevCommand(cmd) {
+    const g = this.game;
+    if (!g) return { ok: false, msg: 'No game running' };
+    const fn = DEV_COMMANDS[cmd.toUpperCase()];
+    if (!fn) return { ok: false, msg: cmd ? `Unknown command: ${cmd}` : '' };
+    return { ok: true, msg: fn(g, this) };
   }
 
   // Skills: tower-wide upgrades bought with skill points. None at Tier 1; more appear as the tower climbs.
@@ -1592,6 +1652,47 @@ export class UI {
       };
     };
     show(0);
+  }
+
+  // Cynthia, Director of the Economic Development Board: her growth challenge (offer, acceptance, outcome).
+  showCynthia(type) {
+    const g = this.game;
+    if (!g) return;
+    const C = CHALLENGE, card = (body, buttons) => `<div class="mayor-card cynthia">
+        <img class="mayor-photo" src="assets/cynthia.svg" alt="Cynthia, Director of the Economic Development Board, holding a tablet with a growth chart">
+        <div class="mayor-talk">
+          <div class="mayor-name"><b>Cynthia</b><span>Director · Sky City Economic Development Board</span></div>
+          <div class="mayor-bubble">${body}</div>
+          <div class="row">${buttons}</div>
+        </div>
+      </div>`;
+    const done = () => { g.cynthiaMsg = null; this.closeModal(); };
+    const terms = `Do it within <b>2 months</b> and you'll receive a bonus <b>${C.points.toLocaleString('en-US')} points</b> and <b>${money(C.cash)}</b>. Fail, and you lose <b>${money(C.failCost)}</b> and <b>${C.failSat}% satisfaction for one week</b>.`;
+    if (type === 'offer') {
+      this.openModal(card(`<p>Hi there! It's my job to stimulate growth in our bustling city, and I have a proposal, should you accept…</p>
+        <div class="cy-opts">
+          <button class="cy-opt" data-c="offices"><b>1 · Grow our corporate talent pool</b><span>Build ${C.target} new offices.</span></button>
+          <button class="cy-opt" data-c="hotel"><b>2 · Tourism expansion</b><span>Build ${C.target} new hotel rooms.</span></button>
+        </div>
+        <p class="cy-terms">${terms}</p>`, `<button class="btn" data-c="decline">No thanks</button>`), 'mayor');
+      $('#modal .modal-body').onclick = (e) => {
+        const c = e.target.closest('[data-c]')?.dataset.c;
+        if (!c) return;
+        if (c === 'decline') { declineChallenge(g); this.toast({ msg: 'You declined the Development Board\'s challenge.', tone: 'info' }); done(); return; }
+        acceptChallenge(g, c);
+        g.cynthiaMsg = 'accepted';
+        this.showCynthia('accepted');
+      };
+      return;
+    }
+    const msgs = {
+      accepted: [`<p>Great! I'm so glad you're looking out for this city as much as I am.</p><p>I've already told all of my contacts that you'll have this done in no time. You'd better not make me look like a fool.</p><p class="mayor-signoff">Thanks!</p>`, "I won't let you down"],
+      won: [`<p>You did it! My contacts are thrilled, and so am I.</p><p>The Board has approved your bonus: <b>${C.points.toLocaleString('en-US')} points</b> and <b>${money(C.cash)}</b>.</p><p class="mayor-signoff">Pleasure doing business with you!</p>`, 'Thank you'],
+      failed: [`<p>Well. I told everyone you'd deliver, and you didn't.</p><p>The Board is fining you <b>${money(C.failCost)}</b>, and word has spread: your tenants are ${C.failSat}% less satisfied for a week.</p><p class="mayor-signoff">Don't make me regret trusting you again.</p>`, 'Understood'],
+    };
+    const [body, btn] = msgs[type] || msgs.accepted;
+    this.openModal(card(body, `<button class="btn primary" data-c="ok">${btn}</button>`), 'mayor');
+    $('#modal .modal-body').onclick = (e) => { if (e.target.closest('[data-c=ok]')) done(); };
   }
 
   // After the Tier 2 banner: the Mayor drops by to announce property taxes.

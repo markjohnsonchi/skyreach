@@ -1,5 +1,5 @@
 // Random events: weather, festivals, fires and equipment failures.
-import { TICKS_PER_DAY, ROOMS, isShaft, PEDESTRIAN } from './config.js';
+import { TICKS_PER_DAY, ROOMS, isShaft, PEDESTRIAN, DIFFICULTY, BIG_FIRE } from './config.js';
 import { cellAt } from './world.js';
 import { evacuate, evictRoom } from './agents.js';
 
@@ -15,10 +15,17 @@ const BRIGADE_FEE = 60000;
 
 export function tickEvents(game) {
   const minute = game.tick % TICKS_PER_DAY;
-  if (minute === 6 * 60) { rollDaily(game); rollDisasters(game); }
+  if (minute === 6 * 60) { rollDaily(game); rollDisasters(game); rollBigFire(game, Math.floor(game.tick / TICKS_PER_DAY)); }
   tickBombThreat(game);
   // Elevators no longer break down: they run whenever the tower has power.
-  if (game.fireAt != null && game.tick >= game.fireAt) { game.fireAt = null; igniteRandom(game); }
+  if (game.fireAt != null && game.tick >= game.fireAt) {
+    game.fireAt = null;
+    const lit = igniteRandom(game);
+    if (game.bigFireDue) {
+      game.bigFireDue = false;
+      if (lit) { game.fireShockUntil = game.tick + BIG_FIRE.shockDays * TICKS_PER_DAY; game.notify(`The fire has shaken everyone: −${BIG_FIRE.sat} satisfaction across the tower for ${BIG_FIRE.shockDays} days.`, 'warn'); }
+    }
+  }
   if (game.tick % 30 === 0) tickFires(game);
 }
 
@@ -51,10 +58,11 @@ export function ignite(game, room) {
 
 function igniteRandom(game) {
   const rooms = [...game.entities.values()].filter((e) => flammable(e) && e.floor > 0);
-  if (!rooms.length) return;
+  if (!rooms.length) return null;
   const room = game.rng.pick(rooms);
   ignite(game, room);
   game.notify(`Fire in the ${ROOMS[room.type].name} on floor ${room.floor}! ${game.counts.security ? 'Security is responding.' : 'No security office: the city brigade is on its way.'}`, 'bad');
+  return room;
 }
 
 function tickFires(game) {
@@ -96,6 +104,20 @@ export function repairCost(e) { return Math.round(ROOMS[e.type].cost * 0.4); }
 // and every room touching it are destroyed, and satisfaction across the tower halves for three days.
 // Easy sandbox has no disasters; Hard allows one threat every two years at most, everything else every three.
 export const BOMB = { squadCost: 50_000, deadline: TICKS_PER_DAY, squadDelay: 60, shockDays: 3, yearDays: 360, dailyChance: 1 / 120 };
+
+// Standard and Hard sandbox: one major fire in every 6-month (Hard: 5-month) window, on a random day. Security (or the city brigade)
+// puts it out; the scare costs every unit 10 satisfaction for two full days.
+function rollBigFire(game, day) {
+  const every = DIFFICULTY[game.difficulty]?.bigFireDays;
+  if (!every || game.population() <= 0) return;
+  const win = Math.floor(day / every);
+  if (game.bigFireWindow === win) return;                                   // this window's fire already happened
+  if (game.bigFirePlan?.win !== win) {
+    const end = (win + 1) * every - 1;
+    game.bigFirePlan = { win, day: game.rng.int(Math.max(day, win * every), end) };
+  }
+  if (day >= game.bigFirePlan.day && game.fireAt == null) { game.fireAt = game.tick + game.rng.int(60, 600); game.bigFireDue = true; game.bigFireWindow = win; }
+}
 
 export function disasterGap(game) {
   if (game.difficulty === 'easy') return null;

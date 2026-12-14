@@ -250,6 +250,7 @@ export function attachInput(app) {
     if (app.modalOpen) return;
     if (k === ' ') { e.preventDefault(); spaceDown = true; if (!e.repeat) app.togglePause(); return; }
     if ('1234'.includes(k) && k.length === 1) app.setSpeed(+k);
+    if (k === 'x' && e.shiftKey) { e.preventDefault(); app.ui.showDevConsole(); return; }   // developer commands
     if (k === 'x') app.ui.setTool('demolish');
     if (k === 'v') app.ui.setTool('pointer');
     if (k === 'i') app.ui.setTool('inspect');

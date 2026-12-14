@@ -10,14 +10,26 @@ export const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Au
 // Free Build Sandbox difficulty: starting money, and Easy's permanent satisfaction bonus.
 export const DIFFICULTY = {
   easy: { label: 'Easy', money: 5_000_000, sat: 5, disasters: false, perks: ['+5 satisfaction on every unit'] },
-  standard: { label: 'Standard', money: 2_500_000, sat: 0, disasters: true, perks: ['Bomb threats at most every 3 years'] },
-  hard: { label: 'Hard', money: 1_500_000, sat: 0, disasters: true, perks: ['Bomb threats at most every 2 years'] },
+  standard: { label: 'Standard', money: 2_500_000, sat: 0, disasters: true, bigFireDays: 180, perks: [] },
+  hard: { label: 'Hard', money: 1_500_000, sat: 0, disasters: true, bigFireDays: 150, perks: [] },
 };
 export const MONTH_DAYS = 30;
+// Major fires: one in every window of the difficulty's bigFireDays (Standard 6 months, Hard 5); −10 satisfaction
+// tower-wide for two days afterwards.
+export const BIG_FIRE = { sat: 10, shockDays: 2 };
 // Property tax: from Tier 2 on, due at the end of every quarter (three months), 0.5% of the tower's value.
 // Negative funds must be fixed within GRACE_DAYS or the city takes the tower over (game over).
 export const TAX = { rate: 0.005, everyDays: 90, fromTier: 2 };
 export const GRACE_DAYS = 2;
+// Cynthia, Economic Development Board: one growth challenge offered on January 15th of year one.
+export const CHALLENGE = {
+  offerDay: 14,            // day index 14 = January 15th
+  days: 60, target: 20, points: 1000, cash: 100000, failCost: 50000, failSat: 10, failDays: 7,
+  options: {
+    offices: { title: 'Corporate talent pool', what: 'offices', kind: 'office' },
+    hotel: { title: 'Tourism expansion', what: 'hotel rooms', kind: 'hotel' },
+  },
+};
 // Loans (from Tier 2): borrow a lump sum, repay principal + interest in equal weekly payments. The shorter
 // the term, the higher the annual rate. Tier 3 adds bigger loans and a 24-month term for all. Several loans may run
 // at once, but only one of each amount.
@@ -76,7 +88,7 @@ export const TIER_GIFTS = { 2: 750_000, 3: 1_000_000 };
 export const TIERS = [
   null,
   { name: 'Walk-up', maxFloor: 20, minFloor: -3 },
-  { name: 'Mid-rise', maxFloor: 35, minFloor: -5, req: { pop: 250, points: 1000 } },
+  { name: 'Mid-rise', maxFloor: 35, minFloor: -5, req: { pop: 200, points: 1000 } },
   { name: 'High-rise', maxFloor: HEIGHT_CAP, minFloor: -7, req: { pop: 1000, points: 10000 } },
   { name: 'Skyscraper', maxFloor: HEIGHT_CAP, minFloor: -9, req: { pop: 2500, sat: 58, has: { suite: 2 }, services: ['medical', 'recycling'], vip: true } },
   { name: 'Supertall', maxFloor: HEIGHT_CAP, minFloor: -10, req: { pop: 5000, sat: 60, has: { metro: 1 }, services: ['medical', 'recycling', 'parking'], vip: true, cleanDays: 2 } },
@@ -173,11 +185,11 @@ export const ROOMS = {
                  desc: 'Sold once for a lump sum (more on high floors). If unhappy owners leave, you must buy the unit back.' },
   reception:   { name: 'Reception', cat: 'Hotel', w: 20, cost: 200000, tier: 1, kind: 'reception', staff: 1, maxStaff: 5, hireCost: 10000, staffWage: 110, upkeep: 200, power: 2, color: '#d9b98a',
                  desc: 'Hotel front desk. Hotel rooms cannot take guests until a reception is open. Level 1 has 1 receptionist handling 40 rooms a night; upgrade up to level 5 (5 receptionists, 200 rooms).' },
-  hotel:       { name: 'Single', cat: 'Hotel', w: 4, cost: 30000, tier: 1, kind: 'hotel', occupants: 1, rent: 160, power: 1.2, color: '#c3a9df',
+  hotel:       { name: 'Single', cat: 'Hotel', w: 4, cost: 22000, tier: 1, kind: 'hotel', occupants: 1, rent: 200, power: 1.2, color: '#c3a9df',
                  desc: 'One guest a night. Check-in 17:00–23:00, pays at checkout. Must be cleaned daily or pests appear.' },
-  twin:        { name: 'Twin Room', cat: 'Hotel', w: 6, cost: 45000, tier: 2, kind: 'hotel', occupants: 2, rent: 260, power: 1.8, color: '#b99ad8',
+  twin:        { name: 'Twin Room', cat: 'Hotel', w: 6, cost: 32000, tier: 2, kind: 'hotel', occupants: 2, rent: 300, power: 1.8, color: '#b99ad8',
                  desc: 'Two guests a night. The workhorse of hotel income, and a big morning elevator load.' },
-  suite:       { name: 'Hotel Suite', cat: 'Hotel', w: 10, cost: 60000, tier: 3, kind: 'hotel', suite: true, occupants: 3, rent: 650, power: 3, color: '#a77fd0',
+  suite:       { name: 'Hotel Suite', cat: 'Hotel', w: 10, cost: 45000, tier: 3, kind: 'hotel', suite: true, occupants: 3, rent: 400, power: 3, color: '#a77fd0',
                  desc: 'Luxury suite. VIP critics stay here. Needed for Tier 4.' },
   ballroom:    { name: 'Ballroom', cat: 'Hotel', w: 20, floors: 2, cost: 250000, tier: 2, kind: 'ballroom', upkeep: 500, power: 6, color: '#d8b46a',
                  desc: 'Double-height ballroom (2 floors) for weddings, galas and conferences. Each ballroom raises hotel demand by 5%.' },
@@ -237,6 +249,10 @@ export const ROOMS = {
                  desc: 'Dark wood, brass taps and a dartboard. Fills up when the offices let out.' },
   countrybar:  { name: 'Country Bar', cat: 'Commerce', group: 'bar', variantOf: 'tavern', w: 14, cost: 110000, tier: 2, kind: 'commercial', noisy: true, spend: 24, capacity: 24, open: [17, 24], visitRate: 0.05, upkeep: 500, power: 8, color: '#c2873f',
                  desc: 'Boots, neon and a mechanical bull. Loud: upsets homes and hotels one floor above and below.' },
+  hotelbar:    { name: 'Hotel Bar', cat: 'Commerce', group: 'bar', variantOf: 'tavern', w: 12, cost: 140000, tier: 1, requires: 'reception', kind: 'commercial', spend: 30, capacity: 16, open: [16, 24], visitRate: 0.04, upkeep: 450, power: 6, color: '#8a2f3a',
+                 desc: 'Velvet booths, a marble bar and a crystal chandelier. Lifts hotel demand by 10%. Opens once the tower has a Hotel Reception.' },
+  saturdays:   { name: "Saturday's", cat: 'Commerce', group: 'bar', variantOf: 'tavern', w: 12, cost: 100000, tier: 2, kind: 'commercial', spend: 22, capacity: 22, open: [16, 24], visitRate: 0.05, upkeep: 380, power: 8, color: '#2fb5c8',
+                 desc: 'Polished concrete, LED strips and the game on every screen. The after-work crowd loves it.' },
   eventhall:   { name: 'Event Hall', cat: 'Commerce', group: 'bar', variantOf: 'tavern', w: 20, floors: 2, cost: 300000, tier: 3, kind: 'commercial', noisy: true, spend: 35, capacity: 40, open: [18, 23], visitRate: 0.12, upkeep: 900, power: 10, color: '#c45bb5',
                  desc: 'Double-height hall (2 floors). Evening events draw big outside crowds. Loud: upsets homes and hotels one floor above and below.' },
   ramp:        { name: 'Parking Ramp', cat: 'Services', w: 16, cost: 120000, tier: 2, kind: 'ramp', placement: 'basement', upkeep: 80, power: 0.4, color: '#a39a86',
@@ -263,7 +279,7 @@ export const ROOMS = {
   mailroom:    { name: 'Mailroom & Shipping', cat: 'Services', w: 12, cost: 50000, tier: 1, kind: 'mailroom', maxUpgrades: 5, upkeep: 120, power: 1.5, color: '#c8a06a',
                  desc: 'Mailboxes and a parcel counter. Each leased office, studio, apartment or sold condo uses one mailbox; starts with 20, each of 5 upgrades ($10,000 each) adds 20 more mailboxes and another row on the wall. Units without mail service lose 20 satisfaction.' },
   restroom:    { name: 'Restrooms', cat: 'Services', w: 6, cost: 40000, tier: 1, kind: 'restroom', upkeep: 60, power: 0.3, color: '#bfe3ef',
-                 uses: 50, desc: 'Everyone working in the tower needs a restroom once a day. Each restroom handles 50 uses, then closes until housekeeping cleans it. Also raises satisfaction of offices on its floor and the floors next to it. Needs water.' },
+                 uses: 50, desc: 'Everyone working in the tower needs a restroom once a day. Each restroom handles 50 uses, then closes until housekeeping cleans it. Also raises satisfaction of offices on its floor and the floors next to it, and lifts hotel demand by 5%. Needs water.' },
   garden:      { name: 'Sky Garden', cat: 'Services', w: 10, cost: 20000, tier: 3, kind: 'garden', upkeep: 80, power: 1, color: '#7cc47f',
                  desc: 'Raises satisfaction of everyone within 3 floors.' },
   substation:  { name: 'Electric Substation', cat: 'Utilities', w: 12, cost: 300000, tier: 1, kind: 'substation', placement: 'low', critical: true, capacity: 400, upkeep: 300, color: '#c9a227',
@@ -388,7 +404,8 @@ export const groupOf = (type) => ROOMS[type]?.group || type;
 export const LEASABLE = new Set(['office', 'residential', 'datacenter']);
 // Skill points: 1 per $1,000 earned, 1 per hour with satisfaction above 75%, 1 per rentable space placed,
 // and 1 the first time each space is leased, sold or occupied.
-export const POINTS = { perDollars: 1000, satAbove: 75, satHigh: 80 };   // 1 point an hour above 75%, 2 above 80%
+export const POINTS = { perDollars: 1000, satAbove: 75, satHigh: 80, satTiers: [[90, 4], [85, 3], [80, 2], [75, 1]] };   // points an hour: above 75% 1, 80% 2, 85% 3, 90% 4
+export const satPointsPerHour = (sat) => (POINTS.satTiers.find(([above]) => sat > above) || [0, 0])[1];
 export const RENTABLE_KINDS = new Set(['office', 'residential', 'datacenter', 'hotel']);
 // Build-menu sections that only open once the tower reaches Tier 2.
 export const TIER2_CATEGORIES = new Set(['Residences', 'Landmark']);

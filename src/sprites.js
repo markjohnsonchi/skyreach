@@ -1782,6 +1782,78 @@ const COMMERCE_ART = {
     k.rr(rx + 1, 9.6, 12, 3.2, 0.4, '#1e140c'); k.text('RIDE THE BULL', rx + 7, 11.2, 1.15, o.lit ? '#ffe066' : '#9a8a4a', '800');
   },
 
+  hotelbar(p, W, o) {
+    const k = kit(p), rnd = o.rnd;
+    shell(p, W, '#2a1a16', { floor: '#1e1410', wainscot: false, texture: false });
+    planks(k, 0, 3, W, 21.5, '#3e2620', 3.2);                                   // walnut panelling
+    k.F(0, 14.6, W, 0.5, '#c9a24a');                                            // brass picture rail
+    // Back bar: a glowing onyx panel behind glass shelves of bottles, flanked by mirrors.
+    const bx = W * 0.48, bw = W * 0.46;
+    k.F(bx, 3.6, bw, 11, '#14100c');
+    k.F(bx + 0.6, 4.2, bw - 1.2, 9.8, o.lit ? k.lg(bx, 0, bx + bw, 0, [[0, '#7a4a1e'], [0.5, '#f0b860'], [1, '#7a4a1e']]) : '#4a3424');
+    if (o.lit) k.glow(bx + bw / 2, 9, bw * 0.45, 'rgba(255,190,100,0.22)');
+    for (const sy of [8, 11.6]) {
+      k.F(bx + 0.8, sy, bw - 1.6, 0.25, 'rgba(230,240,255,0.7)');
+      for (let x = bx + 1.4; x + 1 < bx + bw - 1; x += 1.7) bottle(k, x, sy, rnd.int(22, 30) / 10, rnd.pick(['#2f5d3a', '#7a1f2a', '#c9a227', '#dfe6ea', '#3a2a5a']));
+    }
+    // Crystal chandelier.
+    const cx = W * 0.24;
+    k.ln([[cx, 2], [cx, 4]], '#c9a24a', 0.15);
+    k.ell(cx, 5, 3.6, 0.6, '#c9a24a');
+    for (let i = -3; i <= 3; i++) { k.ln([[cx + i, 5.3], [cx + i * 1.1, 7.4 - Math.abs(i) * 0.3]], 'rgba(230,240,255,0.8)', 0.12); k.ell(cx + i * 1.1, 7.6 - Math.abs(i) * 0.3, 0.3, 0.45, o.lit ? '#fff6d8' : '#cfd6e0'); }
+    if (o.lit) k.glow(cx, 6.5, 8, 'rgba(255,236,190,0.3)');
+    // A burgundy velvet booth and a small round marble table.
+    k.rr(2, 15.4, 14, 5.4, 1.6, k.lg(0, 15.4, 0, 20.8, [[0, '#9a2a3a'], [1, '#5e1622']]));
+    for (let x = 3.6; x < 15; x += 2.6) k.ln([[x, 15.8], [x, 20.2]], 'rgba(0,0,0,0.25)', 0.18);   // tufting
+    k.rr(1.6, 19.8, 15, 4.6, 1, k.lg(0, 19.8, 0, 24.4, [[0, '#7a1f2c'], [1, '#4a121c']]));
+    k.ell(20, 18.6, 3.2, 0.7, k.lg(16.8, 0, 23.2, 0, [[0, '#e8e4dc'], [0.5, '#ffffff'], [1, '#cfc8bc']])); k.F(19.7, 19.2, 0.6, 5, '#c9a24a'); k.ell(20, 24.3, 1.8, 0.3, '#c9a24a');
+    for (const gx of [19, 21]) { k.P([[gx - 0.7, 16.6], [gx + 0.7, 16.6], [gx, 17.6]], 'rgba(220,240,255,0.6)'); k.F(gx - 0.05, 17.6, 0.1, 0.9, 'rgba(220,240,255,0.7)'); k.ell(gx, 16.9, 0.25, 0.15, '#7dbf4a'); }   // martinis
+    // Marble bar with a brass foot rail and glasses.
+    const ux = W * 0.46, uw = W * 0.5;
+    counterRich(k, ux, uw, '#3a2018', '#eae6de', 15.6);
+    k.F(ux, 22.6, uw, 0.4, '#c9a24a');
+    for (let x = ux + 3; x + 1.4 < ux + uw - 1; x += 5) { k.P([[x, 13.8], [x + 1.4, 13.8], [x + 0.7, 14.8]], 'rgba(220,240,255,0.65)'); k.F(x + 0.65, 14.8, 0.1, 0.8, 'rgba(220,240,255,0.7)'); }
+    for (let x = ux + 2.5; x < ux + uw; x += 6.5) stool(k, x, '#7a1f2c', '#c9a24a');
+  },
+
+  saturdays(p, W, o) {
+    const k = kit(p), rnd = o.rnd;
+    shell(p, W, '#3a3e46', { floor: '#2a2d33', wainscot: false, texture: false });
+    // Polished concrete wall with form-tie dots.
+    k.F(0, 3, W, 21.5, k.lg(0, 3, 0, 24.5, [[0, '#5a5f68'], [1, '#43474f']]));
+    for (let x = 4; x < W; x += 8) for (let y = 6; y < 22; y += 6) k.ell(x, y, 0.25, 0.25, '#3a3e46');
+    // LED strips along the ceiling and under the bar.
+    k.F(0, 3, W, 0.5, o.lit ? '#38e1ff' : '#3a5a66'); if (o.lit) k.F(0, 3.5, W, 1.4, 'rgba(56,225,255,0.18)');
+    // Neon script sign.
+    const sx = W * 0.28;
+    k.rr(sx - 13, 5.4, 26, 5.4, 0.8, 'rgba(10,12,16,0.75)');
+    k.text("Saturday's", sx, 8.2, 2.5, o.lit ? '#ff5ea8' : '#8a4a66', '800', 'Georgia, serif');
+    if (o.lit) k.glow(sx, 8, 12, 'rgba(255,94,168,0.22)');
+    // A row of TVs showing the game.
+    for (let i = 0; i < 3; i++) {
+      const tx = W * 0.56 + i * 12.2;
+      if (tx + 10.4 > W - 1) break;
+      k.rr(tx, 4.8, 10.4, 6.4, 0.3, '#0c0d10');
+      k.F(tx + 0.5, 5.3, 9.4, 5.4, o.lit ? k.lg(0, 5.3, 0, 10.7, [[0, '#3fa04a'], [1, '#2a7a36']]) : '#1a1f28');
+      if (o.lit) { k.F(tx + 0.5, 7.9, 9.4, 0.15, 'rgba(255,255,255,0.7)'); k.arc(tx + 5.2, 8, 1.2, 0, 7, 'rgba(255,255,255,0.7)', 0.12); k.F(tx + 0.5, 9.8, 9.4, 0.9, 'rgba(10,20,40,0.85)'); k.F(tx + 1, 10, 2.4, 0.5, '#ffd23f'); k.F(tx + 6.4, 10, 2.4, 0.5, '#38e1ff'); }
+    }
+    // Floating shelves of bottles over a glossy black bar with a white LED edge.
+    const bx = 2, bw = W * 0.5;
+    k.F(bx + 1, 12.4, bw - 2, 0.5, '#1a1c20');
+    for (let x = bx + 1.6; x + 1 < bx + bw - 1.5; x += 1.7) bottle(k, x, 12.4, rnd.int(22, 30) / 10, rnd.pick(['#dfe6ea', '#c9a227', '#2f5d3a', '#7a1f2a', '#38e1ff']));
+    counterRich(k, bx, bw, '#16181c', '#2a2d33', 15.6);
+    k.F(bx - 0.4, 15.6, bw + 0.8, 0.3, o.lit ? '#e8f8ff' : '#6a7078');
+    if (o.lit) k.F(bx, 23.6, bw, 0.6, 'rgba(56,225,255,0.5)');
+    for (let i = 0; i < 4; i++) { const tx = bx + 3 + i * 2.3; k.F(tx, 12.9, 0.45, 2.7, '#c8ccd2'); k.rr(tx - 0.3, 12.1, 1.05, 1.1, 0.3, rnd.pick(['#ff5ea8', '#38e1ff', '#ffd23f'])); }
+    for (let x = bx + 3; x < bx + bw; x += 5.5) stool(k, x, '#ff5ea8', '#c8ccd2');
+    // High-top tables with stools.
+    for (const hx of [W * 0.66, W * 0.86]) {
+      k.ell(hx, 16.4, 3, 0.55, '#e8eaee'); k.F(hx - 0.3, 16.9, 0.6, 7.4, '#2a2d33'); k.ell(hx, 24.3, 1.8, 0.3, '#2a2d33');
+      k.rr(hx - 0.7, 15.2, 1.4, 1.2, 0.3, 'rgba(255,214,120,0.8)');
+      stool(k, hx - 4, '#38e1ff', '#c8ccd2'); stool(k, hx + 4, '#38e1ff', '#c8ccd2');
+    }
+  },
+
   juicebar(p, W, o) {
     const k = kit(p), rnd = o.rnd;
     shell(p, W, '#e6f5d8', { floor: '#2f6f3a', wainscot: false, texture: false });
