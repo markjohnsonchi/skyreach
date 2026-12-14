@@ -1,9 +1,12 @@
 // DOM user interface: top bar, build palette, inspector, side cards, toasts and modals.
 const MONTH_NAMES_FULL = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-import { solarOutput, BIFACIAL, landStep, CLOCK_TPS, FLIPPABLE, SKY_LOBBY_FLOORS, isSkyLobbyFloor, TIER2_CATEGORIES, TIER_GIFTS, DIFFICULTY, MAIL, MONTH_DAYS, ROOMS, CATEGORIES, TIERS, RENT_LEVELS, SPEEDS, POWER, MAX_CARS, SKY_LOBBY_EVERY, SERVICES, MAX_TIER, MAX_SPEED_LV, SPEED_UPGRADE_RATE, ROUTING, LAND, PARKING_FEES, UTILITY_UPGRADE, utilMult, utilLevel, shuttleLevel, shuttleCutAt, EXTEND_COST, HOUSEKEEPING, needsNightlyClean, SECURITY, needsPatrol, MAINTENANCE, needsMaintenance, RECEPTION, DECOR_RANGE, DECOR_BONUS, isShaft, stallsOf } from './config.js';
+import { dailyCapOf, solarOutput, BIFACIAL, landStep, CLOCK_TPS, FLIPPABLE, SKY_LOBBY_FLOORS, isSkyLobbyFloor, TIER2_CATEGORIES, TIER_GIFTS, DIFFICULTY, MAIL, MONTH_DAYS, ROOMS, CATEGORIES, TIERS, RENT_LEVELS, SPEEDS, POWER, MAX_CARS, SKY_LOBBY_EVERY, SERVICES, MAX_TIER, MAX_SPEED_LV, SPEED_UPGRADE_RATE, ROUTING, LAND, PARKING_FEES, UTILITY_UPGRADE, utilMult, utilLevel, shuttleLevel, shuttleCutAt, EXTEND_COST, HOUSEKEEPING, needsNightlyClean, SECURITY, needsPatrol, MAINTENANCE, needsMaintenance, RECEPTION, DECOR_RANGE, DECOR_BONUS, isShaft, stallsOf } from './config.js';
 import { SCENARIOS } from './scenarios.js';
-import { tierProgress, solarExposed, decorNear, receptionStatus, mailStatus, hotelBoost } from './economy.js';
-import { canDemolish, demolish, demolishTile, canExpandLot, expandLot, landCost } from './world.js';
+import { tierProgress, solarExposed, decorNear, receptionStatus, mailStatus, mailAssignments, hotelBoost } from './economy.js';
+
+// Demand gauge bars: [demand key, full name, label].
+const DEMAND_BARS = [['residential', 'Residential', 'Res'], ['office', 'Commercial', 'Com'], ['retail', 'Retail', 'Ret'], ['hotel', 'Hospitality', 'Hosp']];
+import { canDemolish, demolish, demolishTile, demolishRefund, canExpandLot, expandLot, landCost } from './world.js';
 import { newCar, invalidateRoutes, ejectShaft, waitingCount, canStop, speedOf } from './transit.js';
 import { occupantsOf, staffCount, hireStaff, dismissStaff, checkinTicks, PREARRIVAL } from './agents.js';
 import { EVENTS, repairCost, respondToThreat, BOMB } from './events.js';
@@ -65,9 +68,32 @@ export class UI {
     document.addEventListener('pointerdown', (e) => { if (!e.target.closest?.('#ctxmenu') && e.target.id !== 'view') this.closeContextMenu(); });
     $('#modal').addEventListener('click', (e) => { if (e.target.id === 'modal' && this.app.game) this.closeModal(); });
     this.bindNowPlaying();
+    this.bindDemand();
   }
 
   // Floating music player (bottom right): song name, mute and next.
+  // Demand gauge, far left of the bottom bar: one 8-step bar per sector.
+  bindDemand() {
+    const el = $('#demand');
+    if (!el) return;
+    el.innerHTML = `<small>Demand</small><div class="dm-bars">${DEMAND_BARS.map(([k, name, short]) =>
+      `<div class="dm-bar" data-k="${k}"><div class="dm-cells">${'<i></i>'.repeat(8)}</div><span>${short}</span></div>`).join('')}</div>`;
+    this.demandLevels = {};
+  }
+  syncDemand() {
+    const d = this.game?.demand, el = $('#demand');
+    if (!d || !el) return;
+    for (const [k, name] of DEMAND_BARS) {
+      const v = d[k] ?? 0, lv = Math.max(0, Math.min(8, Math.round((v / 2) * 8)));
+      const bar = el.querySelector(`.dm-bar[data-k="${k}"]`);
+      const s = d.sat?.[k];
+      bar.title = `${name} demand: ${lv}/8${s == null ? '' : ` · ${k === 'retail' ? 'tower' : 'tenant'} satisfaction ${Math.round(s)}%`}`;
+      if (this.demandLevels[k] === lv) continue;
+      this.demandLevels[k] = lv;
+      bar.querySelectorAll('i').forEach((c, i) => c.classList.toggle('on', 7 - i < lv));
+    }
+  }
+
   bindNowPlaying() {
     const box = $('#nowplaying'), m = this.app.music;
     if (!box) return;
@@ -184,7 +210,7 @@ export class UI {
       if (d.cat !== this.openCat || d.variantOf || d.hidden) continue;
       const locked = d.tier > g.tier;
       const styles = d.group ? Object.values(ROOMS).filter((r) => r.group === d.group).length : 0;
-      const cost = locked ? `Tier ${d.tier}` : styles ? `${styles} styles` : d.drag === 'h' ? `${money(d.cost)}/${d.step ? 'stall' : 'u'}` : money(d.cost);
+      const cost = locked ? `Tier ${d.tier}` : styles ? `${styles} styles` : k === 'ramp' && [...g.entities.values()].some((e) => e.type === 'ramp') ? money(d.cost / 2) : d.drag === 'h' ? `${money(d.cost)}/${d.step ? 'stall' : 'u'}` : money(d.cost);
       html += `<button class="tool room-tile ${locked ? 'locked' : ''}" data-t="${k}" title="${esc(d.groupName ? d.groupName : d.desc)}">
         <canvas width="200" height="120" data-tile="${k}"></canvas><span class="nm">${d.groupName || d.name}</span><span class="cost">${cost}</span></button>`;
     }
@@ -275,6 +301,7 @@ export class UI {
     $('#s-tier').title = `Tier ${g.tier}: ${TIERS[g.tier].name}`;
     const sp = $('#s-points'); if (sp) sp.textContent = (g.points || 0).toLocaleString('en-US');
     $('#s-sat').textContent = Math.round(g.avgSat) + '%';
+    this.syncDemand();
     const p = g.power;
     const supply = p.gridCapNow + p.solar + (p.batteryCap ? POWER.batteryRate : 0);
     const frac = supply ? Math.min(1, p.demand / supply) : 0;
@@ -416,6 +443,7 @@ export class UI {
     if (k === 'commercial') {
       html += `<div class="kv"><span>Hours</span><b>${def.open[0]}:00–${def.open[1]}:00</b></div>
         <div class="kv"><span>Customers now</span><b data-i="cust"></b></div>
+        ${dailyCapOf(e) < Infinity ? '<div class="kv"><span>Served today</span><b data-i="served"></b></div>' : ''}
         <div class="kv"><span>Revenue today</span><b data-i="rev"></b></div>
         <div class="kv"><span>Upkeep</span><b>${money(def.upkeep)}/day</b></div>`;
       if (def.noisy) html += `<div class="sub" style="margin-top:6px">Loud: homes and hotel rooms one floor above or below will complain.</div>`;
@@ -439,7 +467,7 @@ export class UI {
         ? `Every rented unit (offices, homes, data centers, hotel rooms) needs a maintenance visit once every ${MAINTENANCE.everyDays} days. Mechanics work ${MAINTENANCE.start}:00–${MAINTENANCE.end}:00, one per unit, and each services up to ${MAINTENANCE.perDay} units a day. Units overdue by more than ${MAINTENANCE.graceDays} days lose 10 satisfaction.`
         : k === 'security'
         ? `All officers work at once, one per space. Every leased office, home, data center and occupied hotel room needs a patrol each night (22:00–06:00); each officer covers up to ${SECURITY.perNight}. Spaces missed overnight lose 8 satisfaction the next day. Fires always come first.`
-        : `All housekeepers work at the same time, one per room, and each cleans up to ${HOUSEKEEPING.perDay} rooms a day. Nights (22:00–08:00): every occupied office, shop, café, restaurant, home and restroom. Days (10:00–18:00): hotel rooms after checkout. Rooms missed overnight lose satisfaction or trade, restrooms close, and after a day they get pests.`}</div>`;
+        : `All housekeepers work at the same time, one per room, and each cleans up to ${HOUSEKEEPING.perDay} rooms a day. Nights (22:00–08:00): every occupied office, shop, café, restaurant, home and restroom. Days (10:00–18:00): hotel rooms after checkout. Rooms missed overnight lose satisfaction (${HOUSEKEEPING.missedSat} per missed night, up to ${HOUSEKEEPING.missedSatMax}) or trade, restrooms close, and after a day they get pests.`}</div>`;
     if (k === 'parking') html += `<div class="kv"><span>Parking spaces</span><b>${stallsOf(e)}</b></div><div class="kv"><span>Cars parked now</span><b data-i="parked"></b></div>`;
     if (e.type === 'lobby2') html += `<div class="sub" style="margin-top:6px">Grand double-height lobby: people waiting for elevators on floor ${e.floor} build stress 40% slower.</div>`;
     if (k === 'clinic' || k === 'recycling' || k === 'parking') html += `<div class="sub" style="margin-top:6px">See the Services card for building-wide coverage.</div>`;
@@ -466,6 +494,7 @@ export class UI {
       const lv = Math.min(5, e.upgrades || 0), cost = Math.round(def.cost * 0.5), ms = mailStatus(this.game);
       html += `<div class="kv"><span>Mailboxes</span><b>${MAIL.base + MAIL.perUpgrade * lv} units</b></div>
         <div class="kv"><span>Upgrades</span><b>${lv} / 5</b></div>
+        <div class="kv"><span>Serving</span><b>${[...mailAssignments(this.game).values()].filter((id) => id === e.id).length} units (shaded)</b></div>
         <div class="kv"><span>All mailrooms</span><b style="color:${ms.cap >= ms.need ? 'var(--good)' : 'var(--bad)'}">${ms.cap} boxes for ${ms.need} units</b></div>
         <div class="row"><button class="btn" data-i="mailup" ${lv >= 5 ? 'disabled' : ''}>${lv >= 5 ? 'Fully upgraded (120 mailboxes)' : `⬆ Upgrade ${lv + 1}/5: +${MAIL.perUpgrade} mailboxes · ${money(cost)}`}</button></div>`;
     }
@@ -714,7 +743,7 @@ export class UI {
         else if (rs.used >= rs.cap) chips.push(['warn', 'Reception at capacity']);
       }
       if (e.maintDue) chips.push([this.game.tick - (e.maintDueAt ?? this.game.tick) > MAINTENANCE.graceDays * 1440 ? 'bad' : 'warn', this.game.tick - (e.maintDueAt ?? this.game.tick) > MAINTENANCE.graceDays * 1440 ? 'Maintenance overdue' : 'Maintenance due']);
-      if (k !== 'hotel' && e.overdue) chips.push(['warn', k === 'restroom' ? 'Closed: not cleaned' : 'Not cleaned last night']);
+      if (k !== 'hotel' && e.overdue) chips.push(['warn', k === 'restroom' ? 'Closed: not cleaned' : (e.missedNights || 1) > 1 ? `Not cleaned for ${e.missedNights} nights` : 'Not cleaned last night']);
       else if (k !== 'hotel' && e.dirty) chips.push(['', 'Awaiting nightly clean']);
       if (k === 'hotel' && !e.damaged) chips.push(e.pests ? ['bad', 'Pests!'] : e.dirty ? ['warn', 'Needs cleaning'] : e.leased ? ['good', 'Occupied'] : ['', 'Vacant']);
       if (this.game.vip?.suiteId === e.id) chips.push(['good', 'VIP staying']);
@@ -755,6 +784,7 @@ export class UI {
       q('rentseg')?.querySelectorAll('button').forEach((b) => b.classList.toggle('on', +b.dataset.r === (e.rentLevel ?? 1)));
       setT('cust', `${e.customers} / ${def.capacity}`);
       setT('rev', money(e.revenueToday));
+      if (q('served')) { const cap = dailyCapOf(e), n = e.servedToday || 0; setT('served', n >= cap ? `${n} / ${cap} (sold out)` : `${n} / ${cap}`); q('served').style.color = n >= cap ? 'var(--bad)' : ''; }
       setT('parked', `${Math.min(e.parked || 0, stallsOf(e))} stall${(e.parked || 0) === 1 ? '' : 's'} in use`);
       setT('solar', `${(solarExposed(this.game, e) ? solarOutput(e, this.game.power.sun) : 0).toFixed(1)} kW`);
       const p = this.game.power;
@@ -930,8 +960,10 @@ export class UI {
     const tile = ux != null && ROOMS[e.type].kind === 'floor';
     const c = canDemolish(this.game, e, tile ? ux : null);
     if (!c.ok) { this.toast({ msg: `Can't demolish: ${c.reason}.`, tone: 'warn' }); return false; }
+    const refund = demolishRefund(this.game, e, tile);
     if (tile) demolishTile(this.game, e, ux);   // floor panels come up one tile at a time
     else demolish(this.game, e);
+    if (refund && !tile) this.toast({ msg: `${ROOMS[e.type].name} demolished: ${money(refund)} recovered (60% of its build cost).`, tone: 'good' });
     if (this.inspected === e) this.inspect(null);
     return true;
   }
@@ -1170,7 +1202,7 @@ export class UI {
       <ul style="color:var(--muted);line-height:1.6;margin:0;padding-left:18px">
         <li>Security: every leased space needs a patrol each night. A Security Office starts with 2 officers (hire up to 6); each patrols 20 spaces a night and rushes to fires.</li>
         <li>Restrooms: everyone working in the tower needs one once a day (homes and hotel rooms have their own). Each handles 50 uses, then closes until housekeeping cleans it.</li>
-        <li>Parking demand: each Office Suite needs 1 space, Office Suite LG and Co-work Hubs 2, restaurants 2 (cafés none).</li>
+        <li>Parking demand: each Office Suite needs 1 space, Office Suite LG and Co-work Hubs 2, restaurants 2, every occupied home and hotel room 1 (cafés none). Offices, homes and hotel rooms lose up to 10 satisfaction when parking runs short.</li>
         <li>A Shuttle Stop beside the B1 Parking Ramp cuts parking demand by 15%; each of up to 5 upgrades adds a line and cuts another 15% of what is left (62% at most).</li>
         <li>Parking: build a Parking Ramp on floor −1, then Parking Spaces touching it or each other. A ramp directly below another opens that level: any ramp there linked by Parking Spaces works too and can lead further down.</li>
         <li>Need more room? Hover just past either edge of the lot and click to buy 12 more units of land: $250,000 the first time, $50,000 more for each purchase after that.</li>
@@ -1196,9 +1228,9 @@ export class UI {
     const g = this.game;
     const L = g.ledger || { month: 0, cur: {}, prev: [] };
     const cols = [L.cur, L.prev[0]?.byCat, L.prev[1]?.byCat];
-    const label = { rent: 'Rent', hotel: 'Hotel nights', condo: 'Condo sales', sales: 'Shop, café & restaurant sales', parking: 'Parking fees', export: 'Solar export', grants: 'Grants',
+    const label = { rent: 'Rent', hotel: 'Hotel nights', condo: 'Condo sales', sales: 'Shop, café & restaurant sales', parking: 'Parking fees', export: 'Solar export', grants: 'Grants', salvage: 'Demolition refunds',
       construction: 'Construction', upkeep: 'Upkeep & staff', power: 'Electricity', contractors: 'Contractors', penalties: 'SLA penalties', buyback: 'Condo buybacks' };
-    const REV = ['rent', 'hotel', 'condo', 'sales', 'parking', 'export', 'grants'];
+    const REV = ['rent', 'hotel', 'condo', 'sales', 'parking', 'export', 'grants', 'salvage'];
     const EXP = ['construction', 'upkeep', 'power', 'contractors', 'penalties', 'buyback'];
     // Any other category: classify by sign over the three months.
     for (const c of new Set(cols.flatMap((m) => Object.keys(m || {})))) {

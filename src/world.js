@@ -133,7 +133,8 @@ export function checkPlacement(game, type, floor, x, w, top = floor) {
   const lo = Math.min(floor, top), hi = Math.max(floor, top);
   const ext = def && findShaftExtension(game, type, lo, hi, x, def.w);
   if (ext) x = ext.x;
-  const cost = def ? buildCost(type, w, lo, hi, !!ext) : 0;
+  let cost = def ? buildCost(type, w, lo, hi, !!ext) : 0;
+  if (type === 'ramp' && [...game.entities.values()].some((e) => e.type === 'ramp')) cost = Math.round(cost / 2);   // only the first ramp is full price
   const fail = (reason) => ({ ok: false, reason, cost });
   if (!def) return fail('Unknown room');
   if (def.hidden) return fail(`${def.name} is no longer available`);
@@ -230,7 +231,7 @@ function extendShaft(game, ent, lo, hi, cost, free) {
   ent.top = Math.max(ent.top, hi);
   floorBehindShaft(game, ent, lo, hi);
   setCells(game, ent, ent.id);
-  if (!free) game.spend('construction', cost);
+  if (!free) { game.spend('construction', cost); if (ent.paid != null) ent.paid += cost; }
   invalidateRoutes(game);
   game.dirty = true;
   return ent;
@@ -268,7 +269,8 @@ export function place(game, type, floor, x, w, top = floor, { free = false } = {
   const merged = mergeAdjacent(game, ent);
   if (SHAFT_TYPES.has(type)) floorBehindShaft(game, ent);
   else if (!PEDESTRIAN.has(type)) for (let f = lo; f <= hi; f++) bridgeGaps(game, f, merged.x, merged.w);
-  if (!free) game.spend('construction', check.cost);
+  if (!free) { game.spend('construction', check.cost); if (def.drag !== 'h') ent.paid = check.cost; }
+  else ent.free = true;   // pre-built (demo, scenario): no demolition refund
   if (RENTABLE_KINDS.has(def.kind)) game.points = (game.points || 0) + 1;   // a skill point for each new rentable space
   invalidateRoutes(game);   // any new space can join or split the walkable stretches
   if (def.staff) spawnStaff(game, ent);
@@ -402,8 +404,22 @@ export function floorBehindShaft(game, s, lo = s.floor, hi = s.top) {
 }
 
 // Bulldoze one tile of a floor panel, splitting it; the tiles either side stay as they are.
+// Bulldozing returns 60% of what the room cost to build: the price paid (plus any shaft extensions) for rooms,
+// the per-tile price across the current width for drag-built lobbies and floors. Blank floor (which demolished
+// rooms leave behind for free) and pre-built rooms return nothing.
+export const SALVAGE_RATE = 0.6;
+export function demolishRefund(game, ent, tile = false) {
+  const def = ROOMS[ent.type];
+  if (!def || ent.free || ent.type === 'floorpanel') return 0;
+  if (tile) return Math.round(def.cost * SALVAGE_RATE);
+  const paid = def.drag === 'h' ? buildCost(ent.type, ent.w, ent.floor, topOf(ent)) : ent.paid ?? buildCost(ent.type, ent.w, ent.floor, topOf(ent));
+  return Math.round(paid * SALVAGE_RATE);
+}
+
 export function demolishTile(game, ent, ux) {
   if (ROOMS[ent.type].kind !== 'floor' || !canDemolish(game, ent, ux).ok) return false;
+  const refund = demolishRefund(game, ent, true);
+  if (refund) game.earn('salvage', refund);
   carveLobby(game, ent.floor, ux, 1, true);
   invalidateRoutes(game);
   game.dirty = true;
@@ -412,6 +428,8 @@ export function demolishTile(game, ent, ux) {
 
 export function demolish(game, ent) {
   if (!canDemolish(game, ent).ok) return false;
+  const refund = demolishRefund(game, ent);
+  if (refund) game.earn('salvage', refund);
   if (!PEDESTRIAN.has(ent.type)) setCells(game, ent, 0);
   game.entities.delete(ent.id);
   if (isShaft(ent)) ejectShaft(game, ent);

@@ -1,13 +1,13 @@
 // Headless simulation tests. Run with:  ./tests/run.sh   (uses macOS JavaScriptCore `jsc`; any ESM runtime works)
 import { Game } from '../src/game.js';
 import { buildDemo } from '../src/demo.js';
-import { place, checkPlacement, demolish, demolishTile, canDemolish, entityAt, expandLot, cellAt, checkShrink, shrinkShaft } from '../src/world.js';
+import { place, checkPlacement, demolishRefund, demolish, demolishTile, canDemolish, entityAt, expandLot, cellAt, checkShrink, shrinkShaft } from '../src/world.js';
 import { findRoute, speedOf } from '../src/transit.js';
 import { serialize, deserialize } from '../src/save.js';
-import { solarOutput, POWER, LAND, FLIPPABLE, telecomRackCount, TICKS_PER_DAY, ROOMS, TIERS, UTILITY_UPGRADE, shuttleCutAt } from '../src/config.js';
+import { dailyCapOf, solarOutput, POWER, LAND, FLIPPABLE, telecomRackCount, TICKS_PER_DAY, ROOMS, TIERS, UTILITY_UPGRADE, shuttleCutAt } from '../src/config.js';
 import { ignite, startBombThreat, respondToThreat, disasterGap, BOMB } from '../src/events.js';
-import { ridesMetro, metroStation, sendTo, staffCount, hireStaff, dismissStaff, useRestroom, spawnTenants, planDay, spawnGuests, CHECKIN_TICKS, PREARRIVAL } from '../src/agents.js';
-import { tickPower, computeServices, refreshVenues, parkCars, decorNear, hourly, mailStatus, tierProgress, checkTier, firstOccupied, hotelBoost } from '../src/economy.js';
+import { pickVenue, ridesMetro, metroStation, sendTo, staffCount, hireStaff, dismissStaff, useRestroom, spawnTenants, planDay, spawnGuests, CHECKIN_TICKS, PREARRIVAL } from '../src/agents.js';
+import { computeDemand, demandSatFactor, daily, tickPower, computeServices, refreshVenues, parkCars, decorNear, hourly, mailStatus, mailAssignments, tierProgress, checkTier, firstOccupied, hotelBoost } from '../src/economy.js';
 
 const log = globalThis.print || console.log;
 let failures = 0;
@@ -123,7 +123,8 @@ test('climb scenario: a small starter tower leases and earns', () => {
   utilities(g, 20);
   assert(place(g, 'elevator', 0, 80, 4, 8), 'elevator placed');
   for (let f = 1; f <= 8; f++) { place(g, 'office', f, 22, 9); place(g, 'office', f, 31, 9); place(g, 'apartment', f, 44, 12); }
-  place(g, 'cafe', 1, 56, 10);
+  // Basic services keep tenants (and so demand for new leases) happy.
+  assert(place(g, 'mailroom', 1, 56, 12, 1, { free: true }) && place(g, 'housekeeping', 1, 68, 10, 1, { free: true }), 'services placed');
   for (let f = 1; f <= 8; f++) corridor(g, f, 22, 84);   // floor out to the elevator
   for (let i = 0; i < TICKS_PER_DAY * 4; i++) g.step();
   const leased = [...g.entities.values()].filter((e) => e.leased).length;
@@ -320,8 +321,10 @@ test('parking ramps: first on −1, then straight down; spaces link through each
   utilities(g, 96);
   const W = ROOMS.ramp.w;   // 16
   assert(!checkPlacement(g, 'ramp', -2, 0, W).ok, 'no ramp on −2 without one above');
+  assert(checkPlacement(g, 'ramp', -1, 0, W).cost === 120000, 'the first ramp costs $120,000');
   const r1 = place(g, 'ramp', -1, 0, W);
   assert(r1, 'first ramp on −1');
+  assert(checkPlacement(g, 'ramp', -2, 0, W).cost === 60000, 'each additional ramp costs half');
   assert(!checkPlacement(g, 'ramp', -2, 8, W).ok, 'deeper ramps must be directly below');
   const a = place(g, 'parking', -1, 16, 9), b = place(g, 'parking', -1, 25, 9), lone = place(g, 'parking', -1, 40, 9);
   place(g, 'floorpanel', -1, 49, 16);
@@ -765,10 +768,10 @@ test('elevators extend above/below for $20,000 per floor, up to 30 floors', () =
   const el = place(g, 'elevator', 0, 10, 4, 10);
   const base = ROOMS.elevator.cost;
   const c = checkPlacement(g, 'elevator', 11, 10, 4, 11);
-  assert(c.ok && c.extends === el.id && c.cost === 20000, `one floor above costs $20,000 (${c.cost})`);
+  assert(c.ok && c.extends === el.id && c.cost === 10000, `one floor above costs $10,000 (${c.cost})`);
   const m = g.money;
   assert(place(g, 'elevator', 11, 11, 4, 14) === el, 'extends the same shaft (x snaps to it)');
-  assert(el.top === 14 && el.served[14] && g.money === m - 20000 * 4, 'four floors added for $80,000');
+  assert(el.top === 14 && el.served[14] && g.money === m - 10000 * 4, 'four floors added for $40,000');
   assert(entityAt(g, 13, 11) === el, 'new floors belong to the shaft');
   assert(!checkPlacement(g, 'elevator', 15, 10, 4, 30).ok, 'total span capped at 30 floors');
   assert(checkPlacement(g, 'elevator', 15, 10, 4, 29).ok, 'exactly 30 floors is fine');
@@ -1306,6 +1309,130 @@ test('parking: one space per stall; offices 1, LG and co-work 2, restaurants 2, 
   g.parkingFee = 10;
   computeServices(g);
   assert(g.services.parking.need === Math.round(11 * 0.9), '$10 fee trims demand 10%');
+});
+
+test('bulldozing refunds 60% of the build cost (not for pre-built rooms or blank floor)', () => {
+  const g = new Game('sandbox', 141);
+  place(g, 'lobby', 0, 0, 60); utilities(g, 30);
+  for (let f = 1; f <= 3; f++) place(g, 'floorpanel', f, 0, 30);
+  const o = place(g, 'office', 1, 0, 9);
+  let m = g.money; assert(demolish(g, o) && g.money === m + ROOMS.office.cost * 0.6, `office refund 60% (${g.money - m})`);
+  const el = place(g, 'elevator', 0, 20, 4, 2), paid = el.paid;
+  place(g, 'elevator', 3, 20, 4, 3);   // extend one floor
+  assert(el.paid === paid + 10000, 'extensions add to what the shaft cost');
+  m = g.money; demolish(g, el);
+  assert(g.money === m + Math.round((paid + 10000) * 0.6), 'shaft refund includes its extensions');
+  const blank = [...g.entities.values()].find((e) => e.type === 'floorpanel');
+  m = g.money; demolish(g, blank); assert(g.money === m, 'blank floor returns nothing');
+  const free = place(g, 'office', 2, 0, 9, 2, { free: true });
+  m = g.money; demolish(g, free); assert(g.money === m, 'pre-built rooms return nothing');
+});
+
+test('missed housekeeping: satisfaction penalty grows 8 a night up to 24, and resets once cleaned', () => {
+  const g = new Game('sandbox', 77);
+  place(g, 'lobby', 0, 0, 60);
+  utilities(g, 0);
+  place(g, 'elevator', 0, 40, 4, 2);
+  const o = place(g, 'office', 1, 31, 9);
+  o.leased = true;   // no housekeeping in the tower
+  const until = (h) => { do g.step(); while (g.minuteOfDay !== h * 60 + 1); };
+  const pen = () => (o.reasons.find(([r]) => r.startsWith('Not cleaned')) || [, 0])[1];
+  until(22); until(9);
+  assert(o.overdue && o.missedNights === 1 && pen() === 8, `one missed night costs 8 (${o.missedNights}, ${pen()})`);
+  until(9);
+  assert(o.missedNights === 2 && pen() === 16, `two missed nights cost 16 (${pen()})`);
+  until(9); until(9);
+  assert(o.missedNights === 4 && pen() === 24, `capped at 24 (${pen()})`);
+  assert(o.reasons.some(([r]) => r === 'Not cleaned for 4 nights'), 'reason names the nights missed');
+  const hk = place(g, 'housekeeping', 1, 44, 10);
+  assert(hk, 'housekeeping placed');
+  for (let i = 0; i < 3 && o.dirty; i++) until(9);
+  assert(!o.dirty && !o.overdue && !o.missedNights, 'a clean resets the count');
+});
+
+test('each mailroom holds the boxes for specific units (lowest mailroom serves the lowest units)', () => {
+  const g = new Game('sandbox', 79);
+  place(g, 'lobby', 0, 0, 100);
+  utilities(g, 76);
+  place(g, 'elevator', 0, 60, 4, 4);
+  const offices = [];
+  for (let f = 1; f <= 3; f++) for (let x = 0; x + 9 <= 54; x += 9) { const o = place(g, 'office', f, x, 9); if (o) { o.leased = true; offices.push(o); } }
+  for (let f = 1; f <= 4; f++) corridor(g, f, 0, 64);
+  const a = place(g, 'mailroom', 4, 0, 12), b = place(g, 'mailroom', 4, 12, 12);
+  refreshVenues(g); hourly(g);
+  const m = mailAssignments(g);
+  const byA = offices.filter((o) => m.get(o.id) === a.id), byB = offices.filter((o) => m.get(o.id) === b.id);
+  assert(byA.length === 18 && byB.length === 0, `first mailroom fills before the second (${byA.length}/${byB.length})`);
+  const extra = place(g, 'office', 5, 0, 9); corridor(g, 5, 0, 64); extra.leased = true;
+  const more = [extra]; for (let x = 9; x + 9 <= 54; x += 9) { const o = place(g, 'office', 5, x, 9); if (o) { o.leased = true; more.push(o); } }
+  refreshVenues(g); hourly(g);
+  const m2 = mailAssignments(g);
+  assert([...m2.values()].filter((id) => id === a.id).length === 20 && more.some((o) => m2.get(o.id) === b.id), 'overflow goes to the second mailroom');
+  assert(offices.every((o) => o.mailed) && more.every((o) => o.mailed), 'everyone has a box');
+});
+
+test('parking: every occupied home and hotel room needs a space; shortages cost up to 10 satisfaction', () => {
+  const g = new Game('sandbox', 83);
+  place(g, 'lobby', 0, 0, 80);
+  utilities(g, 56);
+  place(g, 'elevator', 0, 32, 4, 2);
+  const homes = [place(g, 'studio', 1, 0, 8), place(g, 'apartment', 1, 8, 12), place(g, 'condo', 1, 20, 12)];
+  const rooms = [place(g, 'hotel', 2, 16, 4), place(g, 'twin', 2, 20, 6), place(g, 'suite', 2, 0, 10)];
+  assert(homes.every(Boolean) && rooms.every(Boolean), 'homes and hotel rooms placed');
+  computeServices(g);
+  assert(g.services.parking.need === 0, 'empty homes and hotel rooms need no space');
+  for (const u of [...homes, ...rooms]) u.leased = true;
+  computeServices(g);
+  assert(g.services.parking.need === 6, `one space each (${g.services.parking.need})`);
+  g.tier = 2;
+  refreshVenues(g); hourly(g);
+  const hit = (u) => u.reasons.find(([r]) => r === 'Not enough parking')?.[1];
+  assert(hit(homes[1]) === 10 && hit(rooms[2]) === 10, `no parking costs homes and hotel rooms 10 (${hit(homes[1])}, ${hit(rooms[2])})`);
+});
+
+test('shops, cafés and restaurants serve 10 customers per unit of width a day; a sold-out category costs the tower 5', () => {
+  const g = new Game('sandbox', 87);
+  place(g, 'lobby', 0, 0, 80);
+  utilities(g, 56);
+  place(g, 'elevator', 0, 32, 4, 2);
+  const o = place(g, 'office', 1, 23, 9); o.leased = true;
+  const c1 = place(g, 'cafe', 1, 5, 10), c2 = place(g, 'bakery', 1, 15, 8);
+  assert(c1 && c2, 'two cafés placed');
+  refreshVenues(g);
+  while (g.minuteOfDay !== 12 * 60) g.step();
+  assert(dailyCapOf(c1) === 100 && dailyCapOf(c2) === 80, 'cap is 10 per unit of width');
+  const who = { floor: 1, x: 25 };
+  c1.servedToday = 100;
+  assert(pickVenue(g, who, ['cafe']) === c2, 'a sold-out café sends sims to the other one');
+  assert(!g.commerce?.cafe?.short, 'no shortage while another café has room');
+  c2.servedToday = 80;
+  const n0 = g.notifications.length;
+  assert(pickVenue(g, who, ['cafe']) === null, 'every café sold out: nowhere to go');
+  assert(g.commerce.cafe.short && g.notifications.slice(n0).some((n) => n.msg === 'Not enough Cafés & Quick Eats to meet demand.'), 'shortage flagged with a notification');
+  pickVenue(g, who, ['cafe']);
+  assert(g.notifications.filter((n) => n.msg.startsWith('Not enough Cafés')).length === 1, 'one notification a day per category');
+  hourly(g);
+  assert(o.reasons.some(([r, v]) => r === 'Not enough Cafés & Quick Eats' && v === 5), `tower-wide 5 satisfaction hit (${JSON.stringify(o.reasons)})`);
+  daily(g);
+  assert(c1.servedToday === 0 && g.commerce.cafe.short, 'counts reset at midnight; shortage carries into the next day');
+  daily(g);
+  assert(!g.commerce.cafe.short, 'a day with demand met clears it');
+});
+
+test("demand gauge: each sector's demand for new leases is its market scaled by its tenants' satisfaction", () => {
+  const g = new Game('sandbox', 89);
+  place(g, 'lobby', 0, 0, 60);
+  utilities(g, 0);
+  const offices = [place(g, 'office', 1, 0, 9), place(g, 'office', 1, 9, 9)];
+  const home = place(g, 'apartment', 1, 18, 12);
+  for (const u of [...offices, home]) u.leased = true;
+  g.market = { office: 1, residential: 1, hotel: 1, retail: 1 };
+  offices.forEach((o) => (o.sat = 95)); home.sat = 30;
+  const d = computeDemand(g);
+  assert(Math.abs(d.office - 1.5) < 1e-9, `happy offices raise commercial demand (${d.office})`);
+  assert(Math.abs(d.residential - 0.2) < 1e-9, `unhappy residents cut residential demand (${d.residential})`);
+  assert(d.hotel === 1, 'no hotel rooms yet: the market as it is');
+  assert(demandSatFactor(70) === 1 && demandSatFactor(45) === 0.5 && demandSatFactor(100) === 1.6 && demandSatFactor(0) === 0.2, 'factor curve');
 });
 
 log(failures ?`\n${failures} test(s) failed` : '\nall tests passed');

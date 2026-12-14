@@ -58,6 +58,14 @@ export function buildDemo(game) {
   for (const f of [1, -1, -2]) place(game, 'floorpanel', f, X + 45, 8, f, { free: true });
   for (let f = 2; f <= 14; f++) place(game, 'floorpanel', f, X + 45, 8, f, { free: true });
   put('recycling', -4, 32);   // B3–B4 on the ramp's far side (hangs from the B2 floor laid above)
+  // Homes and hotel rooms need parking too: two more levels of spaces below, off ramps stacked under B3's.
+  // Blank floor east of the telecom room (B3) and the recycling center (B4) holds up the spaces below.
+  place(game, 'floorpanel', -3, X + 63, 26, -3, { free: true });
+  put('ramp', -4, 16); place(game, 'floorpanel', -4, X + 50, 39, -4, { free: true });
+  for (const f of [-5, -6]) {
+    put('ramp', f, 16); place(game, 'floorpanel', f, X, 1, f, { free: true }); place(game, 'parking', f, X + 1, 15, f, { free: true });
+    place(game, 'parking', f, X + 32, 57, f, { free: true });
+  }
   row(15, 0, Array(7).fill('solar'));
   row(15, 53, Array(7).fill('solar'));
 
@@ -75,6 +83,7 @@ export function buildDemo(game) {
     if (e.type === 'security') for (let k = 0; k < 4; k++) hireStaff(game, e);
     if (e.type === 'maintenance') hireStaff(game, e);
     if (e.type === 'mailroom') e.upgrades = 5;   // 120 mailboxes for the whole tower
+    if (e.type === 'shuttle') e.upgrades = 5;    // all six shuttle lines: 62% less parking demand
     if (e.type === 'reception') for (let k = 0; k < 3; k++) hireStaff(game, e);   // four receptionists keep the evening line moving
   }
 

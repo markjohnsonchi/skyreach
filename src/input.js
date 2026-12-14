@@ -185,14 +185,6 @@ export function attachInput(app) {
     canvas.classList.remove('panning');
     if (drag.mode === 'pan-or-select' && !drag.moved) {
       const ent = entityAt(app.game, cell.floor, cell.ux);
-      // Clicking the floor number painted on an elevator's doors switches that stop on or off.
-      const stop = ent?.cars ? r.shaftFloorAt(ent, e.offsetX, e.offsetY) : null;
-      if (stop != null) {
-        app.ui.inspect(ent);
-        if (app.ui.toggleStop(ent, stop)) app.ui.toast({ msg: `${ROOMS[ent.type].name}: floor ${stop === 0 ? 'L' : stop} ${ent.served[stop] ? 'enabled' : 'disabled'}.`, tone: 'good' });
-        drag = null;
-        return;
-      }
       app.ui.inspect(ent);
       // Inspecting makes a sound: elevators chime, restrooms flush, office phones ring, residences ring the doorbell, and so on.
       const kind = ent && ROOMS[ent.type].kind;

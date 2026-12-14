@@ -1,6 +1,6 @@
 // Canvas renderer: sky, skyline, the cut-away tower, people, overlays and build previews.
 import { landStep, FLIPPABLE, telecomRackCount, needsMaintenance, UNIT_W as U, FLOOR_H as H, ROOMS, TICKS_PER_DAY, TIERS, isShaft, STALL_W, stallsOf, PEDESTRIAN, LAND, groupOf, WAIT_WARN, WAIT_BAD, shuttleLevel } from './config.js';
-import { solarExposed } from './economy.js';
+import { solarExposed, mailAssignments } from './economy.js';
 import { waitingCount, capacityOf, canStop } from './transit.js';
 import { Rng } from './rng.js';
 import { landCost } from './world.js';
@@ -136,15 +136,6 @@ export class Renderer {
     if (this.cam.zoom * H < 18) return null;
     const x = s.x * U, w = s.w * U, label = floorLabel(f), fy = -(f + 1) * H;
     return { label, cx: x + w / 2, cy: fy + 7 + (H - 10) * 0.42, fs: Math.min(w * (label.length > 2 ? 0.3 : 0.4), 9), w };
-  }
-
-  // The floor whose painted number on this elevator shaft is under the screen point, if any.
-  shaftFloorAt(s, sx, sy) {
-    const p = this.toWorld(sx, sy), f = Math.floor(-p.y / H);
-    if (f < s.floor || f > s.top || !canStop(s, f)) return null;
-    const L = this.shaftLabel(s, f);
-    if (!L) return null;
-    return Math.abs(p.x - L.cx) <= L.w / 2 - 1 && Math.abs(p.y - L.cy) <= Math.max(L.fs * 0.75, 3) ? f : null;
   }
 
   toWorld(sx, sy) {
@@ -1437,6 +1428,19 @@ export class Renderer {
   drawSelection(e) {
     const { ctx } = this;
     const top = e.top ?? e.floor;
+    // A selected mailroom lightly shades every unit whose mailbox it holds.
+    if (e.type === 'mailroom') {
+      const served = mailAssignments(this.game);
+      ctx.fillStyle = 'rgba(255, 240, 170, 0.16)';
+      ctx.strokeStyle = 'rgba(255, 240, 170, 0.45)';
+      ctx.lineWidth = 1 / this.cam.zoom;
+      for (const [id, by] of served) {
+        if (by !== e.id) continue;
+        const u = this.game.entities.get(id), ut = u.top ?? u.floor;
+        ctx.fillRect(u.x * U, -(ut + 1) * H, u.w * U, (ut - u.floor + 1) * H);
+        ctx.strokeRect(u.x * U, -(ut + 1) * H, u.w * U, (ut - u.floor + 1) * H);
+      }
+    }
     ctx.strokeStyle = '#ffe066';
     ctx.lineWidth = 2 / this.cam.zoom;
     ctx.setLineDash([5 / this.cam.zoom, 3 / this.cam.zoom]);

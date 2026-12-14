@@ -35,7 +35,7 @@ export const PARKING_FEES = [{ fee: 0, label: 'Free', demand: 1, sat: 0 }, { fee
 export const LAND = { step: 12, cost: 250000, costStep: 100000, maxWidth: 284 };   // 12 units at a time (the last purchase may be smaller, to reach exactly 284); each costs $100k more
 // Units the next land purchase adds: a full step, or whatever is left up to the maximum width.
 export const landStep = (game) => Math.max(0, Math.min(LAND.step, LAND.maxWidth - game.lotWidth));
-export const EXTEND_COST = 20000;  // extending any elevator shaft costs this per added floor
+export const EXTEND_COST = 10000;  // extending any elevator shaft costs this per added floor
 export const SPEED_UPGRADE_RATE = 0.1; // each speed upgrade costs 10% of the base price
 export const BALLROOM_BOOST = 0.05;   // +5% hotel demand per ballroom
 export const MEETING_BOOST = 0.02;    // +2% hotel demand per meeting room
@@ -73,7 +73,7 @@ export const MAX_VEHICLE_LEGS = 3;
 export const SERVICES = {
   medical: { room: 'clinic', per: 1000, from: 800, penalty: 10, label: 'Medical care' },
   recycling: { room: 'recycling', per: 900, from: 800, penalty: 10, label: 'Recycling' },
-  parking: { room: 'parking', perStall: 1, penalty: 6, label: 'Parking', only: ['office'], minTier: 2 },   // demand comes from offices and restaurants
+  parking: { room: 'parking', perStall: 1, penalty: 10, label: 'Parking', only: ['office', 'residential', 'hotel'], minTier: 2 },   // demand comes from offices, homes, hotel rooms and restaurants
 };
 
 export const SHAFT_TYPES = new Set(['elevator', 'express', 'service']);
@@ -126,10 +126,10 @@ export const ROOMS = {
                  desc: 'Connects a floor to the one above. People are comfortable climbing up to 3 flights in a row.' },
   escalator:   { name: 'Escalator', cat: 'Core', w: 6, cost: 20000, upkeep: 40, power: 1.5, tier: 1, kind: 'escalator', color: '#a7b4c2',
                  desc: 'High-capacity link to the floor above, 25% faster than riding an elevator and with no waiting. People always take escalators for trips of 1–2 floors when there is one. People ride up to 5 in a row. Great around lobbies and shops.' },
-  elevator:    { name: 'Elevator', cat: 'Core', w: 4, drag: 'v', cost: 50000, perFloor: 2000, perCar: 20000, upkeepCar: 120, tier: 1, kind: 'elevator',
+  elevator:    { name: 'Elevator', cat: 'Core', w: 4, drag: 'v', cost: 80000, perFloor: 2000, perCar: 20000, upkeepCar: 120, tier: 1, kind: 'elevator',
                  etype: 'standard', capacity: 16, speed: 1, maxSpan: 30, color: '#2b2f3a',
                  desc: 'Local elevator, up to 30 floors. Drag vertically. Zone which floors it serves.' },
-  service:     { name: 'Service Elevator', cat: 'Core', w: 4, drag: 'v', cost: 30000, perFloor: 1500, perCar: 15000, upkeepCar: 80, tier: 2, kind: 'elevator',
+  service:     { name: 'Service Elevator', cat: 'Core', w: 4, drag: 'v', cost: 70000, perFloor: 1500, perCar: 15000, upkeepCar: 80, tier: 2, kind: 'elevator',
                  etype: 'service', capacity: 10, speed: 1, maxSpan: 30, staffOnly: true, color: '#3b3630',
                  desc: 'Staff only. Keeps housekeepers and security out of tenant elevators.' },
   express:     { name: 'Express Elevator', cat: 'Core', w: 6, drag: 'v', cost: 500000, perFloor: 2500, perCar: 40000, upkeepCar: 250, tier: 3, kind: 'elevator',
@@ -210,8 +210,8 @@ export const ROOMS = {
                  desc: 'Copiers, wide-format printing and a service counter. Office workers drop in during the day.' },
   eventhall:   { name: 'Event Hall', cat: 'Commerce', w: 20, floors: 2, cost: 300000, tier: 3, kind: 'commercial', noisy: true, spend: 35, capacity: 40, open: [18, 23], visitRate: 0.12, upkeep: 900, power: 10, color: '#c45bb5',
                  desc: 'Double-height hall (2 floors). Evening events draw big outside crowds. Loud: upsets homes and hotels one floor above and below.' },
-  ramp:        { name: 'Parking Ramp', cat: 'Services', w: 16, cost: 110000, tier: 2, kind: 'ramp', placement: 'basement', upkeep: 80, power: 0.4, color: '#a39a86',
-                 desc: 'Driveway down from the street. The first ramp goes on floor −1. A ramp directly under another ramp opens its whole level: other ramps there, linked by Parking Spaces, give access too and can lead further down. Parking Spaces only work when linked into this network.' },
+  ramp:        { name: 'Parking Ramp', cat: 'Services', w: 16, cost: 120000, tier: 2, kind: 'ramp', placement: 'basement', upkeep: 80, power: 0.4, color: '#a39a86',
+                 desc: 'Driveway down from the street. The first ramp costs $120,000; each additional ramp costs half that. The first ramp goes on floor −1. A ramp directly under another ramp opens its whole level: other ramps there, linked by Parking Spaces, give access too and can lead further down. Parking Spaces only work when linked into this network.' },
   parking:     { name: 'Parking Space', cat: 'Services', w: 15, drag: 'h', step: 3, cost: 5000, tier: 2, kind: 'parking', placement: 'basement', upkeep: 60, power: 0.3, color: '#8d939b',
                  desc: 'Basement only. Drag to size in square stalls (3 units, $5,000 each); each stall is one parking space. Only works when it touches a Parking Ramp on its floor, directly or through other Parking Spaces.' },
   metro:       { name: 'Metro Station', cat: 'Services', w: 34, floors: 2, cost: 1000000, tier: 4, kind: 'metro', placement: 'deep', unique: true, upkeep: 2000, power: 8, color: '#6b7fa8',
@@ -232,7 +232,7 @@ export const ROOMS = {
                  parkCut: 0.15, maxUpgrades: 5,
                  desc: 'A shuttle bus stop on B1, placed right next to the B1 Parking Ramp. Cuts the tower\'s total parking demand by 15%. Each of up to 5 upgrades (same price again) adds a shuttle line and cuts another 15% of what is left.' },
   mailroom:    { name: 'Mailroom & Shipping', cat: 'Services', w: 12, cost: 50000, tier: 1, kind: 'mailroom', maxUpgrades: 5, upkeep: 120, power: 1.5, color: '#c8a06a',
-                 desc: 'Mailboxes and a parcel counter. Each leased office, studio, apartment or sold condo uses one mailbox; starts with 20, each of 5 upgrades (half the build cost) adds 20 more mailboxes and another row on the wall. Units without mail service lose a little satisfaction.' },
+                 desc: 'Mailboxes and a parcel counter. Each leased office, studio, apartment or sold condo uses one mailbox; starts with 20, each of 5 upgrades (half the build cost) adds 20 more mailboxes and another row on the wall. Units without mail service lose 20 satisfaction.' },
   restroom:    { name: 'Restrooms', cat: 'Services', w: 6, cost: 40000, tier: 1, kind: 'restroom', upkeep: 60, power: 0.3, color: '#bfe3ef',
                  uses: 50, desc: 'Everyone working in the tower needs a restroom once a day. Each restroom handles 50 uses, then closes until housekeeping cleans it. Also raises satisfaction of offices on its floor and the floors next to it. Needs water.' },
   garden:      { name: 'Sky Garden', cat: 'Services', w: 10, cost: 20000, tier: 3, kind: 'garden', upkeep: 80, power: 1, color: '#7cc47f',
@@ -255,7 +255,7 @@ export const CATEGORIES = ['Core', 'Floor', 'Work', 'Residences', 'Hotel', 'Comm
 
 // Rooms that cannot operate without running water.
 // Nightly housekeeping: which rooms need a clean every night, and the housekeepers' shifts.
-export const HOUSEKEEPING = { perDay: 10, nightStart: 22, nightEnd: 8, dayStart: 10, dayEnd: 18, pestsAfter: 20 * 60 };
+export const HOUSEKEEPING = { missedSat: 8, missedSatMax: 24, perDay: 10, nightStart: 22, nightEnd: 8, dayStart: 10, dayEnd: 18, pestsAfter: 20 * 60 };
 export const needsNightlyClean = (e) => {
   if (SHAFT_TYPES.has(e.type) || PEDESTRIAN.has(e.type)) return false;   // elevators, stairs, escalators are never cleaned
   const k = ROOMS[e.type]?.kind;
@@ -287,7 +287,7 @@ export const shuttleCutAt = (lv) => 1 - Math.pow(1 - ROOMS.shuttle.parkCut, lv +
 export const RECEPTION = { perNight: 40 };
 
 // Mail: each Mailroom & Shipping serves 20 units, +20 per upgrade (up to 5).
-export const MAIL = { base: 20, perUpgrade: 20, penalty: 5 };
+export const MAIL = { base: 20, perUpgrade: 20, penalty: 20 };
 export const needsMail = (e) => ['office', 'residential'].includes(ROOMS[e.type]?.kind) && !!e.leased;
 
 // Maintenance: every rented unit (offices, homes, data centers, hotel rooms) needs a visit once every 7 days.
@@ -299,8 +299,8 @@ export const WATER_KINDS = new Set(['residential', 'hotel', 'housekeeping', 'res
 export const needsData = (type) => !!ROOMS[type]?.data;
 export const needsWater = (type) => WATER_KINDS.has(ROOMS[type]?.kind) || ROOMS[type]?.group === 'restaurant' || type === 'restaurant';
 
-// Parking spaces each room needs: offices 1, Office Suite LG and Co-work Hubs 2, restaurants 2, cafés none.
-export const parkSpacesOf = (type) => ROOMS[type]?.parkSpaces ?? (ROOMS[type]?.group === 'restaurant' ? 2 : 0);
+// Parking spaces each room needs: offices 1, Office Suite LG and Co-work Hubs 2, restaurants 2, every occupied home and hotel room 1, cafés none.
+export const parkSpacesOf = (type) => ROOMS[type]?.parkSpaces ?? (ROOMS[type]?.group === 'restaurant' ? 2 : ['residential', 'hotel'].includes(ROOMS[type]?.kind) ? 1 : 0);
 
 export const STALL_W = 3;            // parking stall width in units (square: 24 px wide × 24 px tall)
 export const stallsOf = (e) => Math.floor(e.w / STALL_W);
@@ -311,6 +311,12 @@ export const DECOR_RANGE = 20;   // units either side of a decorative floor pane
 export const DECOR_BONUS = 6;    // satisfaction for rooms in range (and +15% trade for shops)
 
 export const COMMERCE_GROUPS = ['cafe', 'shop', 'restaurant'];
+// Every shop, café and restaurant serves at most 10 customers per unit of width a day. When a category sells
+// out and sims are still asking for it, the whole tower loses 5 satisfaction until a day passes with
+// demand fully met.
+export const COMMERCE = { perTile: 10, penalty: 5, labels: { cafe: 'Cafés & Quick Eats', shop: 'Shops', restaurant: 'Restaurants' } };
+export const dailyCapOf = (e) => (ROOMS[e.type]?.kind === 'commercial' && !ROOMS[e.type].landmark ? ROOMS[e.type].w * COMMERCE.perTile : Infinity);
+export const soldOut = (e) => (e.servedToday || 0) >= dailyCapOf(e);
 export const groupOf = (type) => ROOMS[type]?.group || type;
 
 export const LEASABLE = new Set(['office', 'residential', 'datacenter']);

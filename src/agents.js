@@ -1,5 +1,5 @@
 // People: daily plans, trips through the building, staff jobs and what happens when they arrive.
-import { BASE_TPS, STALL_W, stallsOf, TICKS_PER_DAY, WALK_SPEED, STAIR_TICKS, ESCALATOR_TICKS, WAIT_STRESS_AFTER, ROOMS, isShaft, groupOf, HOUSEKEEPING, SECURITY, MAINTENANCE } from './config.js';
+import { BASE_TPS, STALL_W, stallsOf, TICKS_PER_DAY, WALK_SPEED, STAIR_TICKS, ESCALATOR_TICKS, WAIT_STRESS_AFTER, ROOMS, isShaft, groupOf, HOUSEKEEPING, SECURITY, MAINTENANCE, COMMERCE, COMMERCE_GROUPS, soldOut } from './config.js';
 import { findRoute, enqueue, shaftUsable, invalidateRoutes } from './transit.js';
 import { bombFound } from './events.js';
 import { lobbyExtent } from './world.js';
@@ -281,8 +281,17 @@ function arrive(game, a) {
       return;
     }
     if (def.kind === 'commercial') {
-      if (isOpen(game, target) && target.powered && target.watered !== false && !target.fire && !target.damaged && target.customers < def.capacity) {
+      if (soldOut(target)) {
+        // Sold out for the day while they were on their way: try another in the same category, else it's a shortage.
+        const alt = altVenue(game, groupOf(target.type), target);
+        if (alt && sendTo(game, a, 'visit', alt)) return;
+        addStress(a, 6, 'turnedAway');
+        game.stats.today.turnedAway++;
+        recordShortage(game, groupOf(target.type));
+        schedule(a, { at: now + 1, act: 'return' });
+      } else if (isOpen(game, target) && target.powered && target.watered !== false && !target.fire && !target.damaged && target.customers < def.capacity) {
         target.customers++;
+        target.servedToday = (target.servedToday || 0) + 1;
         a.customerOf = target.id;
         const spend = def.spend * (0.7 + game.rng.next() * 0.6);
         game.earn('sales', spend);
@@ -486,8 +495,31 @@ export function useRestroom(game, room) {
   return true;
 }
 
+// A sim wanted a shop, café or restaurant and every one in that category had sold out for the day.
+export function recordShortage(game, group) {
+  if (!COMMERCE_GROUPS.includes(group)) return;
+  const s = ((game.commerce ||= {})[group] ||= { short: false, unmetToday: 0, notifiedDay: -1 });
+  s.unmetToday++;
+  s.short = true;
+  const day = Math.floor(game.tick / TICKS_PER_DAY);
+  if (s.notifiedDay !== day) { s.notifiedDay = day; game.notify(`Not enough ${COMMERCE.labels[group]} to meet demand.`, 'warn'); }
+}
+
+// An open venue in the same category that can still serve today, if any (nearest floor first).
+export function altVenue(game, group, near) {
+  let best = null;
+  for (const v of game.venues) {
+    if (groupOf(v.type) !== group || soldOut(v) || !v.powered || v.watered === false || !v.accessible || v.fire || v.damaged || !isOpen(game, v)) continue;
+    if (!best || Math.abs(v.floor - near.floor) < Math.abs(best.floor - near.floor)) best = v;
+  }
+  return best;
+}
+
 export function pickVenue(game, a, kinds) {
-  const options = game.venues.filter((v) => (kinds.includes(v.type) || kinds.includes(groupOf(v.type))) && v.powered && v.watered !== false && v.accessible && !v.fire && !v.damaged && isOpen(game, v) && !(v.type === 'restroom' && (v.full || v.overdue)));
+  const open = game.venues.filter((v) => (kinds.includes(v.type) || kinds.includes(groupOf(v.type))) && v.powered && v.watered !== false && v.accessible && !v.fire && !v.damaged && isOpen(game, v) && !(v.type === 'restroom' && (v.full || v.overdue)));
+  const options = open.filter((v) => !soldOut(v));
+  // Everything open in the category has served its daily maximum: that's unmet demand.
+  if (!options.length && open.length) for (const g of new Set(open.map((v) => groupOf(v.type)))) recordShortage(game, g);
   if (!options.length) return null;
   options.sort((p, q) => Math.abs(p.floor - a.floor) - Math.abs(q.floor - a.floor));
   return options[Math.floor(game.rng.next() * Math.min(3, options.length))];
@@ -683,7 +715,7 @@ function finishJob(game, a) {
   if (job) {
     const target = game.entities.get(job.targetId);
     if (target) {
-      if (job.type === 'clean') { target.dirty = false; target.pests = false; target.overdue = false; target.uses = 0; target.full = false; a.cleaned = (a.cleaned || 0) + 1; }
+      if (job.type === 'clean') { target.dirty = false; target.pests = false; target.overdue = false; target.missedNights = 0; target.uses = 0; target.full = false; a.cleaned = (a.cleaned || 0) + 1; }
       else if (job.type === 'maint') { target.maintDue = false; target.lastMaint = game.tick; a.maintained = (a.maintained || 0) + 1; }
       else if (job.type === 'patrol') { target.patrolDue = false; target.unsecured = false; a.patrols = (a.patrols || 0) + 1; if (target.bomb) bombFound(game, target, 'security'); }
       else if (job.type === 'bomb') bombFound(game, target, 'security');

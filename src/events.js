@@ -73,7 +73,7 @@ function tickFires(game) {
       e.fire = false;
       e.damaged = true;
       evictRoom(game, e);
-      e.dirty = false; e.pests = false;
+      e.dirty = false; e.pests = false; e.overdue = false; e.missedNights = 0;
       game.jobs = game.jobs.filter((j) => j.targetId !== e.id);
       game.notify(`The ${ROOMS[e.type].name} on floor ${e.floor} burned out. Inspect it to rebuild.`, 'bad');
       continue;
@@ -175,7 +175,7 @@ function detonate(game, room) {
   for (const e of hit) {
     evacuate(game, e);
     evictRoom(game, e);
-    e.damaged = true; e.bombed = true; e.fire = false; e.dirty = false; e.pests = false;
+    e.damaged = true; e.bombed = true; e.fire = false; e.dirty = false; e.pests = false; e.overdue = false; e.missedNights = 0;
     game.jobs = game.jobs.filter((j) => j.targetId !== e.id);
   }
   // Shock: satisfaction halves across the tower and is held at half for three days.

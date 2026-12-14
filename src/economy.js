@@ -1,8 +1,8 @@
 // Power grid, market demand, leasing, satisfaction, daily accounting and tier progression.
-import { TIER_GIFTS, solarOutput, BALLROOM_BOOST, MEETING_BOOST, MEETING_MIN_OCC, POINTS, MAIL, needsMail, MONTH_DAYS, ROOMS, POWER, TICKS_PER_DAY, RENT_LEVELS, TIERS, SERVICES, MAX_TIER, isShaft, PEDESTRIAN, groupOf, stallsOf, needsWater, needsData, HOUSEKEEPING, needsNightlyClean, SECURITY, needsPatrol, MAINTENANCE, needsMaintenance, RECEPTION, DECOR_RANGE, DECOR_BONUS, PARKING_FEES, utilMult, parkSpacesOf, shuttleLevel, shuttleCutAt } from './config.js';
+import { TIER_GIFTS, solarOutput, BALLROOM_BOOST, MEETING_BOOST, MEETING_MIN_OCC, POINTS, MAIL, needsMail, MONTH_DAYS, ROOMS, POWER, TICKS_PER_DAY, RENT_LEVELS, TIERS, SERVICES, MAX_TIER, isShaft, PEDESTRIAN, groupOf, stallsOf, needsWater, needsData, HOUSEKEEPING, needsNightlyClean, SECURITY, needsPatrol, MAINTENANCE, needsMaintenance, RECEPTION, DECOR_RANGE, DECOR_BONUS, PARKING_FEES, utilMult, parkSpacesOf, shuttleLevel, shuttleCutAt, COMMERCE, COMMERCE_GROUPS, soldOut } from './config.js';
 import { findRoute, speedOf } from './transit.js';
 import { lobbyExtent, cellAt } from './world.js';
-import { spawnTenants, spawnGuests, spawnVisitor, spawnVip, evictRoom, isOpen, planDay, staffCount, metroStation, METRO_SHARE } from './agents.js';
+import { recordShortage, altVenue, spawnTenants, spawnGuests, spawnVisitor, spawnVip, evictRoom, isOpen, planDay, staffCount, metroStation, METRO_SHARE } from './agents.js';
 
 const SHED_ORDER = ['garden', 'commercial', 'parking', 'metro', 'office', 'escalator', 'recycling', 'maintenance', 'housekeeping', 'hotel', 'residential', 'clinic', 'security', 'datacenter', 'lobby'];
 
@@ -192,7 +192,11 @@ export function tickVisitors(game) {
     const pk = game.services?.parking;
     const parkOk = grp === 'restaurant' && pk && game.tier >= 2 ? 0.8 + 0.2 * pk.coverage : 1;
     const tidy = (v.overdue ? 0.5 : 1) * (decorNear(game, v) ? 1.15 : 1) * parkOk;   // dirty venues lose half their trade; decor nearby adds 15%
-    if (game.rng.chance(def.visitRate * curve * game.market.retail * ap * boost * local / metro * tidy)) spawnVisitor(game, v);
+    if (game.rng.chance(def.visitRate * curve * (game.demand?.retail ?? game.market.retail) * ap * boost * local / metro * tidy)) {
+      // Sold out for the day: the shopper tries another in the same category; if all are sold out, demand goes unmet.
+      if (!soldOut(v)) spawnVisitor(game, v);
+      else { const alt = altVenue(game, grp, v); if (alt) spawnVisitor(game, alt); else recordShortage(game, grp); }
+    }
   }
 }
 
@@ -285,7 +289,8 @@ function nightlyHousekeeping(game, hour) {
   }
   if (hour === HOUSEKEEPING.nightEnd) {
     let missed = 0;
-    for (const e of game.entities.values()) if (e.dirty && ROOMS[e.type].kind !== 'hotel' && !e.overdue) { e.overdue = true; missed++; }
+    // Each morning a room is still dirty counts as another missed night; the satisfaction hit grows with it.
+    for (const e of game.entities.values()) if (e.dirty && ROOMS[e.type].kind !== 'hotel') { if (!e.overdue) missed++; e.overdue = true; e.missedNights = (e.missedNights || 0) + 1; }
     if (missed) game.notify(`Housekeeping missed ${missed} room(s) overnight. Each housekeeper cleans up to ${HOUSEKEEPING.perDay} rooms a day; hire more or add a Housekeeping room.`, 'warn');
   }
 }
@@ -373,11 +378,27 @@ export function mailStatus(game) {
   }
   return { cap, need };
 }
+// Which mailroom each unit's box is in: mailrooms (lowest first) fill up in turn with units (lowest first).
+// Units missing from the map have no mailbox.
+export function mailAssignments(game) {
+  const rooms = [], units = [];
+  for (const e of game.entities.values()) {
+    if (e.type === 'mailroom' && !e.damaged && e.powered !== false && e.accessible !== false) rooms.push(e);
+    else if (needsMail(e)) units.push(e);
+  }
+  const byPos = (a, b) => a.floor - b.floor || a.x - b.x;
+  rooms.sort(byPos); units.sort(byPos);
+  const out = new Map();
+  let i = 0;
+  for (const m of rooms) for (let n = MAIL.base + MAIL.perUpgrade * Math.min(5, m.upgrades || 0); n > 0 && i < units.length; n--) out.set(units[i++].id, m.id);
+  return out;
+}
 function updateMail(game) {
-  let { cap } = mailStatus(game);
-  const units = [...game.entities.values()].filter(needsMail).sort((a, b) => a.floor - b.floor || a.x - b.x);
-  for (const e of units) e.mailed = cap-- > 0;
-  for (const e of game.entities.values()) if (!needsMail(e)) delete e.mailed;
+  const served = mailAssignments(game);
+  for (const e of game.entities.values()) {
+    if (needsMail(e)) e.mailed = served.has(e.id);
+    else delete e.mailed;
+  }
 }
 
 function conferenceNear(game, room) {
@@ -439,12 +460,36 @@ function transitIndex(game) {
 const CAUSES = { restroom: 'No restroom available', wait: 'Long elevator waits', stairs: 'Too many stairs', commute: 'Slow commutes', power: 'Power cuts',
   turnedAway: 'Crowded venues', stranded: 'Got stuck / no route', fire: 'Fire scare', pests: 'Pests' };
 
+// Demand for new leases in each sector: the market, scaled by how satisfied that sector's tenants are.
+// Satisfaction 70 is neutral (×1); 95 gives ×1.5, 45 gives ×0.5, 30 or below ×0.2. A sector with no
+// tenants yet takes the market as it is. Retail follows the whole tower's satisfaction.
+export const demandSatFactor = (sat) => (sat == null ? 1 : Math.max(0.2, Math.min(1.6, (sat - 20) / 50)));
+export function computeDemand(game) {
+  const sum = { office: 0, residential: 0, hotel: 0 }, n = { office: 0, residential: 0, hotel: 0 };
+  for (const e of game.entities.values()) {
+    const k = ROOMS[e.type]?.kind;
+    if (!(k in sum) || e.damaged || (k !== 'hotel' && !e.leased)) continue;
+    sum[k] += e.sat ?? 70; n[k]++;
+  }
+  const sat = (k) => (n[k] ? sum[k] / n[k] : null);
+  const m = game.market;
+  game.demand = {
+    residential: m.residential * demandSatFactor(sat('residential')),
+    office: m.office * demandSatFactor(sat('office')),
+    retail: m.retail * demandSatFactor(game.population() > 0 ? game.avgSat : null),
+    hotel: m.hotel * demandSatFactor(sat('hotel')),
+    sat: { residential: sat('residential'), office: sat('office'), retail: game.population() > 0 ? game.avgSat : null, hotel: sat('hotel') },
+  };
+  return game.demand;
+}
+
 export function hourly(game) {
   if (game.venueVersion !== game.routeVersion) refreshVenues(game);
   computeServices(game);
   const hour = Math.floor((game.tick % TICKS_PER_DAY) / 60);
   const r = game.rng;
   const ap = appeal(game);
+  const dm = computeDemand(game);
   updateMail(game);
   if (game.population() > 0 && game.avgSat > POINTS.satAbove) game.points = (game.points || 0) + (game.avgSat > POINTS.satHigh ? 2 : 1);   // skill points for every satisfied hour
   const day = Math.floor(game.tick / TICKS_PER_DAY);
@@ -510,7 +555,10 @@ export function hourly(game) {
       if (!e.powered) { mods -= 25; reasons.push(['No power', 25]); }
       if (e.watered === false) { mods -= 35; reasons.push(['No running water', 35]); }
       if (e.connected === false) { mods -= 35; reasons.push(['No data', 35]); }
-      if (e.overdue && kind !== 'hotel') { mods -= 12; reasons.push(['Not cleaned last night', 12]); }
+      if (e.overdue && kind !== 'hotel') {
+        const n = e.missedNights || 1, p = Math.min(HOUSEKEEPING.missedSatMax, HOUSEKEEPING.missedSat * n);
+        mods -= p; reasons.push([n > 1 ? `Not cleaned for ${n} nights` : 'Not cleaned last night', p]);
+      }
       if (e.unsecured && game.tier >= 2) { mods -= 8; reasons.push(['No security patrol last night', 8]); }
       if (e.maintDue && game.tick - (e.maintDueAt ?? game.tick) > MAINTENANCE.graceDays * TICKS_PER_DAY) { mods -= 10; reasons.push(['Maintenance overdue', 10]); }
       if (kind === 'office' && restroomNear(game, e)) mods += 5;
@@ -520,6 +568,7 @@ export function hourly(game) {
       const pf = parkingFee(game);
       if (pf.sat && (kind === 'office' || kind === 'residential') && game.stalls > 0) { mods -= pf.sat; reasons.push(['Parking fees', pf.sat]); }
       if (!e.accessible) { mods -= 40; reasons.push(['No access', 40]); }
+      for (const g of COMMERCE_GROUPS) if (game.commerce?.[g]?.short) { mods -= COMMERCE.penalty; reasons.push([`Not enough ${COMMERCE.labels[g]}`, COMMERCE.penalty]); }
       if (game.satBonus) mods += game.satBonus;                 // Easy difficulty: a permanent boost
       let target = Math.max(0, Math.min(100, 92 - stress * 1.3 + mods));
       if (game.shockUntil > game.tick) { reasons.push(['Bomb blast: the tower is shaken', Math.round(target * 0.5)]); target *= 0.5; }   // three days at half
@@ -530,7 +579,7 @@ export function hourly(game) {
 
     // Leasing / selling during business hours.
     if (!e.leased && (kind === 'office' || kind === 'residential' || kind === 'datacenter') && hour >= 7 && hour <= 20 && e.accessible && !e.fire && e.watered !== false && e.connected !== false) {
-      const m = kind === 'office' ? game.market.office : kind === 'residential' ? game.market.residential : game.market.office * 0.8;
+      const m = kind === 'office' ? dm.office : kind === 'residential' ? dm.residential : game.market.office * 0.8;
       const p = 0.07 * m * ap * rl.attract * locationFactor(e) * (kind === 'datacenter' ? 0.5 : 1) * (def.sale ? 0.6 : 1);
       if (r.chance(p)) {
         e.leased = true; e.sat = 72; e.unhappy = 0; e.outageMin = 0; firstOccupied(game, e);
@@ -545,7 +594,7 @@ export function hourly(game) {
 
     // Hotel check-ins, 17:00–23:00, handled by the reception desk. Guests pay when they check out.
     if (kind === 'hotel' && !e.leased && receptionFree(game) > 0 && !e.dirty && !e.pests && !e.fire && e.accessible && e.watered !== false && hour >= 17 && hour <= 22 && game.vip?.suiteId !== e.id && !(def.suite && game.vip?.state === 'scheduled')) {
-      if (r.chance(0.3 * game.market.hotel * hotelBoost(game) * ap * rl.attract * locationFactor(e) * (e.powered ? 1 : 0.2))) {
+      if (r.chance(0.3 * dm.hotel * hotelBoost(game) * ap * rl.attract * locationFactor(e) * (e.powered ? 1 : 0.2))) {
         e.leased = true; firstOccupied(game, e);
         game._reception.used++;
         e.nightly = def.rent * rl.mult * (e.sat < 40 ? 0.7 : 1);
@@ -597,6 +646,8 @@ export function parkingDemand(game, now = false) {
     if (def.kind === 'office') {
       if (!e.leased) continue;
       if (now && !((weekday || def.flex) && hour >= 7 && hour < 19)) continue;
+    } else if (def.kind === 'residential' || def.kind === 'hotel') {
+      if (!e.leased) continue;   // occupied homes and booked hotel rooms keep a car parked
     } else if (now && !isOpen(game, e)) continue;
     n += sp;
   }
@@ -619,7 +670,7 @@ export const parkingFee = (game) => PARKING_FEES.find((f) => f.fee === (game.par
 // Fill linked parking stalls with the cars of offices and restaurants in use right now, one car per space;
 // upper decks fill first.
 export function parkCars(game) {
-  // One car per parking space in use right now (offices in working hours, restaurants while open).
+  // One car per parking space in use right now (offices in working hours, restaurants while open, occupied homes and hotel rooms).
   const cars = parkingDemand(game, true);
   // Fees are charged once per car per day: track the most cars parked at any hour today.
   const parked = Math.min(cars, game.stalls || 0);
@@ -712,6 +763,14 @@ export function daily(game) {
       } else game.notify(`Tenant moved out of the ${def.name} on floor ${e.floor}: ${e.reasons?.[0]?.[0]?.toLowerCase() || 'too stressful'}.`, 'bad');
     }
     e.revenueToday = 0;
+    e.servedToday = 0;
+  }
+  // A category stays short (and keeps its satisfaction hit) through the next day if any demand went unmet today.
+  for (const g of COMMERCE_GROUPS) {
+    const s = game.commerce?.[g];
+    if (!s) continue;
+    if (s.short && !s.unmetToday) game.notify(`${COMMERCE.labels[g]} are meeting demand again.`, 'good');
+    s.short = s.unmetToday > 0; s.unmetToday = 0;
   }
 
   // Pests spread to neighbouring hotel rooms overnight.

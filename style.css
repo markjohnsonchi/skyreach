@@ -74,6 +74,19 @@ button.icon:hover, .seg button:hover { color: var(--text); }
   padding: 0 12px; background: var(--panel-solid); border-top: 1px solid var(--line); z-index: 5;
 }
 #bottombar #speed, #bottombar #overlay { flex-shrink: 0; }
+/* Demand gauge: anchored to the bottom, a little taller than the bar so it stands proud of it. */
+#demand { flex-shrink: 0; align-self: flex-end; height: 72px; margin-left: -4px; padding: 5px 8px 4px; display: flex; flex-direction: column; gap: 3px;
+  background: var(--panel-solid); border: 1px solid var(--line); border-bottom: 0; border-radius: 9px 9px 0 0; }
+#demand small { font-size: 8.5px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; line-height: 1; text-align: center; }
+#demand .dm-bars { display: flex; gap: 5px; flex: 1; min-height: 0; }
+#demand .dm-bar { display: flex; flex-direction: column; align-items: center; gap: 2px; width: 26px; cursor: default; }
+#demand .dm-cells { flex: 1; width: 14px; display: flex; flex-direction: column; gap: 1px; }
+#demand .dm-cells i { flex: 1; border-radius: 1px; background: rgba(255,255,255,0.08); }
+#demand .dm-bar span { font-size: 8.5px; font-weight: 600; color: var(--muted); line-height: 1; }
+#demand [data-k="residential"] i.on { background: #e8893f; }
+#demand [data-k="office"] i.on { background: #4f86ea; }
+#demand [data-k="retail"] i.on { background: #2fb57a; }
+#demand [data-k="hotel"] i.on { background: #a874e6; }
 #bottombar #overlay button { height: 34px; padding: 0 12px; font-size: 12.5px; }
 #bottombar #speed button { display: flex; align-items: center; justify-content: center; min-width: 34px; height: 34px; padding: 0 8px; }
 #bottombar #speed svg { display: block; }
