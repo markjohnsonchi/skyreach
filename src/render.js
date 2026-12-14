@@ -1350,18 +1350,18 @@ export class Renderer {
     }
   }
 
-  // People riding escalators: each ride the simulation logged is replayed as a figure gliding along the treads
+  // People riding escalators: rides the simulation logged are replayed as a figure gliding along the treads
   // (up from the escalator's floor to the next, or down), standing still as the steps carry them.
   drawEscalatorRides(view) {
-    const { ctx, game } = this, now = this.anim, DUR = 1.6;
+    const { ctx, game } = this, now = this.anim, DUR = 0.8;
     this.rides ||= [];
     if (game.escRides?.length) {
-      const busy = new Map();
-      for (const r of this.rides) busy.set(r.id, (busy.get(r.id) || 0) + 1);
+      // One rider on screen per escalator stands in for everyone using it: a new ride only starts once the last ends.
+      const busy = new Set(this.rides.filter((r) => now - r.start < DUR).map((r) => r.id));
       for (const r of game.escRides) {
-        if ((busy.get(r.id) || 0) >= 4) continue;   // a packed escalator: four riders on screen at once is plenty
-        busy.set(r.id, (busy.get(r.id) || 0) + 1);
-        this.rides.push({ ...r, start: now + (busy.get(r.id) - 1) * 0.35 });   // stagger riders who stepped on together
+        if (busy.has(r.id)) continue;
+        busy.add(r.id);
+        this.rides.push({ ...r, start: now });
       }
       game.escRides.length = 0;
     }
