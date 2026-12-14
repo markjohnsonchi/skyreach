@@ -1854,6 +1854,41 @@ const COMMERCE_ART = {
     }
   },
 
+  gamblingden(p, W, o) {
+    const k = kit(p);
+    shell(p, W, '#2a0e18', { floor: '#3a0a14', wainscot: false, texture: false });
+    // Diamond-pattern wallpaper and a patterned casino carpet.
+    for (let x = 0; x < W; x += 4) for (let y = 4; y < 22; y += 4) k.P([[x + 2, y], [x + 4, y + 2], [x + 2, y + 4], [x, y + 2]], (x / 4 + y / 4) % 2 ? '#3a1220' : '#311019');
+    for (let x = 0; x < W; x += 3) k.ell(x + 1.5, 24.9, 0.7, 0.35, x % 2 ? '#c9a24a' : '#1f6a5a');
+    // Flashing "SLOTS" sign.
+    k.rr(W / 2 - 11, 3.2, 22, 4.4, 0.6, '#14060c');
+    k.text('SLOTS', W / 2, 5.5, 2.4, o.lit ? '#ffd23f' : '#8a6a2a', '900');
+    if (o.lit) k.glow(W / 2, 5.4, 12, 'rgba(255,210,63,0.25)');
+    // A row of slot machines: lit topper, three reels, a pull handle and a coin tray, each with a stool.
+    const n = Math.max(1, Math.floor((W - 4) / 15)), mw = 11, gap = (W - n * mw) / (n + 1);
+    const tops = ['#ff3ea5', '#38e1ff', '#ffd23f', '#7dff9a'];
+    for (let i = 0; i < n; i++) {
+      const x = gap + i * (mw + gap);
+      k.rr(x, 8.4, mw, 2.6, 1, o.lit ? tops[i % 4] : '#4a3a42');                                       // topper
+      if (o.lit) k.glow(x + mw / 2, 9.6, 6, 'rgba(255,255,255,0.14)');
+      k.rr(x - 0.2, 10.8, mw + 0.4, 13.7, 0.8, k.lg(x, 0, x + mw, 0, [[0, '#7a7f8a'], [0.5, '#d8dde4'], [1, '#6a6f78']]));   // chrome cabinet
+      k.F(x + 0.8, 11.6, mw - 1.6, 4.6, '#1a0a12');
+      for (let r = 0; r < 3; r++) {                                                                      // reels
+        const rx = x + 1.3 + r * 2.9;
+        k.F(rx, 12, 2.5, 3.8, '#fff8e6');
+        const sym = (i * 3 + r) % 4;
+        if (sym === 0) { k.ell(rx + 0.8, 14.3, 0.55, 0.55, '#d6243a'); k.ell(rx + 1.7, 14.4, 0.55, 0.55, '#d6243a'); k.ln([[rx + 0.8, 13.8], [rx + 1.4, 12.8], [rx + 1.7, 13.9]], '#2f8a3a', 0.18); }
+        else if (sym === 1) k.text('7', rx + 1.25, 14, 2.4, '#d6243a', '900');
+        else if (sym === 2) { k.F(rx + 0.3, 13.4, 1.9, 1.2, '#1a1a1a'); k.text('BAR', rx + 1.25, 14, 0.6, '#fff8e6', '800'); }
+        else { k.P([[rx + 1.25, 12.6], [rx + 2.1, 14], [rx + 1.25, 15.4], [rx + 0.4, 14]], '#38a0e8'); }
+      }
+      k.F(x + 0.8, 13.7, mw - 1.6, 0.18, 'rgba(214,36,58,0.7)');                                        // pay line
+      k.F(x + 0.8, 16.8, mw - 1.6, 1.4, '#2a1420'); k.F(x + 1.2, 17.1, 2, 0.8, '#ffd23f'); k.F(x + 3.6, 17.1, 2, 0.8, '#d6243a');   // buttons
+      k.F(x + 1.6, 21.2, mw - 3.2, 1.5, '#2a2d33'); k.ell(x + mw / 2, 21.6, 1.2, 0.35, '#c9a24a');          // coin tray
+      k.F(x + mw + 0.2, 12.4, 0.5, 5, '#c8ccd2'); k.ell(x + mw + 0.45, 12.2, 0.8, 0.8, '#d6243a');           // pull handle
+    }
+  },
+
   juicebar(p, W, o) {
     const k = kit(p), rnd = o.rnd;
     shell(p, W, '#e6f5d8', { floor: '#2f6f3a', wainscot: false, texture: false });

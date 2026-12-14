@@ -21,6 +21,8 @@ export const BIG_FIRE = { sat: 10, shockDays: 2 };
 // Negative funds must be fixed within GRACE_DAYS or the city takes the tower over (game over).
 export const TAX = { rate: 0.005, everyDays: 90, fromTier: 2 };
 export const GRACE_DAYS = 2;
+// Gambling dens with no Security Office in the tower: every unit feels less safe.
+export const DEN_CRIME_SAT = 5;
 // OTA (online travel agency) marketing, switched on at the Reception: +10% hotel demand for $100 a day.
 export const OTA = { costPerDay: 100, boost: 0.1 };
 // Cynthia, Economic Development Board: one growth challenge offered on January 10th of year one.
@@ -193,8 +195,10 @@ export const ROOMS = {
                  desc: 'Two guests a night. The workhorse of hotel income, and a big morning elevator load.' },
   suite:       { name: 'Hotel Suite', cat: 'Hotel', w: 10, cost: 45000, tier: 3, kind: 'hotel', suite: true, occupants: 3, rent: 400, power: 3, color: '#a77fd0',
                  desc: 'Luxury suite. VIP critics stay here. Needed for Tier 4.' },
+  gamblingden: { name: 'Gambling Den', cat: 'Hotel', w: 8, cost: 90000, tier: 1, unlock: 'gamblingden', patrol: true, kind: 'commercial', spend: 45, capacity: 8, open: [12, 24], visitRate: 0.05, upkeep: 350, power: 5, color: '#b0203a',
+                 desc: 'A row of slot machines under a flashing sign. Big takings and +10% hotel demand, but a little more crime: it needs a nightly security patrol, and without a Security Office the whole tower feels less safe. Unlocked by Cynthia.' },
   ballroom:    { name: 'Ballroom', cat: 'Hotel', w: 20, floors: 2, cost: 250000, tier: 2, kind: 'ballroom', upkeep: 500, power: 6, color: '#d8b46a',
-                 desc: 'Double-height ballroom (2 floors) for weddings, galas and conferences. Each ballroom raises hotel demand by 5%.' },
+                 desc: 'Double-height ballroom (2 floors) for weddings, galas and conferences. Booked for evening events on some days (more often when hotel demand is high), paying 3× its upkeep on weekdays and 6× on weekends. Each ballroom also raises hotel demand by 5%.' },
   meeting:     { name: 'Meeting Room', cat: 'Hotel', w: 8, cost: 50000, tier: 2, kind: 'meeting', rent: 500, upkeep: 150, power: 2, color: '#b7c4d6',
                  desc: 'Bookable hotel meeting room. It is booked, and pays $500 rent, on any day after a night when the hotel was at least 50% occupied; then it is set up classroom-style from 09:00 to 17:00. Otherwise it stands empty. Each meeting room raises hotel demand by 2%.' },
   // Food & drink: six café styles. `group` is what visitors look for; `variantOf` folds them under one palette entry.
@@ -325,7 +329,7 @@ export const hasSkill = (game, id) => !!game?.skills?.[id];
 export const cleansPerDay = (game) => HOUSEKEEPING.perDay + (hasSkill(game, 'speedqueen') ? 1 : 0);
 export const patrolsPerNight = (game) => SECURITY.perNight + (hasSkill(game, 'netcams') ? 1 : 0);
 export const CARPOOL_CUT = 0.1;
-export const needsPatrol = (e) => !!e.leased && ['office', 'residential', 'datacenter', 'hotel'].includes(ROOMS[e.type]?.kind);
+export const needsPatrol = (e) => !!ROOMS[e.type]?.patrol || (!!e.leased && ['office', 'residential', 'datacenter', 'hotel'].includes(ROOMS[e.type]?.kind));
 
 // Utility upgrades: up to four, each costing 50% of the room's original price for +50% of its original capacity.
 // Rooms the inspector can flip (mirror left-to-right): restrooms, mailrooms, recycling, housekeeping and all utilities.

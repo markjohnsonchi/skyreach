@@ -912,6 +912,27 @@ export class Renderer {
           ctx.fillStyle = Math.floor(T * 5) % 3 === 0 ? '#ffd36b' : '#3a3220'; ctx.fillRect(x + 25, y + 16, 1, 1);
         }
         break;
+      case 'ballroom': {
+        // An event in progress: guests in evening wear dancing and mingling across the floor.
+        if (!e.inUse || this.cam.zoom * H < 14) break;
+        const T = this.anim, floorY = y + hh - 2, n = Math.max(6, Math.floor(w / 9));
+        for (let i = 0; i < n; i++) {
+          const seed = e.id * 31 + i * 17, sway = Math.sin(T * 2.2 + i * 1.7) * 1.4;
+          const px = x + 6 + ((i + 0.5) / n) * (w - 12) + sway;
+          drawPerson(ctx, px, floorY - Math.abs(Math.sin(T * 3 + i)) * 0.6, ['guest', 'vip', 'resident', 'visitor'][seed % 4], seed, 0, Math.floor(T * 2 + i) % 2);
+        }
+        break;
+      }
+      case 'gamblingden': {
+        // Chasing bulbs around each machine's topper while the den is open.
+        if (!isOpenNow(game, def) || e.powered === false) break;
+        const n = Math.max(1, Math.floor((w - 4) / 15)), mw = 11, gap = (w - n * mw) / (n + 1), T = this.anim;
+        for (let i = 0; i < n; i++) {
+          const mx = x + gap + i * (mw + gap);
+          for (let b = 0; b < 6; b++) { ctx.fillStyle = (Math.floor(T * 8) + b + i) % 3 === 0 ? '#fff6c8' : 'rgba(255,214,120,0.35)'; ctx.fillRect(mx + 0.6 + b * 1.8, y + 8.1, 0.7, 0.7); }
+        }
+        break;
+      }
       case 'countrybar': {
         // The mechanical bull: bucks and spins while the bar is open, with a rider hanging on when there are customers.
         const T = this.anim, open = isOpenNow(game, def) && e.powered !== false && !e.fire;

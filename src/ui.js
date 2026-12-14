@@ -2,7 +2,7 @@
 const MONTH_NAMES_FULL = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 import { OTA, CHALLENGE, LOANS, loanQuote, loanAmounts, loanTerms, TAX, GRACE_DAYS, SKILLS, hasSkill, cleansPerDay, patrolsPerNight, dailyCapOf, solarOutput, BIFACIAL, landStep, CLOCK_TPS, FLIPPABLE, SKY_LOBBY_FLOORS, isSkyLobbyFloor, TIER2_CATEGORIES, TIER_GIFTS, DIFFICULTY, MAIL, MONTH_DAYS, ROOMS, CATEGORIES, TIERS, RENT_LEVELS, SPEEDS, POWER, MAX_CARS, SKY_LOBBY_EVERY, SERVICES, MAX_TIER, MAX_SPEED_LV, SPEED_UPGRADE_RATE, ROUTING, LAND, PARKING_FEES, UTILITY_UPGRADE, utilMult, utilLevel, shuttleLevel, shuttleCutAt, EXTEND_COST, HOUSEKEEPING, needsNightlyClean, SECURITY, needsPatrol, MAINTENANCE, needsMaintenance, RECEPTION, DECOR_RANGE, DECOR_BONUS, isShaft, stallsOf } from './config.js';
 import { SCENARIOS } from './scenarios.js';
-import { MAYOR_GIFTS, mayorGiftDue, payMayorGift, challengeProgress, acceptChallenge, declineChallenge, takeLoan, payOffLoan, taxEstimate, tierProgress, solarExposed, decorNear, receptionStatus, mailStatus, mailAssignments, hotelBoost } from './economy.js';
+import { BALLROOM, ballroomBookingChance, MAYOR_GIFTS, mayorGiftDue, payMayorGift, challengeProgress, acceptChallenge, declineChallenge, takeLoan, payOffLoan, taxEstimate, tierProgress, solarExposed, decorNear, receptionStatus, mailStatus, mailAssignments, hotelBoost } from './economy.js';
 import { randomTowerName } from './game.js';
 import { THEMES, paintThemePreview } from './themes.js';
 
@@ -138,6 +138,7 @@ export class UI {
         + (k === 'hotel' && d.hotelBar ? '\nHotel Bar: +10%' : '')
         + (k === 'hotel' && d.hotelRestroom ? '\nRestrooms: +5%' : '')
         + (k === 'hotel' && d.ota ? '\nOTA Marketing Campaign: +10%' : '')
+        + (k === 'hotel' && d.den ? '\nGambling Den: +10%' : '')
         + (k === 'hotel' && d.hotelDraws ? `\n${d.hotelDraws.map(([l, ok]) => `${ok ? '✓' : '✗'} ${l}`).join('\n')}` : '');
       if (this.demandLevels[k] === lv) continue;
       this.demandLevels[k] = lv;
@@ -259,9 +260,10 @@ export class UI {
     // Ordered by tier (Tier 1 on the left), keeping the catalogue order within a tier.
     for (const [k, d] of Object.entries(ROOMS).sort(([, a], [, b]) => a.tier - b.tier)) {
       if (d.cat !== this.openCat || d.variantOf || d.hidden) continue;
-      const locked = d.tier > g.tier;
+      const gated = d.unlock && !g.unlocks?.[d.unlock];
+      const locked = d.tier > g.tier || gated;
       const styles = d.group ? Object.values(ROOMS).filter((r) => r.group === d.group).length : 0;
-      const cost = locked ? `Tier ${d.tier}` : styles ? `${styles} styles` : k === 'ramp' && [...g.entities.values()].some((e) => e.type === 'ramp') ? money(d.cost / 2) : d.drag === 'h' ? `${money(d.cost)}/${d.step ? 'stall' : 'u'}` : money(d.cost);
+      const cost = gated ? 'Locked' : locked ? `Tier ${d.tier}` : styles ? `${styles} styles` : k === 'ramp' && [...g.entities.values()].some((e) => e.type === 'ramp') ? money(d.cost / 2) : d.drag === 'h' ? `${money(d.cost)}/${d.step ? 'stall' : 'u'}` : money(d.cost);
       html += `<button class="tool room-tile ${locked ? 'locked' : ''}" data-t="${k}" title="${esc(d.groupName ? d.groupName : d.desc)}">
         <canvas width="200" height="120" data-tile="${k}"></canvas><span class="nm">${d.groupName || d.name}</span><span class="cost">${cost}</span></button>`;
     }
@@ -499,6 +501,13 @@ export class UI {
     else if (leasable) html += `<div class="kv"><span>${k === 'hotel' ? 'Nightly rate' : 'Rent'}</span><b data-i="rent"></b></div>`;
     if (leasable && k !== 'hotel') html += `<h5>Pricing</h5><div class="seg" data-i="rentseg">${RENT_LEVELS.map((r, i) => `<button data-r="${i}">${r.name}</button>`).join('')}</div>`;
     if (k === 'hotel') html += `<div class="sub" style="margin-top:6px">Nightly rates for every ${esc(def.name)} are set at the Hotel Reception.</div>`;
+    if (k === 'ballroom') {
+      const day = Math.floor(this.game.tick / 1440), booked = e.bookedDay === day;
+      html += `<div class="kv"><span>Tonight</span><b style="color:${booked ? 'var(--good)' : 'var(--muted)'}">${booked ? 'Booked: event 17:00–23:00' : 'No booking'}</b></div>
+        <div class="kv"><span>Booking fee</span><b>${money(def.upkeep * BALLROOM.weekdayMult)} weekdays · ${money(def.upkeep * BALLROOM.weekendMult)} weekends</b></div>
+        <div class="kv"><span>Chance of a booking</span><b>${Math.round(ballroomBookingChance(this.game, false) * 100)}% a weekday · ${Math.round(ballroomBookingChance(this.game, true) * 100)}% a weekend day</b></div>
+        <div class="sub" style="margin-top:4px">Bookings follow hospitality demand. Checked each morning at 8:00.</div>`;
+    }
     if (k === 'reception') {
       // Nightly rates by room type: Low draws more guests (and happier ones), High earns more per night but fills slower.
       const types = Object.entries(ROOMS).filter(([, d]) => d.kind === 'hotel');
@@ -1315,9 +1324,9 @@ export class UI {
     const g = this.game;
     const L = g.ledger || { month: 0, cur: {}, prev: [] };
     const cols = [L.cur, L.prev[0]?.byCat, L.prev[1]?.byCat];
-    const label = { rent: 'Rent', hotel: 'Hotel nights', condo: 'Condo sales', sales: 'Shop, café & restaurant sales', parking: 'Parking fees', export: 'Solar export', grants: 'Grants', salvage: 'Demolition refunds', cheat: 'Developer commands', marketing: 'Marketing', taxes: 'Property taxes', loan: 'Loans received', loanpay: 'Loan repayments',
+    const label = { rent: 'Rent', hotel: 'Hotel nights', condo: 'Condo sales', sales: 'Shop, café & restaurant sales', parking: 'Parking fees', export: 'Solar export', grants: 'Grants', salvage: 'Demolition refunds', cheat: 'Developer commands', events: 'Ballroom events', marketing: 'Marketing', taxes: 'Property taxes', loan: 'Loans received', loanpay: 'Loan repayments',
       construction: 'Construction', upkeep: 'Upkeep & staff', power: 'Electricity', contractors: 'Contractors', penalties: 'SLA penalties', buyback: 'Condo buybacks' };
-    const REV = ['rent', 'hotel', 'condo', 'sales', 'parking', 'export', 'grants', 'salvage', 'loan'];
+    const REV = ['rent', 'hotel', 'condo', 'sales', 'events', 'parking', 'export', 'grants', 'salvage', 'loan'];
     const EXP = ['construction', 'upkeep', 'power', 'contractors', 'penalties', 'buyback', 'marketing', 'taxes', 'loanpay'];
     // Any other category: classify by sign over the three months.
     for (const c of new Set(cols.flatMap((m) => Object.keys(m || {})))) {
@@ -1707,8 +1716,17 @@ export class UI {
   showMayorGift(id) {
     const g = this.game, gift = MAYOR_GIFTS[id];
     if (!gift) return;
-    if (payMayorGift(g, id)) this.toast({ msg: `+${money(gift.cash)} ${gift.who === 'cynthia' ? 'from Cynthia' : "wired from the Mayor's office"}.`, tone: 'good' });
+    if (payMayorGift(g, id)) {
+      if (gift.cash) this.toast({ msg: `+${money(gift.cash)} ${gift.who === 'cynthia' ? 'from Cynthia' : "wired from the Mayor's office"}.`, tone: 'good' });
+      if (gift.unlock) { this.toast({ msg: `New in the Hotel menu: ${ROOMS[gift.unlock].name}.`, tone: 'good' }); this.buildPalette(); this.renderCategory?.(); }
+    }
     const say = {
+      casino: [`<p>Cha-ching! Have I got a money-making idea for you.</p>
+            <p>My friends on the city council just passed an ordinance to allow a couple of slot machines in our city. I've convinced them we can compete with Vegas if we play our cards right… get it?</p>
+            <p>Well, I've unlocked a new room in your <b>Hotel</b> menu if you're interested: the <b>Gambling Den</b>. It may increase crime just a little, but nothing your security can't handle… right?</p>`, "I'm all in"],
+      ballroom: [`<p>Well, isn't that fancy!</p>
+            <p>Your new Ballroom is the talk of the town, and we want to hold our next <b>State of the City</b> there. My assistant is wiring the deposit now: <b>${money(gift.cash)}</b>.</p>
+            <p class="mayor-signoff">Save me a seat up front!</p>`, "We'd be honored"],
       meetup: [`<p>Hey there! I completely forgot to book a space for today's <b>Women on the Move</b> meeting, so I told everyone you'd be fine with us meeting in your lobby for drinks and light snacks at 2pm.</p>
             <p>I knew you wouldn't mind! Here's a little something for your trouble, and an advance for next time: <b>${money(gift.cash)}</b>.</p>`, 'Happy to help'],
       tif: [`<p>That hotel is looking rather sharp!</p>

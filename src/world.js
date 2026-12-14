@@ -141,6 +141,7 @@ export function checkPlacement(game, type, floor, x, w, top = floor) {
   if (def.hidden) return fail(`${def.name} is no longer available`);
   if (def.step && w % def.step) return fail(`Size must be whole stalls (${def.step} units each)`);
   if (def.tier > game.tier) return fail(`Unlocks at Tier ${def.tier}`);
+  if (def.unlock && !game.unlocks?.[def.unlock]) return fail(`${def.name} is locked`);
   if (def.requires && ![...game.entities.values()].some((e) => e.type === def.requires && !e.damaged)) return fail(`Needs a ${ROOMS[def.requires].name} first`);
   const t = TIERS[game.tier];
   if (hi > t.maxFloor) return fail(`Tier ${game.tier} height limit is floor ${t.maxFloor}`);

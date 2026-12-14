@@ -4,10 +4,10 @@ import { buildDemo } from '../src/demo.js';
 import { towerValue, place, checkPlacement, demolishRefund, demolish, demolishTile, canDemolish, entityAt, expandLot, cellAt, checkShrink, shrinkShaft } from '../src/world.js';
 import { findRoute, speedOf } from '../src/transit.js';
 import { serialize, deserialize } from '../src/save.js';
-import { satPointsPerHour, loanQuote, SKILLS, cleansPerDay, patrolsPerNight, dailyCapOf, solarOutput, POWER, LAND, FLIPPABLE, telecomRackCount, TICKS_PER_DAY, ROOMS, TIERS, UTILITY_UPGRADE, shuttleCutAt } from '../src/config.js';
+import { needsPatrol, satPointsPerHour, loanQuote, SKILLS, cleansPerDay, patrolsPerNight, dailyCapOf, solarOutput, POWER, LAND, FLIPPABLE, telecomRackCount, TICKS_PER_DAY, ROOMS, TIERS, UTILITY_UPGRADE, shuttleCutAt } from '../src/config.js';
 import { ignite, startBombThreat, respondToThreat, disasterGap, BOMB } from '../src/events.js';
 import { pickVenue, ridesMetro, metroStation, sendTo, staffCount, hireStaff, dismissStaff, useRestroom, spawnTenants, planDay, spawnGuests, CHECKIN_TICKS, PREARRIVAL } from '../src/agents.js';
-import { mayorGiftDue, payMayorGift, challengeProgress, acceptChallenge, declineChallenge, takeLoan, payOffLoan, taxEstimate, checkSolvency, parkingDemand, streetDemand, computeDemand, demandSatFactor, daily, tickPower, computeServices, refreshVenues, parkCars, decorNear, hourly, mailStatus, mailAssignments, tierProgress, checkTier, firstOccupied, hotelBoost } from '../src/economy.js';
+import { ballroomBookingChance, denCrime, mayorGiftDue, payMayorGift, challengeProgress, acceptChallenge, declineChallenge, takeLoan, payOffLoan, taxEstimate, checkSolvency, parkingDemand, streetDemand, computeDemand, demandSatFactor, daily, tickPower, computeServices, refreshVenues, parkCars, decorNear, hourly, mailStatus, mailAssignments, tierProgress, checkTier, firstOccupied, hotelBoost } from '../src/economy.js';
 
 const log = globalThis.print || console.log;
 let failures = 0;
@@ -1787,8 +1787,9 @@ test('the Mayor wires $50,000 at 50 hotel rooms and again at 30 offices (once ea
   assert(mayorGiftDue(g) === 'tif', 'the Mayor has something to say');
   const m = g.money;
   assert(payMayorGift(g, 'tif') && g.money === m + 50000, 'the $50,000 arrives with his message');
-  assert(!payMayorGift(g, 'tif') && g.money === m + 50000 && !mayorGiftDue(g), 'only once');
+  assert(!payMayorGift(g, 'tif') && g.money === m + 50000 && mayorGiftDue(g) !== 'tif', 'only once');
   for (let f = 4; f <= 8; f++) for (let x = 0; x + 9 <= 63; x += 9) place(g, 'office', f, x, 9, f, { free: true });
+  payMayorGift(g, 'casino');   // Cynthia's slot-machine news came due at 40 hotel rooms
   hourly(g);
   assert(mayorGiftDue(g) === 'safety', 'thirty offices: the community-safety cut');
   const m2 = g.money;
@@ -1798,6 +1799,57 @@ test('the Mayor wires $50,000 at 50 hotel rooms and again at 30 offices (once ea
   assert(mayorGiftDue(g) === 'meetup', 'sixty hotel rooms: Cynthia borrows the lobby');
   const m3 = g.money;
   assert(payMayorGift(g, 'meetup') && g.money === m3 + 10000, 'and leaves $10,000');
+  assert(place(g, 'ballroom', 11, 0, 20, 12, { free: true }), 'a ballroom');
+  hourly(g);
+  assert(mayorGiftDue(g) === 'ballroom', 'the Mayor books the ballroom');
+  const m4 = g.money;
+  assert(payMayorGift(g, 'ballroom') && g.money === m4 + 25000, 'with a $25,000 deposit');
+});
+
+test("the Gambling Den: locked until Cynthia's message at 40 hotel rooms; needs patrols; crime without security", () => {
+  const g = new Game('sandbox', 131);
+  place(g, 'lobby', 0, 0, 100);
+  utilities(g, 76);
+  assert(!checkPlacement(g, 'gamblingden', 1, 0, 8).ok, 'locked at first');
+  for (let f = 1; f <= 2; f++) for (let x = 0; x + 4 <= 80; x += 4) place(g, 'hotel', f, x, 4, f, { free: true });
+  hourly(g);
+  assert(mayorGiftDue(g) === 'casino', 'forty hotel rooms: Cynthia has an idea');
+  assert(!checkPlacement(g, 'gamblingden', 3, 0, 8).ok, 'still locked until her message appears');
+  payMayorGift(g, 'casino');
+  assert(g.unlocks.gamblingden && checkPlacement(g, 'gamblingden', 3, 0, 8).ok, 'unlocked');
+  const den = place(g, 'gamblingden', 3, 0, 8);
+  assert(needsPatrol(den), 'needs a nightly patrol');
+  g.otaCampaign = false; const dmDen = computeDemand(g).hotel; g.entities.delete(den.id); const dmNo = computeDemand(g).hotel; g.entities.set(den.id, den);
+  assert(dmNo > 0 && Math.abs(dmDen - dmNo * 1.1) < 1e-9, `+10% hotel demand (${dmNo} → ${dmDen})`);
+  const o = place(g, 'office', 3, 8, 9); o.leased = true; spawnTenants(g, o);
+  refreshVenues(g);
+  assert(denCrime(g) === 5, 'no Security Office: crime costs every unit 5 satisfaction');
+  assert(place(g, 'security', 3, 17, 12), 'security office built'); refreshVenues(g);
+  assert(denCrime(g) === 0, 'security handles it');
+});
+
+test('ballrooms: booked on some days by hospitality demand; 3x upkeep on weekdays, 6x on weekends', () => {
+  const g = new Game('sandbox', 133);
+  g.tier = 2;
+  place(g, 'lobby', 0, 0, 60);
+  utilities(g, 36);
+  const b = place(g, 'ballroom', 1, 0, 20, 2, { free: true });
+  assert(b, 'ballroom');
+  // Draws for hospitality demand (a café, an office, a restaurant) and stairs so the ballroom is reachable.
+  assert(place(g, 'cafe', 1, 20, 10) && place(g, 'office', 1, 30, 9) && place(g, 'restaurant', 1, 39, 12) && place(g, 'stairs', 0, 51, 4) && place(g, 'floorpanel', 1, 51, 6, 1, { free: true }), 'the rest of the floor');
+  let wk = 0, we = 0, wkDays = 0, weDays = 0, earned = 0;
+  for (let d = 0; d < 70; d++) {
+    for (let i = 0; i < TICKS_PER_DAY; i++) {
+      const before = g.ledger.cur.events || 0;
+      g.step();
+      const got = (g.ledger.cur.events || 0) - before;
+      if (got > 0) { earned++; const weekend = Math.floor((g.tick - 1) / TICKS_PER_DAY) % 7 >= 5; if (weekend) { we++; assert(got === 3000, `weekend booking pays 6x ($${got})`); } else { wk++; assert(got === 1500, `weekday booking pays 3x ($${got})`); } }
+      if (g.minuteOfDay === 19 * 60 && b.bookedDay === Math.floor(g.tick / TICKS_PER_DAY)) assert(b.inUse, 'in use at 19:00 when booked');
+    }
+    if (d % 7 >= 5) weDays++; else wkDays++;
+  }
+  assert(earned > 5 && earned < 70, `booked on some days, not every day (${earned}/70)`);
+  assert(ballroomBookingChance(g, false) > ballroomBookingChance({ demand: { hotel: 0.2 } }, false), 'more bookings with higher demand');
 });
 
 log(failures ?`\n${failures} test(s) failed` : '\nall tests passed');

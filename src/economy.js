@@ -1,5 +1,5 @@
 // Power grid, market demand, leasing, satisfaction, daily accounting and tier progression.
-import { TIER_GIFTS, solarOutput, BALLROOM_BOOST, MEETING_BOOST, MEETING_MIN_OCC, POINTS, MAIL, needsMail, MONTH_DAYS, ROOMS, POWER, TICKS_PER_DAY, RENT_LEVELS, TIERS, SERVICES, MAX_TIER, isShaft, PEDESTRIAN, groupOf, stallsOf, needsWater, needsData, HOUSEKEEPING, needsNightlyClean, SECURITY, needsPatrol, MAINTENANCE, needsMaintenance, RECEPTION, DECOR_RANGE, DECOR_BONUS, PARKING_FEES, utilMult, parkSpacesOf, shuttleLevel, shuttleCutAt, COMMERCE, COMMERCE_GROUPS, soldOut, STREET, streetWeight, HOTEL_DRAWS, cleansPerDay, patrolsPerNight, hasSkill, CARPOOL_CUT, TAX, GRACE_DAYS, LOANS, loanQuote, loanAmounts, loanTerms, satPointsPerHour, CHALLENGE, BIG_FIRE, OTA } from './config.js';
+import { TIER_GIFTS, solarOutput, BALLROOM_BOOST, MEETING_BOOST, MEETING_MIN_OCC, POINTS, MAIL, needsMail, MONTH_DAYS, ROOMS, POWER, TICKS_PER_DAY, RENT_LEVELS, TIERS, SERVICES, MAX_TIER, isShaft, PEDESTRIAN, groupOf, stallsOf, needsWater, needsData, HOUSEKEEPING, needsNightlyClean, SECURITY, needsPatrol, MAINTENANCE, needsMaintenance, RECEPTION, DECOR_RANGE, DECOR_BONUS, PARKING_FEES, utilMult, parkSpacesOf, shuttleLevel, shuttleCutAt, COMMERCE, COMMERCE_GROUPS, soldOut, STREET, streetWeight, HOTEL_DRAWS, cleansPerDay, patrolsPerNight, hasSkill, CARPOOL_CUT, TAX, GRACE_DAYS, LOANS, loanQuote, loanAmounts, loanTerms, satPointsPerHour, CHALLENGE, BIG_FIRE, OTA, DEN_CRIME_SAT } from './config.js';
 import { findRoute, speedOf } from './transit.js';
 import { lobbyExtent, cellAt, towerValue } from './world.js';
 import { groupUnlocked, recordShortage, altVenue, spawnTenants, spawnGuests, spawnVisitor, spawnVip, evictRoom, isOpen, planDay, staffCount, metroStation, METRO_SHARE } from './agents.js';
@@ -449,6 +449,14 @@ export function hotelOccupancy(game) {
 // Meeting rooms are booked on day `day` only if the previous night's hotel occupancy reached 50%.
 export const meetingDemand = (game, day) => game.hotelNight?.day === day - 1 && game.hotelNight.frac >= MEETING_MIN_OCC;
 
+// Ballroom events: the chance of a booking each morning follows hospitality demand (a full gauge, 2.0, gives the
+// top chance), with weekends busier.
+export const BALLROOM = { weekdayMult: 3, weekendMult: 6, open: [17, 23], minChance: 0.05, maxChance: 0.6, weekendBoost: 1.4 };
+export function ballroomBookingChance(game, weekend) {
+  const d = Math.max(0, Math.min(1, (game.demand?.hotel ?? 0) / 2));
+  return Math.min(0.9, (BALLROOM.minChance + (BALLROOM.maxChance - BALLROOM.minChance) * d) * (weekend ? BALLROOM.weekendBoost : 1));
+}
+
 // Each ballroom in the tower raises hotel demand by 5%, each meeting room by 2%.
 export const hotelBoost = (game) => 1 + BALLROOM_BOOST * (game.counts?.ballroom || 0) + MEETING_BOOST * (game.counts?.meeting || 0);
 
@@ -493,6 +501,7 @@ const CAUSES = { restroom: 'No restroom available', wait: 'Long elevator waits',
 // Satisfaction 70 is neutral (×1); 95 gives ×1.5, 45 gives ×0.5, 30 or below ×0.2. A sector with no
 // tenants yet takes the market as it is. Retail follows the whole tower's satisfaction.
 export const HOTEL_BAR_BOOST = 0.1;          // a Hotel Bar lifts hospitality demand (and so hotel check-ins) by 10%
+export const DEN_HOTEL_BOOST = 0.1;          // a Gambling Den draws hotel guests: +10% hospitality demand
 export const RESTROOM_HOTEL_BOOST = 0.05;    // public restrooms in the tower lift hospitality demand by 5%
 export const DEMAND_TIER1_BOOST = 2 / 8;   // one segment of the demand gauge
 export const demandSatFactor = (sat) => (sat == null ? 1 : Math.max(0.2, Math.min(1.6, (sat - 20) / 50)));
@@ -531,8 +540,8 @@ export function computeDemand(game) {
     residential: cut * m.residential * demandSatFactor(sat('residential')),
     office: cut * m.office * demandSatFactor(sat('office')),
     retail: cut * m.retail * demandSatFactor(game.population() > 0 ? game.avgSat : null),
-    hotel: cut * (eighths / 8) * 2 * Math.min(1, demandSatFactor(hotelSat)) * (built.type.has('hotelbar') ? 1 + HOTEL_BAR_BOOST : 1) * (built.type.has('restroom') ? 1 + RESTROOM_HOTEL_BOOST : 1) * (game.otaCampaign ? 1 + OTA.boost : 1),
-    ota: !!game.otaCampaign,
+    hotel: cut * (eighths / 8) * 2 * Math.min(1, demandSatFactor(hotelSat)) * (built.type.has('hotelbar') ? 1 + HOTEL_BAR_BOOST : 1) * (built.type.has('restroom') ? 1 + RESTROOM_HOTEL_BOOST : 1) * (game.otaCampaign ? 1 + OTA.boost : 1) * (built.type.has('gamblingden') ? 1 + DEN_HOTEL_BOOST : 1),
+    ota: !!game.otaCampaign, den: built.type.has('gamblingden'),
     hotelBar: built.type.has('hotelbar'), hotelRestroom: built.type.has('restroom'),
     hotelDraws: draws, hotelEighths: eighths,
     sat: { residential: sat('residential'), office: sat('office'), retail: game.population() > 0 ? game.avgSat : null, hotel: sat('hotel') },
@@ -580,6 +589,9 @@ export function taxEstimate(game) {
   return { day: (Math.floor(day / TAX.everyDays) + 1) * TAX.everyDays, amount: Math.round(towerValue(game) * TAX.rate) };
 }
 
+// Gambling dens bring a little crime: with no Security Office in the tower, every unit feels it.
+export const denCrime = (game) => (game.counts?.gamblingden && !game.counts.security ? DEN_CRIME_SAT : 0);
+
 // ---------- Cynthia's growth challenge ----------
 const countKind = (game, kind) => { let n = 0; for (const e of game.entities.values()) if (!e.damaged && ROOMS[e.type]?.kind === kind) n++; return n; };
 export function challengeProgress(game) {
@@ -604,6 +616,8 @@ export const MAYOR_GIFTS = {
   tif: { kind: 'hotel', count: 50, cash: 50000 },
   safety: { kind: 'office', count: 30, cash: 50000 },
   meetup: { kind: 'hotel', count: 60, cash: 10000, who: 'cynthia' },   // Cynthia borrows the lobby for a meeting
+  ballroom: { kind: 'ballroom', count: 1, cash: 25000 },                // the State of the City deposit
+  casino: { kind: 'hotel', count: 40, cash: 0, who: 'cynthia', unlock: 'gamblingden' },   // slot machines approved: the Gambling Den
 };
 export const MAYOR_TIF = MAYOR_GIFTS.tif;
 function tickMayorGifts(game) {
@@ -616,7 +630,9 @@ export const mayorGiftDue = (game) => Object.keys(MAYOR_GIFTS).find((id) => game
 export function payMayorGift(game, id) {
   if (game.mayorGifts?.[id] !== 'due') return false;
   game.mayorGifts[id] = 'paid';
-  game.earn('grants', MAYOR_GIFTS[id].cash);
+  const gift = MAYOR_GIFTS[id];
+  if (gift.cash) game.earn('grants', gift.cash);
+  if (gift.unlock) (game.unlocks ||= {})[gift.unlock] = true;
   return true;
 }
 export const payMayorTif = (game) => { tickMayorGifts(game); return payMayorGift(game, 'tif'); };
@@ -706,6 +722,21 @@ export function hourly(game) {
       continue;
     }
 
+    // Ballrooms: booked for an evening event on some days, more often when hospitality demand is high (and on
+    // weekends). A booking pays 3× the ballroom's daily upkeep on weekdays and 6× on weekends; in use 17:00–23:00.
+    if (kind === 'ballroom') {
+      if (hour === 8 && e.bookedDay !== day && e.powered !== false && e.accessible !== false && !e.fire) {
+        const weekendDay = day % 7 >= 5;
+        if (r.chance(ballroomBookingChance(game, weekendDay))) {
+          e.bookedDay = day;
+          const pay = def.upkeep * (weekendDay ? BALLROOM.weekendMult : BALLROOM.weekdayMult);
+          game.earn('events', pay); e.revenueToday += pay;
+        }
+      }
+      e.inUse = e.bookedDay === day && hour >= BALLROOM.open[0] && hour < BALLROOM.open[1] && e.powered !== false && e.accessible !== false && !e.fire;
+      continue;
+    }
+
     if ((kind === 'office' || kind === 'residential' || kind === 'hotel') && (e.leased || kind === 'hotel')) {
       const occ = byHome.get(e.id) || [];
       const stress = occ.length ? occ.reduce((s, a) => s + a.stress, 0) / occ.length : 15;
@@ -750,6 +781,7 @@ export function hourly(game) {
       if (pf.sat && (kind === 'office' || kind === 'residential') && game.stalls > 0) { mods -= pf.sat; reasons.push(['Parking fees', pf.sat]); }
       if (!e.accessible) { mods -= 40; reasons.push(['No access', 40]); }
       for (const g of COMMERCE_GROUPS) if (game.commerce?.[g]?.short && game.tier >= (COMMERCE.fromTier[g] || 0)) { mods -= COMMERCE.penalty; reasons.push([`Not enough ${COMMERCE.labels[g]}`, COMMERCE.penalty]); }
+      if (denCrime(game)) { mods -= denCrime(game); reasons.push(['Crime around the gambling den', denCrime(game)]); }
       if (game.fireShockUntil > game.tick) { mods -= BIG_FIRE.sat; reasons.push(['Fire in the tower', BIG_FIRE.sat]); }
       if (game.challengePenaltyUntil > game.tick) { mods -= CHALLENGE.failSat; reasons.push(['Let the Development Board down', CHALLENGE.failSat]); }
       if (game.satBonus) mods += game.satBonus;                 // Easy difficulty: a permanent boost
