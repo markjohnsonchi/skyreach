@@ -155,10 +155,12 @@ export const ROOMS = {
   express:     { name: 'Express Elevator', cat: 'Core', w: 6, drag: 'v', cost: 500000, perFloor: 2500, perCar: 40000, upkeepCar: 250, tier: 3, kind: 'elevator',
                  etype: 'express', capacity: 40, speed: 2, maxSpan: 110, color: '#2a2a38',
                  desc: 'Fast, 40-person cars that stop only at lobbies and basements. Link sky lobbies to the ground.' },
-  office:      { name: 'Office Suite', cat: 'Work', w: 9, cost: 35000, tier: 1, kind: 'office', parkSpaces: 1, occupants: 6, rent: 1100, power: 4, color: '#8fb3dd',
+  office:      { name: 'Office Suite', cat: 'Work', w: 9, cost: 40000, tier: 1, kind: 'office', parkSpaces: 1, occupants: 6, rent: 1100, power: 4, color: '#8fb3dd',
                  desc: '6 workers, weekdays around 9–5 with a lunch rush. Pays rent daily while leased.' },
-  officelg:    { name: 'Office Suite LG', cat: 'Work', w: 12, cost: 50000, tier: 2, kind: 'office', parkSpaces: 2, data: true, occupants: 8, rent: 1450, power: 5, color: '#7ea6d6',
+  officelg:    { name: 'Office Suite LG', cat: 'Work', w: 12, cost: 65000, tier: 2, kind: 'office', parkSpaces: 2, data: true, occupants: 8, rent: 1450, power: 5, color: '#7ea6d6',
                  desc: '33% bigger floor plate for 8 workers. Slightly cheaper per desk.' },
+  callcenter:  { name: 'Call Center', cat: 'Work', w: 18, cost: 50000, tier: 2, kind: 'office', parkSpaces: 2, occupants: 14, rent: 1800, power: 6, color: '#6fa0d8',
+                 desc: '14 agents in headsets working the phones in tight cubicles. Cheap per seat, and busy all day.' },
   cowork:      { name: 'Co-work Hub', cat: 'Work', w: 18, cost: 60000, tier: 3, kind: 'office', parkSpaces: 2, casual: true, data: true, flex: true, occupants: 10, rent: 2200, power: 6, color: '#77c7c0',
                  desc: '10 members on flexible hours, some on weekends too. Spreads out the rush.' },
   datacenter:  { name: 'Data Center', cat: 'Work', w: 18, cost: 150000, tier: 3, kind: 'datacenter', data: true, rent: 4200, power: 45, color: '#3a4256',
@@ -169,9 +171,9 @@ export const ROOMS = {
                  desc: '3 renters paying daily. Prefer higher floors, quiet neighbours and a short walk to transit.' },
   condo:       { name: 'Condo', cat: 'Residences', w: 12, cost: 125000, tier: 1, kind: 'residential', sale: 110000, occupants: 3, power: 2.5, color: '#f0c9a0',
                  desc: 'Sold once for a lump sum (more on high floors). If unhappy owners leave, you must buy the unit back.' },
-  reception:   { name: 'Reception', cat: 'Hotel', w: 20, cost: 200000, tier: 2, kind: 'reception', staff: 1, maxStaff: 5, hireCost: 10000, staffWage: 110, upkeep: 200, power: 2, color: '#d9b98a',
+  reception:   { name: 'Reception', cat: 'Hotel', w: 20, cost: 200000, tier: 1, kind: 'reception', staff: 1, maxStaff: 5, hireCost: 10000, staffWage: 110, upkeep: 200, power: 2, color: '#d9b98a',
                  desc: 'Hotel front desk. Hotel rooms cannot take guests until a reception is open. Level 1 has 1 receptionist handling 40 rooms a night; upgrade up to level 5 (5 receptionists, 200 rooms).' },
-  hotel:       { name: 'Single', cat: 'Hotel', w: 4, cost: 30000, tier: 2, kind: 'hotel', occupants: 1, rent: 160, power: 1.2, color: '#c3a9df',
+  hotel:       { name: 'Single', cat: 'Hotel', w: 4, cost: 30000, tier: 1, kind: 'hotel', occupants: 1, rent: 160, power: 1.2, color: '#c3a9df',
                  desc: 'One guest a night. Check-in 17:00–23:00, pays at checkout. Must be cleaned daily or pests appear.' },
   twin:        { name: 'Twin Room', cat: 'Hotel', w: 6, cost: 45000, tier: 2, kind: 'hotel', occupants: 2, rent: 260, power: 1.8, color: '#b99ad8',
                  desc: 'Two guests a night. The workhorse of hotel income, and a big morning elevator load.' },
@@ -259,7 +261,7 @@ export const ROOMS = {
                  parkCut: 0.15, maxUpgrades: 5,
                  desc: 'A shuttle bus stop on B1, placed right next to the B1 Parking Ramp. Cuts the tower\'s total parking demand by 15%. Each of up to 5 upgrades (same price again) adds a shuttle line and cuts another 15% of what is left.' },
   mailroom:    { name: 'Mailroom & Shipping', cat: 'Services', w: 12, cost: 50000, tier: 1, kind: 'mailroom', maxUpgrades: 5, upkeep: 120, power: 1.5, color: '#c8a06a',
-                 desc: 'Mailboxes and a parcel counter. Each leased office, studio, apartment or sold condo uses one mailbox; starts with 20, each of 5 upgrades (half the build cost) adds 20 more mailboxes and another row on the wall. Units without mail service lose 20 satisfaction.' },
+                 desc: 'Mailboxes and a parcel counter. Each leased office, studio, apartment or sold condo uses one mailbox; starts with 20, each of 5 upgrades ($10,000 each) adds 20 more mailboxes and another row on the wall. Units without mail service lose 20 satisfaction.' },
   restroom:    { name: 'Restrooms', cat: 'Services', w: 6, cost: 40000, tier: 1, kind: 'restroom', upkeep: 60, power: 0.3, color: '#bfe3ef',
                  uses: 50, desc: 'Everyone working in the tower needs a restroom once a day. Each restroom handles 50 uses, then closes until housekeeping cleans it. Also raises satisfaction of offices on its floor and the floors next to it. Needs water.' },
   garden:      { name: 'Sky Garden', cat: 'Services', w: 10, cost: 20000, tier: 3, kind: 'garden', upkeep: 80, power: 1, color: '#7cc47f',
@@ -328,7 +330,7 @@ export const shuttleCutAt = (lv) => 1 - Math.pow(1 - ROOMS.shuttle.parkCut, lv +
 export const RECEPTION = { perNight: 40 };
 
 // Mail: each Mailroom & Shipping serves 20 units, +20 per upgrade (up to 5).
-export const MAIL = { base: 20, perUpgrade: 20, penalty: 20 };
+export const MAIL = { base: 20, perUpgrade: 20, penalty: 20, upgradeCost: 10000 };
 export const needsMail = (e) => ['office', 'residential'].includes(ROOMS[e.type]?.kind) && !!e.leased;
 
 // Maintenance: every rented unit (offices, homes, data centers, hotel rooms) needs a visit once every 7 days.
@@ -389,4 +391,4 @@ export const LEASABLE = new Set(['office', 'residential', 'datacenter']);
 export const POINTS = { perDollars: 1000, satAbove: 75, satHigh: 80 };   // 1 point an hour above 75%, 2 above 80%
 export const RENTABLE_KINDS = new Set(['office', 'residential', 'datacenter', 'hotel']);
 // Build-menu sections that only open once the tower reaches Tier 2.
-export const TIER2_CATEGORIES = new Set(['Residences', 'Hotel', 'Landmark']);
+export const TIER2_CATEGORIES = new Set(['Residences', 'Landmark']);

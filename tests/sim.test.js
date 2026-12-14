@@ -37,7 +37,8 @@ test('placement rules', () => {
   assert(place(g, 'office', 1, 10, 9), 'office on top of lobby');
   assert(!checkPlacement(g, 'office', 1, 15, 9).ok, 'overlap should fail');
   assert(!checkPlacement(g, 'apartment', 2, 5, 12).ok, 'partial support should fail');
-  assert(!checkPlacement(g, 'hotel', 2, 10, 6).ok, 'hotel locked at tier 1');
+  assert(!checkPlacement(g, 'twin', 2, 10, 6).ok, 'twin rooms locked at tier 1');
+  assert(checkPlacement(g, 'hotel', 2, 10, 4).reason !== checkPlacement(g, 'twin', 2, 10, 6).reason, 'single rooms are not tier-locked');
   assert(canDemolish(g, [...g.entities.values()][0]).ok, 'rooms can be demolished even with something on top (they leave blank floor)');
 });
 
@@ -129,7 +130,7 @@ test('climb scenario: a small starter tower leases and earns', () => {
   for (let i = 0; i < TICKS_PER_DAY * 4; i++) g.step();
   const leased = [...g.entities.values()].filter((e) => e.leased).length;
   assert(leased > 10, `rooms should lease, got ${leased}`);
-  assert(g.population() > 60, `population ${g.population()}`);
+  assert(g.population() > 45, `population ${g.population()}`);   // fewer rooms fit the starting budget as prices rise
   log(`       leased=${leased} pop=${g.population()} money=${Math.round(g.money)} sat=${g.avgSat.toFixed(0)}`);
 });
 
@@ -1606,6 +1607,56 @@ test('loans: Tier 3 adds $250k and $500k and a 24-month term (the cheapest rate)
   g.tier = 3;
   assert(loanQuote(100000, 24).rate < loanQuote(100000, 12).rate, '24 months has the lowest rate');
   assert(takeLoan(g, 500000, 24).ok && g.loans[0].weeks === Math.round(24 * 30 / 7), 'a $500,000 loan over 24 months');
+});
+
+test('backdrop: a new tower defaults to Sky City; the chosen backdrop and name survive a save', () => {
+  const g = new Game('sandbox', 107);
+  assert(g.theme === 'city', 'default backdrop');
+  g.theme = 'desert'; g.towerName = 'Mirage Point';
+  const back = deserialize(serialize(g));
+  assert(back.theme === 'desert' && back.towerName === 'Mirage Point', `restored ${back.theme} / ${back.towerName}`);
+});
+
+test('Call Center: a Tier 2 office the size of a Co-work Hub for $50,000, 14 staff, no data line needed', () => {
+  const d = ROOMS.callcenter;
+  assert(d.kind === 'office' && d.tier === 2 && d.w === ROOMS.cowork.w && d.cost === 50000 && d.occupants === 14 && !d.data, 'definition');
+  const g = new Game('climb', 109);
+  g.money = 1e6;
+  place(g, 'lobby', 0, 0, 40);
+  g.tier = 1;
+  assert(!checkPlacement(g, 'callcenter', 1, 0, 18).ok, 'locked at Tier 1');
+  g.tier = 2;
+  const c = checkPlacement(g, 'callcenter', 1, 0, 18);
+  assert(c.ok && c.cost === 50000, `buildable at Tier ${g.tier} for $50,000 (${c.reason || c.cost})`);
+  const cc = place(g, 'callcenter', 1, 0, 18);
+  cc.leased = true; spawnTenants(g, cc);
+  assert(g.agents.filter((a) => a.homeId === cc.id).length === 14, 'fourteen agents');
+});
+
+test('skill points: 1 per elevator floor extended and 1 per extra staff member hired (not for re-hires)', () => {
+  const g = new Game('sandbox', 111);
+  place(g, 'lobby', 0, 0, 60);
+  utilities(g, 30);
+  const el = place(g, 'elevator', 0, 20, 4, 2);
+  let p = g.points;
+  place(g, 'elevator', 3, 20, 4, 5);   // extend three floors
+  assert(el.top === 5 && g.points === p + 3, `three floors extended: +3 points (${g.points - p})`);
+  const hk = place(g, 'housekeeping', 1, 0, 10) || place(g, 'housekeeping', 0, 0, 10);
+  assert(hk, 'housekeeping placed');
+  p = g.points;
+  hireStaff(g, hk); hireStaff(g, hk);
+  assert(g.points === p + 2, `two extra housekeepers: +2 points (${g.points - p})`);
+  dismissStaff(g, hk); p = g.points; hireStaff(g, hk);
+  assert(g.points === p, 'hiring back up to a level already reached earns nothing (no farming)');
+});
+
+test('demand: Tier 1 gets a free 1/8 boost in every sector; it goes away at Tier 2', () => {
+  const g = new Game('sandbox', 113);
+  g.market = { office: 1, residential: 1, hotel: 1, retail: 1 };
+  g.tier = 2; const d2 = { ...computeDemand(g) };
+  g.tier = 1; const d1 = computeDemand(g);
+  for (const k of ['residential', 'office', 'retail', 'hotel']) assert(Math.abs(d1[k] - d2[k] - 0.25) < 1e-9, `${k} is 1/8 of the gauge higher at Tier 1`);
+  assert(d1.hotel === 0.25, 'hospitality starts on 1/8 instead of nothing');
 });
 
 log(failures ?`\n${failures} test(s) failed` : '\nall tests passed');

@@ -231,7 +231,11 @@ function extendShaft(game, ent, lo, hi, cost, free) {
   ent.top = Math.max(ent.top, hi);
   floorBehindShaft(game, ent, lo, hi);
   setCells(game, ent, ent.id);
-  if (!free) { game.spend('construction', cost); if (ent.paid != null) ent.paid += cost; }
+  if (!free) {
+    game.spend('construction', cost);
+    if (ent.paid != null) ent.paid += cost;
+    game.points = (game.points || 0) + (hi - lo + 1);   // a skill point for every floor the shaft is extended
+  }
   invalidateRoutes(game);
   game.dirty = true;
   return ent;

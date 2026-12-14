@@ -2089,6 +2089,7 @@ function monitor(k, sx, sy, sw, sh, lit, tint) {
   const cx = sx + sw / 2;
   k.F(cx - 0.25, sy + sh + 0.45, 0.5, 0.7, '#2b2f3a'); k.ell(cx, sy + sh + 1.2, 1.3, 0.22, '#2b2f3a');
 }
+export const CC_PITCH = 9.7;   // call-center cubicle spacing (the renderer seats agents on the same grid)
 function deskTop(k, x, y, w, col, th = 1.3) {
   k.F(x, y, w, th, k.lg(0, y, 0, y + th, [[0, shade(col, 0.22)], [1, shade(col, -0.18)]]));
   k.F(x, y, w, 0.2, shade(col, 0.4)); k.F(x, y + th, w, 0.35, 'rgba(0,0,0,0.18)');
@@ -2869,6 +2870,35 @@ const WORK_ART = {
     if (W > 60 && !big) plant(p, W / 2);
   },
 
+  callcenter(p, W, o) {
+    const k = kit(p);
+    shell(p, W, '#e6ecf3', { floor: '#5a6a80' });
+    ceilingPanels(k, W, o.lit, 12, 5);
+    // The live stats board on the back wall: calls waiting, average wait and a service-level bar.
+    const bx = W - 30;
+    k.rr(bx, 4, 26, 8.4, 0.5, '#14181f');
+    k.F(bx + 0.8, 4.8, 24.4, 6.8, o.lit ? '#0d1a2a' : '#1a1f28');
+    if (o.lit) {
+      k.text('CALLS WAITING', bx + 7, 6.1, 0.85, '#8fb8e0', '700'); k.text('7', bx + 7, 8.9, 2.4, '#ffd23f', '800');
+      k.text('AVG WAIT', bx + 19, 6.1, 0.85, '#8fb8e0', '700'); k.text('0:42', bx + 19, 8.9, 2.1, '#7dff9a', '800');
+      k.F(bx + 2, 10.6, 22, 0.6, '#2a3444'); k.F(bx + 2, 10.6, 16.5, 0.6, '#38e1ff');
+    }
+    officeWindows(k, W - 32, o.night, 22, 4, 9, 4, '#2b2f3a');
+    if (!o.leased) return;
+    // A long desk run split into cubicles by low fabric partitions; each with a monitor, keyboard and headset.
+    deskTop(k, 3, 18, W - 6, '#cfd6de', 1.3);
+    for (let x = 3.6, i = 0; x + 9.4 <= W - 3; x += CC_PITCH, i++) {   // 14 cubicles across a standard 18-wide unit
+      k.rr(x - 0.8, 13.4, 0.9, 6, 0.3, k.lg(0, 13.4, 0, 19.4, [[0, '#4f7ab0'], [1, '#365a88']]));   // partition
+      k.F(x - 0.8, 13.4, 0.9, 0.3, '#9bb8dc');
+      monitor(k, x + 1, 14.7, 4, 2.6, o.lit, ['#4fd1ff', '#9be37d', '#ffd23f'][i % 3]);
+      keyboard(k, x + 1.1, 17.5, 2.6);
+      k.arc(x + 5.6, 17.3, 0.7, Math.PI, 0, '#2b2f3a', 0.22); k.ell(x + 4.9, 17.4, 0.28, 0.36, '#2b2f3a'); k.ell(x + 6.3, 17.4, 0.28, 0.36, '#2b2f3a');   // headset
+      k.F(x + 0.3, 19.3, 0.5, 5.2, '#3a3d44');
+      officeChair(k, x + 6, '#365a88', -1);
+    }
+    k.F(W - 3.6, 13.4, 1, 6, '#365a88');
+  },
+
   cowork(p, W, o) {
     const k = kit(p);
     shell(p, W, '#e7f2ef', { floor: '#b28a5e' });
@@ -3450,7 +3480,7 @@ export function roomSprite(e, night, lit) { return roomSpriteAt(e, night, lit, S
 // it returns a coarser cached copy if there is one, else null (the renderer then shows the previous picture).
 export function roomSpriteAt(e, night, lit, need, build = true) {
   const variant = e.look ?? e.id % 3;
-  const leased = e.type === 'meeting' ? !!e.inUse : !!e.leased || !['office', 'officelg', 'cowork', 'apartment', 'condo', 'studio', 'datacenter'].includes(e.type);
+  const leased = e.type === 'meeting' ? !!e.inUse : !!e.leased || !['office', 'officelg', 'cowork', 'callcenter', 'apartment', 'condo', 'studio', 'datacenter'].includes(e.type);
   const gate = e.type === 'ramp' && e.floor === -1;   // the street-level ramp has the barrier gate
   // Stairs and escalators are 1.5 floors tall (up to the landing above, railing halfway into that floor),
   // mirrored on alternate floors so stacked flights zigzag like a real stairwell.
@@ -3895,23 +3925,26 @@ function paintPerson(ctx, x, y, kind, id, stress, frame) {
 }
 
 // Dirt texture for the underground (also painted at double density).
-let dirt = null;
+// Soil under the street: one small repeating tile per backdrop palette ([base, specks, stones]).
+const dirt = new Map();
 let dirtRetry = 0;
-export function dirtPattern(ctx) {
-  if (dirt) return dirt;
-  if (dirtRetry > 0) { dirtRetry--; return '#4a3a2a'; }
-  try { return makeDirt(ctx); } catch { dirtRetry = 120; return '#4a3a2a'; }   // canvas memory full: plain soil for now
+export function dirtPattern(ctx, soil = null) {
+  const pal = soil || ['#4a3a2a', ['#5a4632', '#3e3022', '#6a5640', '#352a1e'], ['#6a6258', '#958c80', '#4d463e']];
+  const key = pal[0];
+  if (dirt.has(key)) return dirt.get(key);
+  if (dirtRetry > 0) { dirtRetry--; return pal[0]; }
+  try { const p = makeDirt(ctx, pal); dirt.set(key, p); return p; } catch { dirtRetry = 120; return pal[0]; }   // canvas memory full: plain soil for now
 }
-function makeDirt(ctx) {
+function makeDirt(ctx, [base, specks, stones]) {
   const c = makeCanvas(64, 64);
   const g = c.getContext('2d');
-  g.fillStyle = '#4a3a2a'; g.fillRect(0, 0, 64, 64);
+  g.fillStyle = base; g.fillRect(0, 0, 64, 64);
   const r = new Rng(5);
-  for (let i = 0; i < 160; i++) { g.fillStyle = r.pick(['#5a4632', '#3e3022', '#6a5640', '#352a1e']); g.fillRect(r.int(0, 63), r.int(0, 63), r.int(1, 4), r.int(1, 2)); }
-  for (let i = 0; i < 10; i++) { const x = r.int(0, 58), y = r.int(0, 59); g.fillStyle = '#6a6258'; g.fillRect(x, y, 5, 3); g.fillStyle = '#958c80'; g.fillRect(x + 1, y, 3, 1); g.fillStyle = '#4d463e'; g.fillRect(x, y + 2, 5, 1); }
-  dirt = ctx.createPattern(c, 'repeat');
-  if (dirt.setTransform && typeof DOMMatrix !== 'undefined') dirt.setTransform(new DOMMatrix().scale(0.5));
-  return dirt;
+  for (let i = 0; i < 160; i++) { g.fillStyle = r.pick(specks); g.fillRect(r.int(0, 63), r.int(0, 63), r.int(1, 4), r.int(1, 2)); }
+  for (let i = 0; i < 10; i++) { const x = r.int(0, 58), y = r.int(0, 59); g.fillStyle = stones[0]; g.fillRect(x, y, 5, 3); g.fillStyle = stones[1]; g.fillRect(x + 1, y, 3, 1); g.fillStyle = stones[2]; g.fillRect(x, y + 2, 5, 1); }
+  const pat = ctx.createPattern(c, 'repeat');
+  if (pat.setTransform && typeof DOMMatrix !== 'undefined') pat.setTransform(new DOMMatrix().scale(0.5));
+  return pat;
 }
 
 // A parked car seen from behind (rear bumper view): body, rear glass, tail lights, plate, tyres.

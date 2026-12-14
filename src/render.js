@@ -4,26 +4,15 @@ import { solarExposed, mailAssignments } from './economy.js';
 import { waitingCount, capacityOf, canStop } from './transit.js';
 import { Rng } from './rng.js';
 import { landCost } from './world.js';
-import { SCALE, roomSprite, roomSpriteAt, spriteFrame, spriteStats, drawPerson, drawSeated, drawShuttleBus, drawMetroTrain, dirtPattern, shade, drawCarRear, telecomRacks } from './sprites.js';
+import { themeOf, skyAt as themeSky, makeBackdrop, drawBackdrop, drawStreetProps } from './themes.js';
+import { CC_PITCH, SCALE, roomSprite, roomSpriteAt, spriteFrame, spriteStats, drawPerson, drawSeated, drawShuttleBus, drawMetroTrain, dirtPattern, shade, drawCarRear, telecomRacks } from './sprites.js';
 
-const SKY = [ // minute, top, horizon
-  [0, '#070b1d', '#18203f'], [300, '#0d1330', '#2b2d57'], [370, '#33427a', '#f0a080'],
-  [450, '#5f9fe0', '#cfe7ff'], [1050, '#5a98dc', '#d6ebff'], [1130, '#3a4e8c', '#ff9b6a'],
-  [1210, '#141a3c', '#40366a'], [1440, '#070b1d', '#18203f'],
-];
 const AGENT_COLORS = { worker: '#2f6fe4', resident: '#e07a2f', guest: '#9c5ce0', visitor: '#21a36b', mechanic: '#e8c02a', housekeeper: '#5fd3c0', security: '#1d3557', vip: '#ffd700' };
 
 function hex(c) { const n = parseInt(c.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; }
 function mix(a, b, t) {
   const A = hex(a), B = hex(b);
   return `rgb(${A.map((v, i) => Math.round(v + (B[i] - v) * t)).join(',')})`;
-}
-function skyAt(m) {
-  for (let i = 0; i < SKY.length - 1; i++) {
-    const [m0, t0, h0] = SKY[i], [m1, t1, h1] = SKY[i + 1];
-    if (m >= m0 && m <= m1) { const t = (m - m0) / (m1 - m0); return [mix(t0, t1, t), mix(h0, h1, t)]; }
-  }
-  return [SKY[0][1], SKY[0][2]];
 }
 export function daylight(m) {
   const h = m / 60;
@@ -43,10 +32,11 @@ const satColor = (s) => `hsl(${Math.round(Math.max(0, Math.min(100, s)) * 1.2)},
 // where a worker sits, which way they face, and where their screen is.
 const seatCache = new Map();
 function officeSeats(room) {
-  const look = room.type === 'cowork' ? 'cw' : (room.look ?? room.id % 3) % 4, W = room.w * U, key = `${room.type}|${look}|${W}`;
+  const look = room.type === 'cowork' ? 'cw' : room.type === 'callcenter' ? 'cc' : (room.look ?? room.id % 3) % 4, W = room.w * U, key = `${room.type}|${look}|${W}`;
   if (seatCache.has(key)) return seatCache.get(key);
   const seats = [], big = W >= 96;
   if (look === 'cw') for (let x = 6; x < W - 30; x += 12) seats.push({ x: x + 9.2, facing: -1, mon: [x + 2.5, 15.5, 5, 2] });
+  else if (look === 'cc') for (let x = 3.6; x + 9.4 <= W - 3; x += CC_PITCH) seats.push({ x: x + 7.6, facing: -1, mon: [x + 1, 14.7, 4, 2.6] });
   else if (look === 3) { const end = W - (big ? 24 : 20) - (big ? 14 : 6); for (let x = 4; x + 15 <= end; x += 17) seats.push({ x: x + 13.5, facing: -1, mon: [x + 2.4, 13.3, 5.2, 3.6] }); }
   else if (look === 1) { const end = W - (big ? 14 : 8); for (let x = 7; x + 6 <= end - 2; x += 10) seats.push({ x: x - 0.6, facing: 1, mon: [x + 0.8, 14.4, 3, 1.8] }); }
   else if (look === 2) { const end = big ? W - 22 : W - 10; for (let x = 3; x + 16 <= end; x += 18) seats.push({ x: x + 16.2, facing: -1, mon: [x + 2.5, 13.5, 5, 3.4] }); }
@@ -109,7 +99,6 @@ export class Renderer {
     this.selected = null;
     this.showGrid = false;
     this.cam = { x: 0, y: 0, zoom: 1.6 };
-    this.skyline = makeSkyline();
     const cr = new Rng(77);
     this.clouds = Array.from({ length: 9 }, () => ({ x: cr.next(), y: 0.1 + cr.next() * 0.5, s: 0.6 + cr.next() * 0.9, speed: 0.05 + cr.next() * 0.12 }));
     this.stars = Array.from({ length: 120 }, (_, i) => ({ x: (i * 97.13) % 1, y: ((i * 57.31) % 1) * 0.6, r: (i % 3) * 0.4 + 0.4 }));
@@ -377,7 +366,8 @@ export class Renderer {
     if (!this.lastSprite) this.lastSprite = new WeakMap();   // each room's most recent picture (see drawRoom)
     // Sky (screen space)
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const [top, hor] = skyAt(m);
+    const theme = themeOf(game);
+    const [top, hor] = themeSky(theme, m);
     const groundY = this.h / 2 - this.cam.y * z;
     const g = ctx.createLinearGradient(0, 0, 0, Math.max(groundY, 1));
     g.addColorStop(0, top); g.addColorStop(1, hor);
@@ -447,68 +437,34 @@ export class Renderer {
   }
 
   drawSkyline(groundY, light, tick) {
-    const { ctx } = this;
-    if (groundY < 0) return;
-    const off = (this.cam.x * this.cam.zoom * 0.3) % 2400;
-    const far = mix('#2a3352', '#8ea3c4', light), near = mix('#1d2540', '#6f84a8', light);
-    for (const layer of [0, 1]) {
-      ctx.fillStyle = layer ? near : far;
-      const o = layer ? off : off * 0.5;
-      for (const b of this.skyline[layer]) {
-        for (const rep of [-2400, 0, 2400]) {
-          const x = b.x - o + rep;
-          if (x > this.w || x + b.w < 0) continue;
-          ctx.fillRect(x, groundY - b.h, b.w, b.h);
-          if (light < 0.5) {
-            ctx.fillStyle = 'rgba(255,214,130,0.55)';
-            for (const l of b.lights) if ((l.k + (tick >> 6)) % 9) ctx.fillRect(x + l.x, groundY - b.h + l.y, 2, 2);
-            ctx.fillStyle = layer ? near : far;
-          }
-        }
-      }
-    }
+    const key = this.game?.theme in { tropical: 1, desert: 1 } ? this.game.theme : 'city';
+    (this.backdrops ||= {})[key] ||= makeBackdrop(key);
+    drawBackdrop(this.ctx, key, this.backdrops[key], { w: this.w, groundY, light, tick, off: (this.cam.x * this.cam.zoom * 0.3) % 2400 });
   }
 
   drawGround(view, light) {
-    const { ctx } = this;
-    ctx.fillStyle = dirtPattern(ctx);
+    const { ctx } = this, th = themeOf(this.game);
+    ctx.fillStyle = dirtPattern(ctx, th.soil);
     ctx.fillRect(view.x0, 0, view.x1 - view.x0, Math.max(0, view.y1) + 10);
     if (light < 1) { ctx.fillStyle = `rgba(5,8,18,${(1 - light) * 0.45})`; ctx.fillRect(view.x0, 0, view.x1 - view.x0, Math.max(0, view.y1) + 10); }
-    // Grass verge, kerb and pavement on the surface.
-    ctx.fillStyle = mix('#2f4a2a', '#5f9a4a', light); ctx.fillRect(view.x0, -2, view.x1 - view.x0, 2);
-    ctx.fillStyle = mix('#3e4248', '#9aa0a8', light); ctx.fillRect(view.x0, 0, view.x1 - view.x0, 3);
-    ctx.fillStyle = mix('#2b2e33', '#6b7079', light); ctx.fillRect(view.x0, 3, view.x1 - view.x0, 1);
+    // Verge, kerb and pavement on the surface, in the backdrop's colours.
+    ctx.fillStyle = mix(...th.verge, light); ctx.fillRect(view.x0, -2, view.x1 - view.x0, 2);
+    ctx.fillStyle = mix(...th.kerb, light); ctx.fillRect(view.x0, 0, view.x1 - view.x0, 3);
+    ctx.fillStyle = mix(...th.kerbEdge, light); ctx.fillRect(view.x0, 3, view.x1 - view.x0, 1);
   }
 
-  // Street furniture outside the lot: trees and lamp posts, lit at night.
-  drawStreet(view, light, tick) {
-    const { ctx, game } = this;
-    const lw = game.lotWidth * U;
-    const night = light < 0.5;
-    const start = Math.floor(view.x0 / 48) * 48;
-    for (let x = start; x < view.x1; x += 48) {
-      if (x > -24 && x < lw + 24) continue;
-      const k = Math.abs(Math.round(x / 48)) % 3;
-      if (k === 0) {
-        ctx.fillStyle = mix('#3a2a1a', '#6b4a2b', light); ctx.fillRect(x + 11, -14, 2, 12);
-        ctx.fillStyle = mix('#1d3a20', '#3f8f4a', light); ctx.fillRect(x + 5, -26, 14, 13); ctx.fillRect(x + 8, -29, 8, 4);
-        ctx.fillStyle = mix('#24472a', '#56aa5f', light); ctx.fillRect(x + 7, -24, 4, 3); ctx.fillRect(x + 13, -21, 3, 3);
-      } else if (k === 1) {
-        ctx.fillStyle = '#3a3f48'; ctx.fillRect(x + 20, -30, 1.5, 28); ctx.fillRect(x + 20, -30, 6, 1.5);
-        ctx.fillStyle = night ? '#ffe08a' : '#d8dde4'; ctx.fillRect(x + 24, -29, 3, 1.5);
-        if (night) { ctx.fillStyle = 'rgba(255,224,138,0.12)'; ctx.beginPath(); ctx.moveTo(x + 25.5, -28); ctx.lineTo(x + 16, -2); ctx.lineTo(x + 35, -2); ctx.fill(); }
-      } else {
-        ctx.fillStyle = mix('#1d3a20', '#4f8f45', light); ctx.fillRect(x + 4, -6, 12, 4); ctx.fillRect(x + 6, -8, 8, 2);
-      }
-    }
+  // Street furniture outside the lot: trees (palms, cacti) and lamp posts, lit at night.
+  drawStreet(view, light) {
+    const key = this.game?.theme in { tropical: 1, desert: 1 } ? this.game.theme : 'city';
+    drawStreetProps(this.ctx, key, view, light, this.game.lotWidth * U);
   }
 
   drawClouds(light, tick, groundY) {
     const { ctx } = this;
     const col = light > 0.5 ? 'rgba(255,255,255,0.85)' : `rgba(150,160,190,${0.15 + light * 0.4})`;
     const shadeCol = light > 0.5 ? 'rgba(210,225,240,0.9)' : 'rgba(90,100,130,0.3)';
-    const span = this.w + 400;
-    for (const c of this.clouds) {
+    const span = this.w + 400, n = Math.ceil(this.clouds.length * themeOf(this.game).clouds);
+    for (const c of this.clouds.slice(0, n)) {
       const x = ((c.x * span + tick * c.speed - this.cam.x * this.cam.zoom * 0.15) % span + span) % span - 200;
       const y = c.y * Math.max(120, Math.min(this.h, groundY) * 0.6);
       const s = c.s;
@@ -1481,17 +1437,3 @@ export class Renderer {
   }
 }
 
-function makeSkyline() {
-  const r = new Rng(42);
-  return [0, 1].map((layer) => {
-    const out = [];
-    for (let x = 0; x < 2400;) {
-      const w = r.int(30, 90), h = layer ? r.int(40, 160) : r.int(80, 260);
-      const lights = [];
-      for (let k = 0; k < (w * h) / 220; k++) lights.push({ x: r.int(3, w - 5), y: r.int(4, h - 4), k: r.int(0, 50) });
-      out.push({ x, w, h, lights });
-      x += w + r.int(2, layer ? 30 : 12);
-    }
-    return out;
-  });
-}

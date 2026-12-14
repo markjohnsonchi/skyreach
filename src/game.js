@@ -48,6 +48,7 @@ export class Game {
     this.ledger = { month: 0, cur: {}, prev: [] };
     this.points = 0; this.pointsFrac = 0;   // skill points (see POINTS)
     this.avgSat = 70;
+    this.theme = 'city';  // backdrop: city, tropical or desert (see THEMES)
     this.loans = [];    // active loans (see LOANS)
     this.skills = {};   // skills bought in the Skills menu (see SKILLS)
     this.towerName = TOWER_NAMES[Math.abs(seed | 0) % TOWER_NAMES.length];

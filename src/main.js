@@ -34,6 +34,7 @@ class App {
     // Debug helpers: ?ff=600 fast-forwards N minutes, ?overlay=power picks an overlay, ?zoom=2 sets zoom.
     if (this.game && params.has('day')) this.game.tick = (+params.get('day') - 1) * 1440 + this.game.minuteOfDay;   // jump the calendar (debug)
     if (this.game && params.has('ff')) for (let i = 0; i < +params.get('ff'); i++) this.game.step();
+    if (this.game && params.has('theme')) this.game.theme = params.get('theme');   // preview a backdrop (debug)
     if (params.has('overlay')) this.ui.setOverlay(params.get('overlay'));
     if (params.has('zoom')) this.renderer.cam.zoom = +params.get('zoom');
     if (this.game && params.has('tool')) this.ui.setTool(params.get('tool'));
@@ -98,9 +99,10 @@ class App {
     this.showHome();
   }
 
-  newGame(id, demo = false, difficulty = null, name = null) {
+  newGame(id, demo = false, difficulty = null, name = null, theme = null) {
     const g = new Game(id);
     if (name) g.towerName = name;
+    if (theme) g.theme = theme;
     if (difficulty && DIFFICULTY[difficulty]) {                 // Free Build Sandbox: Easy, Standard or Hard
       g.difficulty = difficulty;
       g.money = DIFFICULTY[difficulty].money;

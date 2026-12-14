@@ -492,6 +492,7 @@ const CAUSES = { restroom: 'No restroom available', wait: 'Long elevator waits',
 // Demand for new leases in each sector: the market, scaled by how satisfied that sector's tenants are.
 // Satisfaction 70 is neutral (×1); 95 gives ×1.5, 45 gives ×0.5, 30 or below ×0.2. A sector with no
 // tenants yet takes the market as it is. Retail follows the whole tower's satisfaction.
+export const DEMAND_TIER1_BOOST = 2 / 8;   // one segment of the demand gauge
 export const demandSatFactor = (sat) => (sat == null ? 1 : Math.max(0.2, Math.min(1.6, (sat - 20) / 50)));
 export function computeDemand(game) {
   const sum = { office: 0, residential: 0, hotel: 0 }, n = { office: 0, residential: 0, hotel: 0 };
@@ -532,6 +533,8 @@ export function computeDemand(game) {
     hotelDraws: draws, hotelEighths: eighths,
     sat: { residential: sat('residential'), office: sat('office'), retail: game.population() > 0 ? game.avgSat : null, hotel: sat('hotel') },
   };
+  // Tier 1 start-up boost: every sector's demand sits 1/8 of the gauge higher (the full gauge is 2.0).
+  if (game.tier === 1) { game.demand.boost = DEMAND_TIER1_BOOST; for (const k of ['residential', 'office', 'retail', 'hotel']) game.demand[k] += DEMAND_TIER1_BOOST; }
   return game.demand;
 }
 

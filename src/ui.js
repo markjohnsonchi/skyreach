@@ -4,6 +4,7 @@ import { LOANS, loanQuote, loanAmounts, loanTerms, TAX, GRACE_DAYS, SKILLS, hasS
 import { SCENARIOS } from './scenarios.js';
 import { takeLoan, payOffLoan, taxEstimate, tierProgress, solarExposed, decorNear, receptionStatus, mailStatus, mailAssignments, hotelBoost } from './economy.js';
 import { randomTowerName } from './game.js';
+import { THEMES, paintThemePreview } from './themes.js';
 
 // The tower's own crest for the Finances tab: a gold skyscraper with lit windows.
 const TOWER_LOGO = '<svg class="bank-logo" viewBox="0 0 64 56" width="58" height="51" aria-hidden="true"><defs><linearGradient id="tw-g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff1a6"/><stop offset="1" stop-color="#c9952a"/></linearGradient></defs>'
@@ -127,6 +128,7 @@ export class UI {
       const bar = el.querySelector(`.dm-bar[data-k="${k}"]`);
       const s = d.sat?.[k];
       bar.title = `${name} demand: ${lv}/8${s == null ? '' : ` · ${k === 'retail' ? 'tower' : k === 'hotel' ? 'guest' : 'tenant'} satisfaction ${Math.round(s)}%`}`
+        + (d.boost ? '\nTier 1 boost: +1/8' : '')
         + (d.cut < 1 ? `\n${d.cut === 0.25 ? 'Cut by 3/4: tower satisfaction fell below 50% (lasts two days)' : 'Halved: tower satisfaction is below 60%'}` : '')
         + (k === 'hotel' && d.hotelDraws ? `\n${d.hotelDraws.map(([l, ok]) => `${ok ? '✓' : '✗'} ${l}`).join('\n')}` : '');
       if (this.demandLevels[k] === lv) continue;
@@ -205,7 +207,7 @@ export class UI {
       <button class="tool icon-tool" data-t="inspect" title="Inspect (I)" aria-label="Inspect"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="10" cy="10" r="6" fill="none" stroke="currentColor" stroke-width="2.2"/><circle cx="10" cy="10" r="3.2" fill="currentColor" opacity="0.15"/><path d="M14.6 14.6 20.5 20.5" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg></button>
       <button class="tool icon-tool" data-t="demolish" title="Demolish (X)" aria-label="Demolish"><svg viewBox="0 0 30 22" width="26" height="20" aria-hidden="true"><path d="M2 7h3.2l1.6 2v8.5H2.6A1.6 1.6 0 0 1 1 15.9V8a1 1 0 0 1 1-1Z" fill="currentColor"/><path d="M6.8 12.5H9" stroke="currentColor" stroke-width="1.6"/><rect x="9" y="9" width="13" height="6" rx="1" fill="currentColor"/><path d="M15 9V3.8a.8.8 0 0 1 .8-.8h5.4a.8.8 0 0 1 .8.8V9" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="16.4" y="4.4" width="4.2" height="3.2" fill="currentColor" opacity="0.35"/><path d="M11 9V5.5" stroke="currentColor" stroke-width="1.4"/><rect x="8" y="15.5" width="17.5" height="5.5" rx="2.75" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="10.8" cy="18.25" r="1.2" fill="currentColor"/><circle cx="16.75" cy="18.25" r="1.2" fill="currentColor"/><circle cx="22.7" cy="18.25" r="1.2" fill="currentColor"/></svg></button></div>`;
     // Category tiles; the chosen category's rooms open in a band above the bottom bar.
-    const cats = CATEGORIES.filter((cat) => g.tier >= 2 || !TIER2_CATEGORIES.has(cat));   // Residences, Hotel and Landmark open at Tier 2
+    const cats = CATEGORIES.filter((cat) => g.tier >= 2 || !TIER2_CATEGORIES.has(cat));   // Residences and Landmark open at Tier 2
     if (this.openCat && !cats.includes(this.openCat)) this.openCat = null;
     html += `<div class="cats">` + cats.map((cat) => `<button class="cat-tile" data-cat="${cat}" title="${cat}" aria-label="${cat}">${CAT_ICONS[cat] || ''}<span>${cat}</span></button>`).join('') + `</div>`;
     const el = $('#palette');
@@ -536,7 +538,7 @@ export class UI {
         <div class="row"><button class="btn" data-i="upgrade" ${utilLevel(e) >= UTILITY_UPGRADE.max ? 'disabled' : ''}>${utilLevel(e) >= UTILITY_UPGRADE.max ? `Fully upgraded (+${UTILITY_UPGRADE.max * 50}% capacity)` : `⬆ Upgrade ${utilLevel(e) + 1}/${UTILITY_UPGRADE.max}: +50% capacity · ${money(cost)}`}</button></div>`;
     }
     if (k === 'mailroom') {
-      const lv = Math.min(5, e.upgrades || 0), cost = Math.round(def.cost * 0.5), ms = mailStatus(this.game);
+      const lv = Math.min(5, e.upgrades || 0), cost = MAIL.upgradeCost, ms = mailStatus(this.game);
       html += `<div class="kv"><span>Mailboxes</span><b>${MAIL.base + MAIL.perUpgrade * lv} units</b></div>
         <div class="kv"><span>Upgrades</span><b>${lv} / 5</b></div>
         <div class="kv"><span>Serving</span><b>${[...mailAssignments(this.game).values()].filter((id) => id === e.id).length} units (shaded)</b></div>
@@ -635,7 +637,7 @@ export class UI {
     };
     const mu = el.querySelector('[data-i=mailup]');
     if (mu) mu.onclick = () => {
-      const cost = Math.round(def.cost * 0.5), lv = Math.min(5, e.upgrades || 0);
+      const cost = MAIL.upgradeCost, lv = Math.min(5, e.upgrades || 0);
       if (lv >= 5) return;
       if (this.game.money < cost) return this.toast({ msg: 'Not enough money.', tone: 'bad' });
       this.game.spend('construction', cost);
@@ -1534,6 +1536,7 @@ export class UI {
   // Free Build: name the tower before breaking ground (a random name is filled in; the dice shuffle it).
   showNameTower(difficulty) {
     const start = randomTowerName();
+    let theme = 'city';
     this.openModal(`<div class="name-tower">
         <h2>Name your tower</h2>
         <p class="tagline">Every great skyline starts with a name. You can change it later by clicking it in the top bar.</p>
@@ -1541,13 +1544,19 @@ export class UI {
           <input id="nt-input" maxlength="28" spellcheck="false" autocomplete="off" value="${esc(start)}" aria-label="Tower name">
           <button class="btn" data-a="dice" title="Shuffle the name" aria-label="Shuffle the name">🎲</button>
         </div>
+        <h3 class="nt-h">Choose a backdrop</h3>
+        <div class="themes">${Object.entries(THEMES).map(([k, t]) => `<button class="theme-tile ${k === theme ? 'on' : ''}" data-theme="${k}">
+          <canvas width="240" height="120" data-preview="${k}"></canvas><b>${esc(t.name)}</b><span>${esc(t.desc)}</span></button>`).join('')}</div>
         <div class="row"><button class="btn" data-a="back">Back</button><button class="btn primary" data-a="go">Break ground</button></div>
       </div>`, 'name-modal');
+    for (const c of document.querySelectorAll('#modal canvas[data-preview]')) paintThemePreview(c, c.dataset.preview);
     const input = $('#nt-input');
     input.focus(); input.select();
-    const go = () => { const name = input.value.trim().slice(0, 28) || start; this.closeModal(); this.app.newGame('sandbox', false, difficulty, name); };
+    const go = () => { const name = input.value.trim().slice(0, 28) || start; this.closeModal(); this.app.newGame('sandbox', false, difficulty, name, theme); };
     input.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); e.stopPropagation(); });
     $('#modal .modal-body').onclick = (e) => {
+      const tt = e.target.closest('[data-theme]');
+      if (tt) { theme = tt.dataset.theme; for (const b of document.querySelectorAll('#modal [data-theme]')) b.classList.toggle('on', b === tt); return; }
       const a = e.target.closest('[data-a]')?.dataset.a;
       if (a === 'dice') { input.value = randomTowerName(input.value); input.focus(); input.select(); }
       if (a === 'back') this.showStart('sandbox');
