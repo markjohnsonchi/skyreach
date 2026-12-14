@@ -51,6 +51,8 @@ export const WAIT_WARN = 12 * 8, WAIT_BAD = 24 * 8;
 // scaled for a fully agent-simulated tower. See docs/RESEARCH.md.
 // For now the tower tops out at floor 60: the higher tiers still unlock rooms, basement depth and features.
 export const HEIGHT_CAP = 60;
+// Cash gift paid on reaching a tier (shown on the tier-up banner, booked under Grants).
+export const TIER_GIFTS = { 2: 500_000, 3: 1_000_000 };
 export const TIERS = [
   null,
   { name: 'Walk-up', maxFloor: 20, minFloor: -3 },

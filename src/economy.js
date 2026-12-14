@@ -1,5 +1,5 @@
 // Power grid, market demand, leasing, satisfaction, daily accounting and tier progression.
-import { solarOutput, BALLROOM_BOOST, MEETING_BOOST, MEETING_MIN_OCC, POINTS, MAIL, needsMail, MONTH_DAYS, ROOMS, POWER, TICKS_PER_DAY, RENT_LEVELS, TIERS, SERVICES, MAX_TIER, isShaft, PEDESTRIAN, groupOf, stallsOf, needsWater, needsData, HOUSEKEEPING, needsNightlyClean, SECURITY, needsPatrol, MAINTENANCE, needsMaintenance, RECEPTION, DECOR_RANGE, DECOR_BONUS, PARKING_FEES, utilMult, parkSpacesOf, shuttleLevel, shuttleCutAt } from './config.js';
+import { TIER_GIFTS, solarOutput, BALLROOM_BOOST, MEETING_BOOST, MEETING_MIN_OCC, POINTS, MAIL, needsMail, MONTH_DAYS, ROOMS, POWER, TICKS_PER_DAY, RENT_LEVELS, TIERS, SERVICES, MAX_TIER, isShaft, PEDESTRIAN, groupOf, stallsOf, needsWater, needsData, HOUSEKEEPING, needsNightlyClean, SECURITY, needsPatrol, MAINTENANCE, needsMaintenance, RECEPTION, DECOR_RANGE, DECOR_BONUS, PARKING_FEES, utilMult, parkSpacesOf, shuttleLevel, shuttleCutAt } from './config.js';
 import { findRoute, speedOf } from './transit.js';
 import { lobbyExtent, cellAt } from './world.js';
 import { spawnTenants, spawnGuests, spawnVisitor, spawnVip, evictRoom, isOpen, planDay, staffCount, metroStation, METRO_SHARE } from './agents.js';
@@ -785,6 +785,8 @@ export function checkTier(game) {
   const prog = tierProgress(game);
   if (prog && prog.items.every((i) => i.ok)) {
     game.tier++;
-    game.notify(`Tier ${game.tier} reached: ${TIERS[game.tier].name}! New rooms and floors unlocked.`, 'tier', { tierUp: game.tier });
+    const gift = TIER_GIFTS[game.tier] || 0;
+    if (gift) game.earn('grants', gift);
+    game.notify(`Tier ${game.tier} reached: ${TIERS[game.tier].name}! New rooms and floors unlocked${gift ? ` and a $${gift.toLocaleString('en-US')} cash gift` : ''}.`, 'tier', { tierUp: game.tier });
   }
 }

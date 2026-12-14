@@ -1,6 +1,6 @@
 // DOM user interface: top bar, build palette, inspector, side cards, toasts and modals.
 const MONTH_NAMES_FULL = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-import { solarOutput, BIFACIAL, landStep, CLOCK_TPS, FLIPPABLE, SKY_LOBBY_FLOORS, isSkyLobbyFloor, TIER2_CATEGORIES, DIFFICULTY, MAIL, MONTH_DAYS, ROOMS, CATEGORIES, TIERS, RENT_LEVELS, SPEEDS, POWER, MAX_CARS, SKY_LOBBY_EVERY, SERVICES, MAX_TIER, MAX_SPEED_LV, SPEED_UPGRADE_RATE, ROUTING, LAND, PARKING_FEES, UTILITY_UPGRADE, utilMult, utilLevel, shuttleLevel, shuttleCutAt, EXTEND_COST, HOUSEKEEPING, needsNightlyClean, SECURITY, needsPatrol, MAINTENANCE, needsMaintenance, RECEPTION, DECOR_RANGE, DECOR_BONUS, isShaft, stallsOf } from './config.js';
+import { solarOutput, BIFACIAL, landStep, CLOCK_TPS, FLIPPABLE, SKY_LOBBY_FLOORS, isSkyLobbyFloor, TIER2_CATEGORIES, TIER_GIFTS, DIFFICULTY, MAIL, MONTH_DAYS, ROOMS, CATEGORIES, TIERS, RENT_LEVELS, SPEEDS, POWER, MAX_CARS, SKY_LOBBY_EVERY, SERVICES, MAX_TIER, MAX_SPEED_LV, SPEED_UPGRADE_RATE, ROUTING, LAND, PARKING_FEES, UTILITY_UPGRADE, utilMult, utilLevel, shuttleLevel, shuttleCutAt, EXTEND_COST, HOUSEKEEPING, needsNightlyClean, SECURITY, needsPatrol, MAINTENANCE, needsMaintenance, RECEPTION, DECOR_RANGE, DECOR_BONUS, isShaft, stallsOf } from './config.js';
 import { SCENARIOS } from './scenarios.js';
 import { tierProgress, solarExposed, decorNear, receptionStatus, mailStatus, hotelBoost } from './economy.js';
 import { canDemolish, demolish, demolishTile, canExpandLot, expandLot, landCost } from './world.js';
@@ -331,7 +331,7 @@ export class UI {
     if (tp) {
       html += `<h5>Next: Tier ${tp.tier} · ${tp.name}</h5>`;
       for (const it of tp.items) html += `<div class="goal ${it.ok ? 'ok' : ''}"><span class="ck">${it.ok ? '✔' : '○'}</span><span>${esc(it.label)}</span><small>${esc(it.now)}</small></div>`;
-      html += `<div class="sub" style="margin:4px 0 0">Checked every midnight.${TIERS[tp.tier].maxFloor > TIERS[g.tier].maxFloor ? ` Unlocks height up to floor ${TIERS[tp.tier].maxFloor}.` : ''}</div>`;
+      html += `<div class="sub" style="margin:4px 0 0">Checked every midnight.${TIER_GIFTS[tp.tier] ? ` Reward: ${money(TIER_GIFTS[tp.tier])} cash gift.` : ''}${TIERS[tp.tier].maxFloor > TIERS[g.tier].maxFloor ? ` Unlocks height up to floor ${TIERS[tp.tier].maxFloor}.` : ''}</div>`;
     } else html += `<h5>Tier 5 · ${TIERS[5].name}</h5><div class="sub">Top tier reached. Height limit: floor ${TIERS[5].maxFloor}.</div>`;
     if (html !== this._progHtml) { $('#progress').innerHTML = html; this._progHtml = html; }
   }
@@ -1304,6 +1304,7 @@ export class UI {
       <div class="tu-stars">${'★'.repeat(Math.min(5, tier))}${'☆'.repeat(Math.max(0, 5 - tier))}</div>
       <h1>Congratulations!</h1>
       <p class="tu-sub">Your tower reached <b>Tier ${tier}: ${esc(t.name)}</b></p>
+      ${TIER_GIFTS[tier] ? `<div class="tu-gift"><span>Cash gift</span><b>+${money(TIER_GIFTS[tier])}</b></div>` : ''}
       ${extras.length ? `<ul class="tu-extras">${extras.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
       ${rooms.length ? `<h3>Now unlocked</h3><div class="tu-rooms">${tiles}</div>` : ''}
       <div class="row" style="justify-content:center"><button class="btn primary" data-a="ok">Keep building</button></div>`, 'tierup');

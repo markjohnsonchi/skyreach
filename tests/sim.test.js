@@ -1162,8 +1162,13 @@ test('skill points: $1,000 earned, satisfied hours, new rentable spaces; tier 2 
   // Reaching a tier sends a notification carrying the new tier, which opens the congratulations banner.
   const seen = []; g.listeners.add((n) => seen.push(n));
   g.points = 1000; g.population = () => 250;
+  const cash = g.money;
   checkTier(g);
   assert(g.tier === 2 && seen.some((n) => n.tierUp === 2), 'tier 2 reached with a tierUp notification');
+  assert(g.money === cash + 500000 && g.stats.today.byCat.grants === 500000, 'tier 2 pays a $500,000 cash gift, booked as a grant');
+  g.points = 10000; g.population = () => 1000;
+  const cash3 = g.money; checkTier(g);
+  assert(g.tier !== 3 || g.money === cash3 + 1000000, 'tier 3 pays a $1,000,000 cash gift');
 });
 
 test('tier 1: no security patrols and no parking penalty until tier 2', () => {
