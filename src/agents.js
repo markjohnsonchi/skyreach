@@ -506,6 +506,7 @@ export const groupUnlocked = (game, g) => Object.values(ROOMS).some((d) => d.gro
 // A sim wanted a shop, café or restaurant and every one in that category had sold out for the day.
 export function recordShortage(game, group) {
   if (!COMMERCE_GROUPS.includes(group)) return;
+  if (game.tier < (COMMERCE.fromTier[group] || 0)) return;   // shops only count once the tower reaches Tier 3
   const s = ((game.commerce ||= {})[group] ||= { short: false, unmetToday: 0, notifiedDay: -1 });
   s.unmetToday++;
   s.short = true;

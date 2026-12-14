@@ -860,7 +860,7 @@ export class UI {
     for (const [k, sv] of Object.entries(g.services || {})) {
       const pct = Math.round(sv.coverage * 100), early = SERVICES[k].minTier && g.tier < SERVICES[k].minTier;
       if (early) { html += `<div class="kv"><span>${sv.label}</span><b style="color:var(--muted)">not needed until Tier ${SERVICES[k].minTier}</b></div>`; continue; }
-      const state = SERVICES[k].perStall ? (sv.need === 0 ? 'no demand yet' : `${pct}% · ${sv.units} spaces for ${sv.need} needed`)
+      const state = SERVICES[k].perStall ? (sv.need === 0 ? 'no demand yet' : `${pct}% · ${sv.units} stalls (${sv.cap} cars) for ${sv.need} needed`)
         : sv.need === 0 ? `not needed yet (${SERVICES[k].from}+ people)` : `${pct}% · ${sv.units} × ${ROOMS[SERVICES[k].room].name}`;
       html += `<div class="kv"><span>${sv.label}</span><b style="color:${sv.need === 0 ? 'var(--muted)' : pct >= 100 ? 'var(--good)' : pct >= 60 ? 'var(--warn)' : 'var(--bad)'}">${state}</b></div>`;
     }
@@ -1252,7 +1252,7 @@ export class UI {
       <ul style="color:var(--muted);line-height:1.6;margin:0;padding-left:18px">
         <li>Security: every leased space needs a patrol each night. A Security Office starts with 2 officers (hire up to 6); each patrols 20 spaces a night and rushes to fires.</li>
         <li>Restrooms: everyone working in the tower needs one once a day (homes and hotel rooms have their own). Each handles 50 uses, then closes until housekeeping cleans it.</li>
-        <li>Parking demand: each Office Suite needs 1 space, Office Suite LG and Co-work Hubs 2, restaurants 2, every occupied home and hotel room 1 (cafés none). Offices, homes and hotel rooms lose up to 10 satisfaction when parking runs short.</li>
+        <li>Parking demand: each Office Suite needs 1 space, Office Suite LG and Co-work Hubs 2, restaurants 2, every occupied home and hotel room 1 (cafés none). Offices, homes and hotel rooms lose up to ${SERVICES.parking.penalty} satisfaction when parking runs short.</li>
         <li>A Shuttle Stop beside the B1 Parking Ramp cuts parking demand by 15%; each of up to 5 upgrades adds a line and cuts another 15% of what is left (62% at most).</li>
         <li>Parking: build a Parking Ramp on floor −1, then Parking Spaces touching it or each other. A ramp directly below another opens that level: any ramp there linked by Parking Spaces works too and can lead further down.</li>
         <li>Need more room? Hover just past either edge of the lot and click to buy 12 more units of land: $250,000 the first time, $50,000 more for each purchase after that.</li>

@@ -1169,7 +1169,7 @@ test('skill points: $1,000 earned, satisfied hours, new rentable spaces; tier 2 
   const cash = g.money;
   checkTier(g);
   assert(g.tier === 2 && seen.some((n) => n.tierUp === 2), 'tier 2 reached with a tierUp notification');
-  assert(g.money === cash + 500000 && g.stats.today.byCat.grants === 500000, 'tier 2 pays a $500,000 cash gift, booked as a grant');
+  assert(g.money === cash + 750000 && g.stats.today.byCat.grants === 750000, 'tier 2 pays a $750,000 cash gift, booked as a grant');
   g.points = 10000; g.population = () => 1000;
   const cash3 = g.money; checkTier(g);
   assert(g.tier !== 3 || g.money === cash3 + 1000000, 'tier 3 pays a $1,000,000 cash gift');
@@ -1285,7 +1285,7 @@ test('Lobby - 2 FLR spans two floors, supports rooms above and is carved by elev
   assert(ents(d, 'lobby2').every((p) => p.top === 1), 'survives save/load');
 });
 
-test('parking: one space per stall; offices 1, LG and co-work 2, restaurants 2, cafés 0', () => {
+test('parking: each stall covers 2 cars; offices 1, LG and co-work 2, restaurants 2, cafés 0', () => {
   const g = new Game('sandbox', 31);
   place(g, 'lobby', 0, 0, 80);
   utilities(g, 56);
@@ -1303,7 +1303,7 @@ test('parking: one space per stall; offices 1, LG and co-work 2, restaurants 2, 
   assert(place(g, 'cafe', 1, 69, 10) && place(g, 'restaurant', 2, 0, 12), 'café and restaurant placed');
   computeServices(g);
   const pk = g.services.parking;
-  assert(pk.need === 3 * 1 + 2 * 2 + 2 + 2 && pk.cap === 10, `11 spaces needed (3 offices + 2 LG×2 + co-work 2 + restaurant 2, café 0), 10 available (${pk.need}/${pk.cap})`);
+  assert(pk.need === 3 * 1 + 2 * 2 + 2 + 2 && pk.cap === 20, `11 spaces needed (3 offices + 2 LG×2 + co-work 2 + restaurant 2, café 0), 10 stalls cover 20 (${pk.need}/${pk.cap})`);
   while (g.minuteOfDay !== 12 * 60) g.step();              // a weekday noon: offices in, the bistro not open yet
   parkCars(g);
   assert(deck.parked === 3 + 4 + 2, `one car per space in use now (${deck.parked})`);
@@ -1372,7 +1372,7 @@ test('each mailroom holds the boxes for specific units (lowest mailroom serves t
   assert(offices.every((o) => o.mailed) && more.every((o) => o.mailed), 'everyone has a box');
 });
 
-test('parking: every occupied home and hotel room needs a space; shortages cost up to 10 satisfaction', () => {
+test('parking: every occupied home and hotel room needs a space; shortages cost up to 8 satisfaction', () => {
   const g = new Game('sandbox', 83);
   place(g, 'lobby', 0, 0, 80);
   utilities(g, 56);
@@ -1388,7 +1388,7 @@ test('parking: every occupied home and hotel room needs a space; shortages cost 
   g.tier = 2;
   refreshVenues(g); hourly(g);
   const hit = (u) => u.reasons.find(([r]) => r === 'Not enough parking')?.[1];
-  assert(hit(homes[1]) === 10 && hit(rooms[2]) === 10, `no parking costs homes and hotel rooms 10 (${hit(homes[1])}, ${hit(rooms[2])})`);
+  assert(hit(homes[1]) === 8 && hit(rooms[2]) === 8, `no parking costs homes and hotel rooms 8 (${hit(homes[1])}, ${hit(rooms[2])})`);
 });
 
 test('shops, cafés and restaurants serve 8 customers per unit of width a day; a sold-out category costs the tower 5', () => {
@@ -1455,8 +1455,11 @@ test('street demand: the city sends shoppers whether or not the venues exist; no
   assert(sent > 0 && g.agents.length > agents0, `lunch passers-by head for the café (${sent})`);
   assert(!g.commerce?.cafe?.short, 'the café has room: no shortage');
   while (g.minuteOfDay !== 17 * 60) g.step();   // the after-work shopping hour
+  for (let i = 0; i < 20; i++) streetDemand(g, 17);
+  assert(!g.commerce?.shop?.short, 'Tier 2: a missing shop is no shortage yet');
+  g.tier = 3;
   for (let i = 0; i < 20 && !g.commerce?.shop?.short; i++) streetDemand(g, 17);
-  assert(g.commerce?.shop?.short && g.commerce.shop.unmetToday > 0, 'no shops built (unlocked at Tier 2): street shoppers go unmet');
+  assert(g.commerce?.shop?.short && g.commerce.shop.unmetToday > 0, 'Tier 3: no shops built, street shoppers go unmet');
   cafe.servedToday = dailyCapOf(cafe);   // still open until 21:00, but sold out
   for (let i = 0; i < 20 && !g.commerce?.cafe?.short; i++) streetDemand(g, 12);
   assert(g.commerce?.cafe?.short, 'the only café sold out: street diners go unmet');
@@ -1535,8 +1538,8 @@ test('tower satisfaction below 60% halves demand; below 50% cuts it by 3/4 for t
   assert(computeDemand(g).cut === 1, 'back to full after two days');
 });
 
-test('skills: none at Tier 1; Speed Queen, Networked Cameras and Car Pool at Tier 2 for 7,500 points each', () => {
-  assert(!SKILLS.some((k) => k.tier === 1) && SKILLS.filter((k) => k.tier === 2).length === 3 && SKILLS.every((k) => k.cost === 7500), 'three Tier 2 skills at 7,500');
+test('skills: none at Tier 1; Speed Queen, Networked Cameras and Car Pool at Tier 2 for 5,000 points each', () => {
+  assert(!SKILLS.some((k) => k.tier === 1) && SKILLS.filter((k) => k.tier === 2).length === 3 && SKILLS.every((k) => k.cost === 5000), 'three Tier 2 skills at 5,000');
   const g = new Game('sandbox', 99);
   place(g, 'lobby', 0, 0, 80);
   utilities(g, 56);

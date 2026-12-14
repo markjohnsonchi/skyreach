@@ -72,7 +72,7 @@ export const WAIT_WARN = 12 * 8, WAIT_BAD = 24 * 8;
 // For now the tower tops out at floor 60: the higher tiers still unlock rooms, basement depth and features.
 export const HEIGHT_CAP = 60;
 // Cash gift paid on reaching a tier (shown on the tier-up banner, booked under Grants).
-export const TIER_GIFTS = { 2: 500_000, 3: 1_000_000 };
+export const TIER_GIFTS = { 2: 750_000, 3: 1_000_000 };
 export const TIERS = [
   null,
   { name: 'Walk-up', maxFloor: 20, minFloor: -3 },
@@ -93,7 +93,7 @@ export const MAX_VEHICLE_LEGS = 3;
 export const SERVICES = {
   medical: { room: 'clinic', per: 1000, from: 800, penalty: 10, label: 'Medical care' },
   recycling: { room: 'recycling', per: 900, from: 800, penalty: 10, label: 'Recycling' },
-  parking: { room: 'parking', perStall: 1, penalty: 10, label: 'Parking', only: ['office', 'residential', 'hotel'], minTier: 2 },   // demand comes from offices, homes, hotel rooms and restaurants
+  parking: { room: 'parking', perStall: 2, penalty: 8, label: 'Parking', only: ['office', 'residential', 'hotel'], minTier: 2 },   // demand comes from offices, homes, hotel rooms and restaurants
 };
 
 export const SHAFT_TYPES = new Set(['elevator', 'express', 'service']);
@@ -188,7 +188,7 @@ export const ROOMS = {
                  desc: 'Espresso and pastries. Busy at breakfast and the office lunch rush.' },
   bakery:      { name: 'Bakery', cat: 'Commerce', group: 'cafe', variantOf: 'cafe', w: 8, cost: 70000, tier: 1, kind: 'commercial', spend: 11, capacity: 10, open: [6, 18], visitRate: 0.05, upkeep: 200, power: 6, color: '#f2c88a',
                  desc: 'Opens at dawn. Cheap, quick and loved by early commuters.' },
-  sandwich:    { name: 'Sandwich Shop', cat: 'Commerce', group: 'cafe', variantOf: 'cafe', w: 8, cost: 70000, tier: 1, kind: 'commercial', spend: 12, capacity: 10, open: [7, 19], visitRate: 0.05, upkeep: 200, power: 4, color: '#9ccf7a',
+  sandwich:    { name: 'Sandwich Shop', cat: 'Commerce', group: 'cafe', variantOf: 'cafe', w: 8, cost: 65000, tier: 1, kind: 'commercial', spend: 12, capacity: 10, open: [7, 19], visitRate: 0.05, upkeep: 200, power: 4, color: '#9ccf7a',
                  desc: 'Subs and wraps made to order. Built for the office lunch rush.' },
   juicebar:    { name: 'Juice Bar', cat: 'Commerce', group: 'cafe', variantOf: 'cafe', w: 6, cost: 30000, tier: 1, kind: 'commercial', spend: 9, capacity: 6, open: [7, 19], visitRate: 0.04, upkeep: 120, power: 3, color: '#9fdc7c',
                  desc: 'Tiny footprint, tiny margins. Fills awkward gaps.' },
@@ -242,7 +242,7 @@ export const ROOMS = {
   ramp:        { name: 'Parking Ramp', cat: 'Services', w: 16, cost: 120000, tier: 2, kind: 'ramp', placement: 'basement', upkeep: 80, power: 0.4, color: '#a39a86',
                  desc: 'Driveway down from the street. The first ramp costs $120,000; each additional ramp costs half that. The first ramp goes on floor −1. A ramp directly under another ramp opens its whole level: other ramps there, linked by Parking Spaces, give access too and can lead further down. Parking Spaces only work when linked into this network.' },
   parking:     { name: 'Parking Space', cat: 'Services', w: 15, drag: 'h', step: 3, cost: 5000, tier: 2, kind: 'parking', placement: 'basement', upkeep: 60, power: 0.3, color: '#8d939b',
-                 desc: 'Basement only. Drag to size in square stalls (3 units, $5,000 each); each stall is one parking space. Only works when it touches a Parking Ramp on its floor, directly or through other Parking Spaces.' },
+                 desc: 'Basement only. Drag to size in square stalls (3 units, $5,000 each); each stall covers the demand of 2 cars. Only works when it touches a Parking Ramp on its floor, directly or through other Parking Spaces.' },
   metro:       { name: 'Metro Station', cat: 'Services', w: 34, floors: 2, cost: 1000000, tier: 4, kind: 'metro', placement: 'deep', unique: true, upkeep: 2000, power: 8, color: '#6b7fa8',
                  desc: 'Two floors, both at −3 or deeper (a concourse over the platform), one per tower. A train calls every 3 hours. Floods the lower levels with shoppers; a quarter of tenants, guests and visitors arrive and leave by train each day, cutting parking demand by 25%. Needed for Tier 5.' },
   maintenance: { name: 'Maintenance Hub', cat: 'Services', w: 8, cost: 60000, tier: 1, kind: 'maintenance', staff: 1, maxStaff: 4, hireCost: 8000, staffWage: 90, upkeep: 150, power: 2, color: '#e0b14a',
@@ -296,11 +296,11 @@ export const SECURITY = { perNight: 30, nightStart: 22, nightEnd: 6, penalty: 20
 
 // Skills: tower-wide upgrades bought with skill points from the Skills menu (none at Tier 1).
 export const SKILLS = [
-  { id: 'speedqueen', name: 'Speed Queen', tier: 2, cost: 7500, icon: 'washer',
+  { id: 'speedqueen', name: 'Speed Queen', tier: 2, cost: 5000, icon: 'washer',
     desc: 'This upgrade to the washers and dryers lets each housekeeper in the tower clean one additional unit per day.' },
-  { id: 'netcams', name: 'Networked Cameras', tier: 2, cost: 7500, icon: 'camera',
+  { id: 'netcams', name: 'Networked Cameras', tier: 2, cost: 5000, icon: 'camera',
     desc: 'This security upgrade lets every guard in the tower patrol one additional unit per night.' },
-  { id: 'carpool', name: 'Car Pool', tier: 2, cost: 7500, icon: 'car',
+  { id: 'carpool', name: 'Car Pool', tier: 2, cost: 5000, icon: 'car',
     desc: 'This upgrade permanently reduces all tower parking demand by 10%.' },
 ];
 export const hasSkill = (game, id) => !!game?.skills?.[id];
@@ -357,7 +357,7 @@ export const COMMERCE_GROUPS = ['cafe', 'shop', 'restaurant', 'bar'];
 // Every shop, café and restaurant serves at most 8 customers per unit of width a day. When a category sells
 // out and sims are still asking for it, the whole tower loses 5 satisfaction until a day passes with
 // demand fully met.
-export const COMMERCE = { perTile: 8, penalty: 5, labels: { cafe: 'Cafés & Quick Eats', shop: 'Shops', restaurant: 'Restaurants', bar: 'Bars & Gaming' } };
+export const COMMERCE = { perTile: 8, penalty: 5, fromTier: { shop: 3 }, labels: { cafe: 'Cafés & Quick Eats', shop: 'Shops', restaurant: 'Restaurants', bar: 'Bars & Gaming' } };
 // Street demand: shoppers and diners the city sends each day whether or not the tower has the venues for them.
 // Daily total = (base + perPop × population) × Retail demand × metro, split across the three categories and
 // spread over each category's busy hours.

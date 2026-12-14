@@ -680,7 +680,7 @@ export function hourly(game) {
       const pf = parkingFee(game);
       if (pf.sat && (kind === 'office' || kind === 'residential') && game.stalls > 0) { mods -= pf.sat; reasons.push(['Parking fees', pf.sat]); }
       if (!e.accessible) { mods -= 40; reasons.push(['No access', 40]); }
-      for (const g of COMMERCE_GROUPS) if (game.commerce?.[g]?.short) { mods -= COMMERCE.penalty; reasons.push([`Not enough ${COMMERCE.labels[g]}`, COMMERCE.penalty]); }
+      for (const g of COMMERCE_GROUPS) if (game.commerce?.[g]?.short && game.tier >= (COMMERCE.fromTier[g] || 0)) { mods -= COMMERCE.penalty; reasons.push([`Not enough ${COMMERCE.labels[g]}`, COMMERCE.penalty]); }
       if (game.satBonus) mods += game.satBonus;                 // Easy difficulty: a permanent boost
       let target = Math.max(0, Math.min(100, 92 - stress * 1.3 + mods));
       if (game.shockUntil > game.tick) { reasons.push(['Bomb blast: the tower is shaken', Math.round(target * 0.5)]); target *= 0.5; }   // three days at half
@@ -785,7 +785,7 @@ export function parkCars(game) {
   // One car per parking space in use right now (offices in working hours, restaurants while open, occupied homes and hotel rooms).
   const cars = parkingDemand(game, true);
   // Fees are charged once per car per day: track the most cars parked at any hour today.
-  const parked = Math.min(cars, game.stalls || 0);
+  const parked = Math.min(cars, (game.stalls || 0) * SERVICES.parking.perStall);   // each stall serves two cars a day
   game.parkedPeak = Math.max(game.parkedPeak || 0, parked);
   let stalls = cars;
   const decks = [...game.entities.values()].filter((e) => e.type === 'parking' && !e.damaged && e.linked).sort((a, b) => b.floor - a.floor || a.x - b.x);
