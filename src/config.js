@@ -223,7 +223,7 @@ export const ROOMS = {
   housekeeping:{ name: 'Housekeeping', cat: 'Services', w: 10, cost: 80000, tier: 1, kind: 'housekeeping', staff: 2, maxStaff: 6, hireCost: 8000, staffWage: 90, upkeep: 120, power: 1, color: '#9fd3c7',
                  desc: 'Starts with 2 housekeepers (hire up to 6). Each cleans up to 10 rooms a day, working alongside the others: every occupied office, shop, café, restaurant, home and restroom nightly (22:00–08:00), and hotel rooms after checkout (10:00–18:00).' },
   security:    { name: 'Security Office', cat: 'Services', w: 12, cost: 55000, tier: 2, kind: 'security', staff: 2, maxStaff: 6, hireCost: 8000, staffWage: 90, upkeep: 120, power: 1.5, color: '#5d7896',
-                 desc: 'Starts with 2 officers (hire up to 6). Every leased space needs a security patrol each night (22:00–06:00); each officer covers 30. Hiring the first extra officer adds two more CCTV monitors. Officers also rush to fires. Needed for Tier 3.' },
+                 desc: 'Starts with 2 officers (hire up to 6). Every leased space needs a security patrol each night (22:00–06:00); each officer covers 32. Hiring the first extra officer adds two more CCTV monitors. Officers also rush to fires. Needed for Tier 3.' },
   clinic:      { name: 'Medical Clinic', cat: 'Services', w: 18, maxUpgrades: 1, cost: 200000, tier: 3, kind: 'clinic', upkeep: 500, power: 3, color: '#e7eef5',
                  desc: 'Covers medical needs for 1,000 people. Demand appears past 800 population. Upgrade once (half the build cost) for +50% capacity and a second patient bay.' },
   recycling:   { name: 'Recycling Center', cat: 'Services', w: 18, floors: 2, maxUpgrades: 2, cost: 220000, tier: 3, kind: 'recycling', placement: 'basement', truckAccess: true, upkeep: 350, power: 4, color: '#6f9a6a',
@@ -265,7 +265,7 @@ export const needsNightlyClean = (e) => {
 };
 
 // Nightly security patrols: every leased space gets one visit between 22:00 and 06:00.
-export const SECURITY = { perNight: 30, nightStart: 22, nightEnd: 6, penalty: 20 };
+export const SECURITY = { perNight: 32, nightStart: 22, nightEnd: 6, penalty: 20 };
 export const needsPatrol = (e) => !!e.leased && ['office', 'residential', 'datacenter', 'hotel'].includes(ROOMS[e.type]?.kind);
 
 // Utility upgrades: up to four, each costing 50% of the room's original price for +50% of its original capacity.

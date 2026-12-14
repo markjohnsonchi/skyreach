@@ -442,7 +442,7 @@ test('restrooms: 50 uses then closed until housekeeping cleans; workers go once 
   void hk;
 });
 
-test('security: 2 officers (up to 6) patrol every leased space nightly, 30 each', () => {
+test('security: 2 officers (up to 6) patrol every leased space nightly, 32 each', () => {
   const g = new Game('sandbox', 55);
   place(g, 'lobby', 0, 0, 60);
   utilities(g, 0);
@@ -459,7 +459,7 @@ test('security: 2 officers (up to 6) patrol every leased space nightly, 30 each'
   until(6);
   const team = g.agents.filter((a) => !a.dead && a.kind === 'security');
   const done = team.reduce((n, a) => n + (a.patrols || 0), 0);
-  assert(done > 30 && done <= 60 && team.every((a) => (a.patrols || 0) <= 30), `2 officers patrol up to 30 each (${team.map((a) => a.patrols || 0)})`);
+  assert(done > 32 && done <= 64 && team.every((a) => (a.patrols || 0) <= 32), `2 officers patrol up to 32 each (${team.map((a) => a.patrols || 0)})`);
   assert(offices.filter((o) => o.unsecured).length === 48 - done, 'missed spaces are flagged');
   for (let i = 0; i < 4; i++) assert(hireStaff(g, sec), 'hire');
   assert(!hireStaff(g, sec) && staffCount(sec) === 6, 'max 6 officers');
