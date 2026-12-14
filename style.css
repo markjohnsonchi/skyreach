@@ -317,6 +317,25 @@ body.pointer-mode #side { display: none; }
 .diff-list b { display: inline; font-size: 12px; margin: 0; color: var(--text); }
 .diff-list b.on { color: #ff8a6b; } .diff-list b.off { color: #59e37d; }
 
+/* The Mayor's welcome */
+.modal-body.mayor { width: min(760px, calc(100% - 32px)); padding: 26px; animation: tu-pop .45s cubic-bezier(.2,1.4,.4,1);
+  background: radial-gradient(120% 90% at 0% 0%, #23345e 0%, var(--panel-solid) 70%); border-color: rgba(127,179,255,0.45); box-shadow: 0 24px 80px rgba(0,0,0,0.6); }
+.mayor-card { display: flex; gap: 24px; align-items: center; }
+.mayor-photo { width: 240px; height: auto; flex-shrink: 0; border-radius: 16px; transform: rotate(-2deg); box-shadow: 0 14px 36px rgba(0,0,0,0.5); }
+.mayor-talk { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+.mayor-name b { display: block; font-size: 20px; }
+.mayor-name span { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.1em; }
+.mayor-bubble { position: relative; background: #f7f3e8; color: #1d2333; border-radius: 14px; padding: 14px 18px; font-size: 14.5px; line-height: 1.5; }
+.mayor-bubble::before { content: ''; position: absolute; left: -10px; top: 34px; border: 10px solid transparent; border-left: 0; border-right-color: #f7f3e8; }
+.mayor-bubble p { margin: 0 0 8px; }
+.mayor-bubble .mayor-signoff { margin: 0; font-weight: 700; font-style: italic; }
+.mayor-talk .row { justify-content: flex-end; }
+@media (max-width: 640px) {
+  .mayor-card { flex-direction: column; }
+  .mayor-photo { width: 180px; }
+  .mayor-bubble::before { left: 50%; top: -10px; transform: translateX(-50%); border: 10px solid transparent; border-top: 0; border-bottom-color: #f7f3e8; }
+}
+
 /* Tier-up banner */
 .modal-body.tierup { position: relative; overflow-x: hidden; text-align: center; width: min(920px, calc(100% - 32px)); padding: 32px 28px 26px;
   background: radial-gradient(120% 80% at 50% 0%, #3a2a5e 0%, #1c1830 55%, var(--panel-solid) 100%); border: 1px solid #8f6fd6;

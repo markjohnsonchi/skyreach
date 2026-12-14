@@ -1054,9 +1054,9 @@ export class UI {
     this.bindMusicControls(body, () => this.showStart(open));
     body.onclick = (e) => {
       const df = e.target.closest('[data-diff]');
-      if (df) { this.app.newGame('sandbox', false, df.dataset.diff); this.closeModal(); return; }
+      if (df) { this.closeModal(); this.app.newGame('sandbox', false, df.dataset.diff); return; }
       const s = e.target.closest('[data-s]');
-      if (s) { this.app.newGame(s.dataset.s); this.closeModal(); return; }
+      if (s) { this.closeModal(); this.app.newGame(s.dataset.s); return; }
       const a = e.target.closest('[data-a]')?.dataset.a;
       if (a === 'campaign') { this.showStart(campaignOpen ? null : 'campaign'); return; }
       if (a === 'sandbox') { this.showStart(sandboxOpen ? null : 'sandbox'); return; }
@@ -1341,6 +1341,23 @@ export class UI {
       ${rooms.length ? `<h3>Now unlocked</h3><div class="tu-rooms">${tiles}</div>` : ''}
       <div class="row" style="justify-content:center"><button class="btn primary" data-a="ok">Keep building</button></div>`, 'tierup');
     for (const c of document.querySelectorAll('#modal canvas[data-tile]')) drawTilePreview(c, c.dataset.tile);
+    $('#modal .modal-body').onclick = (e) => { if (e.target.closest('[data-a=ok]')) this.closeModal(); };
+  }
+
+  // The Mayor of Sky City greets every new developer (new games only, not the demo).
+  showMayorWelcome() {
+    this.openModal(`<div class="mayor-card">
+        <img class="mayor-photo" src="assets/mayor.svg" alt="Mayor Chip Goldsworth, beaming, with a thumbs up">
+        <div class="mayor-talk">
+          <div class="mayor-name"><b>Mayor Chip Goldsworth</b><span>Office of the Mayor · Sky City</span></div>
+          <div class="mayor-bubble">
+            <p>Welcome, Developer! We're <em>so</em> excited to have you in our city.</p>
+            <p>Sky City is bursting at the seams, so you'd better get moving! But don't forget: our world-class city has high expectations, and it isn't forgiving to those who don't understand that.</p>
+            <p class="mayor-signoff">Talk to you soon!</p>
+          </div>
+          <div class="row"><button class="btn primary" data-a="ok">Let's build!</button></div>
+        </div>
+      </div>`, 'mayor');
     $('#modal .modal-body').onclick = (e) => { if (e.target.closest('[data-a=ok]')) this.closeModal(); };
   }
 

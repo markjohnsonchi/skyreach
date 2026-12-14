@@ -108,6 +108,7 @@ class App {
     }
     if (demo) buildDemo(g);
     this.attach(g);
+    if (!demo) this.ui.showMayorWelcome();
     if (demo) g.notify('Welcome to the demo tower. Try the Mood, Power and Traffic overlays, and click an elevator to change its zoning.', 'info');
     else g.notify('Start by dragging a Lobby along the ground floor. Under it, build an Electric Substation (power) and a Water Pump Room (water): both are critical. Then add Stairs or an Elevator, and a Housekeeping room once tenants move in: every occupied unit needs cleaning nightly.', 'info');
   }

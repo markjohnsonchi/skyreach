@@ -166,6 +166,8 @@ export const ROOMS = {
                  desc: 'Espresso and pastries. Busy at breakfast and the office lunch rush.' },
   bakery:      { name: 'Bakery', cat: 'Commerce', group: 'cafe', variantOf: 'cafe', w: 8, cost: 70000, tier: 1, kind: 'commercial', spend: 11, capacity: 10, open: [6, 18], visitRate: 0.05, upkeep: 200, power: 6, color: '#f2c88a',
                  desc: 'Opens at dawn. Cheap, quick and loved by early commuters.' },
+  sandwich:    { name: 'Sandwich Shop', cat: 'Commerce', group: 'cafe', variantOf: 'cafe', w: 8, cost: 70000, tier: 1, kind: 'commercial', spend: 12, capacity: 10, open: [7, 19], visitRate: 0.05, upkeep: 200, power: 4, color: '#9ccf7a',
+                 desc: 'Subs and wraps made to order. Built for the office lunch rush.' },
   juicebar:    { name: 'Juice Bar', cat: 'Commerce', group: 'cafe', variantOf: 'cafe', w: 6, cost: 30000, tier: 1, kind: 'commercial', spend: 9, capacity: 6, open: [7, 19], visitRate: 0.04, upkeep: 120, power: 3, color: '#9fdc7c',
                  desc: 'Tiny footprint, tiny margins. Fills awkward gaps.' },
   noodlebar:   { name: 'Noodle Bar', cat: 'Commerce', group: 'cafe', variantOf: 'cafe', w: 10, cost: 65000, tier: 1, kind: 'commercial', spend: 16, capacity: 14, open: [11, 22], visitRate: 0.05, upkeep: 260, power: 6, color: '#e8604c',
@@ -311,10 +313,19 @@ export const DECOR_RANGE = 20;   // units either side of a decorative floor pane
 export const DECOR_BONUS = 6;    // satisfaction for rooms in range (and +15% trade for shops)
 
 export const COMMERCE_GROUPS = ['cafe', 'shop', 'restaurant'];
-// Every shop, café and restaurant serves at most 10 customers per unit of width a day. When a category sells
+// Every shop, café and restaurant serves at most 8 customers per unit of width a day. When a category sells
 // out and sims are still asking for it, the whole tower loses 5 satisfaction until a day passes with
 // demand fully met.
-export const COMMERCE = { perTile: 10, penalty: 5, labels: { cafe: 'Cafés & Quick Eats', shop: 'Shops', restaurant: 'Restaurants' } };
+export const COMMERCE = { perTile: 8, penalty: 5, labels: { cafe: 'Cafés & Quick Eats', shop: 'Shops', restaurant: 'Restaurants' } };
+// Street demand: shoppers and diners the city sends each day whether or not the tower has the venues for them.
+// Daily total = (base + perPop × population) × Retail demand × metro, split across the three categories and
+// spread over each category's busy hours.
+export const STREET = { base: 6, perPop: 0.08, metro: 1.5, split: { cafe: 0.45, shop: 0.3, restaurant: 0.25 } };
+export function streetWeight(group, h) {
+  if (group === 'cafe') return h >= 7 && h < 10 ? 0.6 : h >= 11 && h < 14 ? 1 : h >= 14 && h < 18 ? 0.4 : h >= 18 && h < 21 ? 0.3 : 0;
+  if (group === 'shop') return h >= 16 && h < 19 ? 1 : h >= 10 && h < 20 ? 0.5 : 0;
+  return h >= 18 && h < 22 ? 1 : h >= 11 && h < 14 ? 0.5 : 0;   // restaurants: dinner, and a lighter lunch
+}
 export const dailyCapOf = (e) => (ROOMS[e.type]?.kind === 'commercial' && !ROOMS[e.type].landmark ? ROOMS[e.type].w * COMMERCE.perTile : Infinity);
 export const soldOut = (e) => (e.servedToday || 0) >= dailyCapOf(e);
 export const groupOf = (type) => ROOMS[type]?.group || type;

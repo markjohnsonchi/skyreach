@@ -1,8 +1,8 @@
 // Power grid, market demand, leasing, satisfaction, daily accounting and tier progression.
-import { TIER_GIFTS, solarOutput, BALLROOM_BOOST, MEETING_BOOST, MEETING_MIN_OCC, POINTS, MAIL, needsMail, MONTH_DAYS, ROOMS, POWER, TICKS_PER_DAY, RENT_LEVELS, TIERS, SERVICES, MAX_TIER, isShaft, PEDESTRIAN, groupOf, stallsOf, needsWater, needsData, HOUSEKEEPING, needsNightlyClean, SECURITY, needsPatrol, MAINTENANCE, needsMaintenance, RECEPTION, DECOR_RANGE, DECOR_BONUS, PARKING_FEES, utilMult, parkSpacesOf, shuttleLevel, shuttleCutAt, COMMERCE, COMMERCE_GROUPS, soldOut } from './config.js';
+import { TIER_GIFTS, solarOutput, BALLROOM_BOOST, MEETING_BOOST, MEETING_MIN_OCC, POINTS, MAIL, needsMail, MONTH_DAYS, ROOMS, POWER, TICKS_PER_DAY, RENT_LEVELS, TIERS, SERVICES, MAX_TIER, isShaft, PEDESTRIAN, groupOf, stallsOf, needsWater, needsData, HOUSEKEEPING, needsNightlyClean, SECURITY, needsPatrol, MAINTENANCE, needsMaintenance, RECEPTION, DECOR_RANGE, DECOR_BONUS, PARKING_FEES, utilMult, parkSpacesOf, shuttleLevel, shuttleCutAt, COMMERCE, COMMERCE_GROUPS, soldOut, STREET, streetWeight } from './config.js';
 import { findRoute, speedOf } from './transit.js';
 import { lobbyExtent, cellAt } from './world.js';
-import { recordShortage, altVenue, spawnTenants, spawnGuests, spawnVisitor, spawnVip, evictRoom, isOpen, planDay, staffCount, metroStation, METRO_SHARE } from './agents.js';
+import { groupUnlocked, recordShortage, altVenue, spawnTenants, spawnGuests, spawnVisitor, spawnVip, evictRoom, isOpen, planDay, staffCount, metroStation, METRO_SHARE } from './agents.js';
 
 const SHED_ORDER = ['garden', 'commercial', 'parking', 'metro', 'office', 'escalator', 'recycling', 'maintenance', 'housekeeping', 'hotel', 'residential', 'clinic', 'security', 'datacenter', 'lobby'];
 
@@ -164,6 +164,34 @@ function shedLoad(game, shortage, hour, weekday, offline = false) {
     freed += d;
     if (ROOMS[r.type].kind === 'datacenter') r.outageMin += 10;
   }
+}
+
+// Street demand, once an hour: passers-by who want a café, a shop or a restaurant. They go to the nearest open
+// one with servings left; if every one is sold out, or the category is unlocked but nothing is built, the
+// demand goes unmet (a shortage). If the only ones are closed at this hour, they simply walk on.
+export function streetDemand(game, hour) {
+  const pop = game.population();
+  if (!pop) return { cafe: 0, shop: 0, restaurant: 0 };
+  const daily = (STREET.base + STREET.perPop * pop) * (game.demand?.retail ?? game.market.retail) * (game.counts.metro ? STREET.metro : 1);
+  const out = {};
+  for (const g of COMMERCE_GROUPS) {
+    let total = 0; for (let h = 0; h < 24; h++) total += streetWeight(g, h);
+    const want = (daily * STREET.split[g] * streetWeight(g, hour)) / total;
+    let n = Math.floor(want) + (game.rng.chance(want % 1) ? 1 : 0);
+    out[g] = n;
+    if (!n || !groupUnlocked(game, g)) continue;
+    const built = game.venues.some((v) => groupOf(v.type) === g && !v.damaged);
+    for (; n > 0; n--) {
+      const v = altVenue(game, g, { floor: 0 });
+      if (v) { spawnVisitor(game, v); continue; }
+      // Nothing to serve them: a shortage if none is built or every open one is sold out; if they are all
+      // just closed at this hour, the passers-by walk on.
+      const anyOpen = game.venues.some((u) => groupOf(u.type) === g && !u.damaged && u.powered && u.accessible && !u.fire && isOpen(game, u));
+      if (!built || anyOpen) for (; n > 0; n--) recordShortage(game, g);
+      break;
+    }
+  }
+  return out;
 }
 
 export function appeal(game) {
@@ -490,6 +518,7 @@ export function hourly(game) {
   const r = game.rng;
   const ap = appeal(game);
   const dm = computeDemand(game);
+  streetDemand(game, hour);
   updateMail(game);
   if (game.population() > 0 && game.avgSat > POINTS.satAbove) game.points = (game.points || 0) + (game.avgSat > POINTS.satHigh ? 2 : 1);   // skill points for every satisfied hour
   const day = Math.floor(game.tick / TICKS_PER_DAY);

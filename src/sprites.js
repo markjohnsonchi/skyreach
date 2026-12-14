@@ -1675,6 +1675,46 @@ const COMMERCE_ART = {
     k.P([[W - 9, 15.6], [W - 6.5, 15.6], [W - 6.8, 12.8], [W - 8.7, 12.8]], '#d8b98a'); k.ln([[W - 8.7, 13.3], [W - 6.8, 13.3]], '#a87a4a', 0.1);
   },
 
+  sandwich(p, W, o) {
+    const k = kit(p), rnd = o.rnd;
+    shell(p, W, '#f4f1e6', { floor: '#2f5d46', wainscot: false, texture: false });
+    tiles(k, 0, 3, W, 12.6, '#ffffff', '#d6ddd8', 1.6, 0.9, true);   // white subway tile
+    // Green-and-cream striped awning.
+    for (let x = 0, i = 0; x < W; x += 3, i++) { const c = i % 2 ? '#f4f1e6' : '#2e8b57'; k.F(x, 2.4, 3, 2, c); k.ell(x + 1.5, 4.4, 1.5, 0.8, c, 0, 0, Math.PI); }
+    // Chalkboard menu.
+    const mw = Math.min(26, W - 24);
+    k.rr(2.5, 5.2, mw, 6.2, 0.5, '#6b4a2b'); k.rr(3, 5.7, mw - 1, 5.2, 0.4, '#25302b');
+    k.text('SUBS & WRAPS', 2.5 + mw / 2, 6.7, 1.05, '#f4f1e6', '800');
+    for (let i = 0; i < 3; i++) { const ly = 8 + i * 1; k.ln([[4, ly], [4 + mw * 0.45 + (i % 2) * 2, ly]], 'rgba(244,241,230,0.7)', 0.14); k.ln([[mw - 2.5, ly], [mw + 0.8, ly]], '#ffd23f', 0.14); }
+    // Bread shelf: rolls and baguettes behind the counter.
+    const bx = mw + 5, bw = W - bx - 3;
+    shelfBoard(k, bx, 9.6, bw, '#a87a4a'); shelfBoard(k, bx, 13.4, bw, '#a87a4a');
+    for (let x = bx + 0.6; x + 2.2 <= bx + bw; x += 2.7) k.ell(x + 1.1, 8.8, 1.2, 0.8, k.lg(x, 8, x, 9.6, [[0, '#e2ac62'], [1, '#b06a2a']]));
+    for (let x = bx + 0.4; x + 4.6 <= bx + bw; x += 5) { k.rr(x, 11.9, 4.6, 1.3, 0.6, k.lg(0, 11.9, 0, 13.2, [[0, '#e2ac62'], [1, '#c9853f']])); for (let s = 0; s < 3; s++) k.ln([[x + 0.9 + s * 1.3, 12.2], [x + 1.4 + s * 1.3, 12.9]], '#a8642a', 0.12); }
+    // Hanging salamis.
+    for (let i = 0; i < 3; i++) { const hx = bx + 2 + i * 3; k.ln([[hx, 2.9], [hx, 4.4]], '#7a5a3a', 0.12); k.rr(hx - 0.55, 4.3, 1.1, 3.4, 0.55, rnd.pick(['#9c2f2f', '#7a2424', '#b5483a'])); k.ell(hx - 0.1, 5.2, 0.15, 0.15, '#f2d0c0'); }
+    // Counter, with a glass deli case of fillings set into its front.
+    const cw = W - 5;
+    counterRich(k, 2.5, cw, '#2e6b4a', '#e8e2d2', 15.6);
+    k.F(2.5, 19.6, cw * 0.62, 4.9, k.lg(0, 19.6, 0, 24.5, [[0, '#e9efe9'], [1, '#b9c5bc']]));
+    k.F(2.5, 15.6, cw * 0.62, 4, 'rgba(210,235,250,0.35)'); k.F(2.5, 15.4, cw * 0.62, 0.3, '#e8eef2'); k.P([[3.5, 15.7], [7.5, 15.7], [4.5, 19.4], [3.5, 19.4]], 'rgba(255,255,255,0.35)');
+    const fill = [['#f2a7a0', '#e58f88'], ['#ffd54a', '#e8b92e'], ['#7cc35a', '#5aa53e'], ['#e63946', '#c22a37'], ['#f6efe0', '#ddd2bb'], ['#c98a5a', '#a86a3e']];
+    for (let x = 3.6, i = 0; x + 4 <= 2.5 + cw * 0.62; x += 4.6, i++) {
+      const [a, b] = fill[i % fill.length];
+      k.F(x, 18.4, 4, 1.1, '#cfd6d2'); k.F(x + 0.3, 17.8, 3.4, 1, k.lg(0, 17.8, 0, 18.8, [[0, a], [1, b]]));
+      if (i % 6 === 3) for (let t = 0; t < 3; t++) k.ell(x + 0.9 + t * 1.1, 17.9, 0.55, 0.4, '#e63946');
+    }
+    // A giant sub on display on the counter, and a panini press.
+    const sx = 6;
+    k.rr(sx, 13.9, 12, 1.4, 0.7, '#d99a4f');
+    k.F(sx + 0.4, 13.4, 11.2, 0.6, '#7cc35a'); for (let t = 0; t < 4; t++) k.ell(sx + 1.6 + t * 2.8, 13.4, 1, 0.35, '#e63946');
+    k.F(sx + 0.6, 12.9, 10.8, 0.5, '#ffd54a');
+    k.rr(sx, 11.7, 12, 1.4, 0.7, k.lg(0, 11.7, 0, 13.1, [[0, '#e9b46a'], [1, '#c9853f']])); for (let s = 0; s < 4; s++) k.ln([[sx + 2 + s * 2.6, 12], [sx + 2.6 + s * 2.6, 12.7]], '#a8642a', 0.12);
+    const px = W - 12;
+    k.rr(px, 13.2, 7, 2.4, 0.4, '#3a3f48'); k.rr(px - 0.2, 12.3, 7.4, 1.2, 0.4, '#5a606c'); k.ln([[px + 7, 12.9], [px + 8.6, 11.8]], '#2b2f3a', 0.3);
+    if (o.lit) { k.F(px + 0.6, 13.5, 5.8, 0.25, '#ff9a3c'); k.glow(px + 3.5, 13.6, 3, 'rgba(255,150,60,0.3)'); }
+  },
+
   juicebar(p, W, o) {
     const k = kit(p), rnd = o.rnd;
     shell(p, W, '#e6f5d8', { floor: '#2f6f3a', wainscot: false, texture: false });

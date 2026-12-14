@@ -7,7 +7,7 @@ import { serialize, deserialize } from '../src/save.js';
 import { dailyCapOf, solarOutput, POWER, LAND, FLIPPABLE, telecomRackCount, TICKS_PER_DAY, ROOMS, TIERS, UTILITY_UPGRADE, shuttleCutAt } from '../src/config.js';
 import { ignite, startBombThreat, respondToThreat, disasterGap, BOMB } from '../src/events.js';
 import { pickVenue, ridesMetro, metroStation, sendTo, staffCount, hireStaff, dismissStaff, useRestroom, spawnTenants, planDay, spawnGuests, CHECKIN_TICKS, PREARRIVAL } from '../src/agents.js';
-import { computeDemand, demandSatFactor, daily, tickPower, computeServices, refreshVenues, parkCars, decorNear, hourly, mailStatus, mailAssignments, tierProgress, checkTier, firstOccupied, hotelBoost } from '../src/economy.js';
+import { streetDemand, computeDemand, demandSatFactor, daily, tickPower, computeServices, refreshVenues, parkCars, decorNear, hourly, mailStatus, mailAssignments, tierProgress, checkTier, firstOccupied, hotelBoost } from '../src/economy.js';
 
 const log = globalThis.print || console.log;
 let failures = 0;
@@ -1390,7 +1390,7 @@ test('parking: every occupied home and hotel room needs a space; shortages cost 
   assert(hit(homes[1]) === 10 && hit(rooms[2]) === 10, `no parking costs homes and hotel rooms 10 (${hit(homes[1])}, ${hit(rooms[2])})`);
 });
 
-test('shops, cafés and restaurants serve 10 customers per unit of width a day; a sold-out category costs the tower 5', () => {
+test('shops, cafés and restaurants serve 8 customers per unit of width a day; a sold-out category costs the tower 5', () => {
   const g = new Game('sandbox', 87);
   place(g, 'lobby', 0, 0, 80);
   utilities(g, 56);
@@ -1400,12 +1400,12 @@ test('shops, cafés and restaurants serve 10 customers per unit of width a day; 
   assert(c1 && c2, 'two cafés placed');
   refreshVenues(g);
   while (g.minuteOfDay !== 12 * 60) g.step();
-  assert(dailyCapOf(c1) === 100 && dailyCapOf(c2) === 80, 'cap is 10 per unit of width');
+  assert(dailyCapOf(c1) === 80 && dailyCapOf(c2) === 64, 'cap is 8 per unit of width');
   const who = { floor: 1, x: 25 };
-  c1.servedToday = 100;
+  c1.servedToday = 80;
   assert(pickVenue(g, who, ['cafe']) === c2, 'a sold-out café sends sims to the other one');
   assert(!g.commerce?.cafe?.short, 'no shortage while another café has room');
-  c2.servedToday = 80;
+  c2.servedToday = 64;
   const n0 = g.notifications.length;
   assert(pickVenue(g, who, ['cafe']) === null, 'every café sold out: nowhere to go');
   assert(g.commerce.cafe.short && g.notifications.slice(n0).some((n) => n.msg === 'Not enough Cafés & Quick Eats to meet demand.'), 'shortage flagged with a notification');
@@ -1433,6 +1433,32 @@ test("demand gauge: each sector's demand for new leases is its market scaled by 
   assert(Math.abs(d.residential - 0.2) < 1e-9, `unhappy residents cut residential demand (${d.residential})`);
   assert(d.hotel === 1, 'no hotel rooms yet: the market as it is');
   assert(demandSatFactor(70) === 1 && demandSatFactor(45) === 0.5 && demandSatFactor(100) === 1.6 && demandSatFactor(0) === 0.2, 'factor curve');
+});
+
+test('street demand: the city sends shoppers whether or not the venues exist; none built means a shortage', () => {
+  const g = new Game('sandbox', 91);
+  place(g, 'lobby', 0, 0, 80);
+  utilities(g, 56);
+  place(g, 'elevator', 0, 32, 4, 2);
+  const homes = [place(g, 'apartment', 1, 8, 12), place(g, 'apartment', 1, 20, 12)];
+  for (const h of homes) { h.leased = true; spawnTenants(g, h); }
+  g.tier = 2;
+  const cafe = place(g, 'cafe', 1, 36, 10);
+  while (g.minuteOfDay !== 12 * 60) g.step();   // lunchtime
+  refreshVenues(g); computeDemand(g);
+  assert(g.population() > 0, `people live here`);
+  assert(cafe.powered && cafe.accessible, `café is open for business (${cafe.powered}, ${cafe.accessible})`);
+  const agents0 = g.agents.length;
+  let sent = 0;
+  for (let i = 0; i < 20; i++) sent += streetDemand(g, 12).cafe;   // twenty lunch hours
+  assert(sent > 0 && g.agents.length > agents0, `lunch passers-by head for the café (${sent})`);
+  assert(!g.commerce?.cafe?.short, 'the café has room: no shortage');
+  while (g.minuteOfDay !== 17 * 60) g.step();   // the after-work shopping hour
+  for (let i = 0; i < 20 && !g.commerce?.shop?.short; i++) streetDemand(g, 17);
+  assert(g.commerce?.shop?.short && g.commerce.shop.unmetToday > 0, 'no shops built (unlocked at Tier 2): street shoppers go unmet');
+  cafe.servedToday = dailyCapOf(cafe);   // still open until 21:00, but sold out
+  for (let i = 0; i < 20 && !g.commerce?.cafe?.short; i++) streetDemand(g, 12);
+  assert(g.commerce?.cafe?.short, 'the only café sold out: street diners go unmet');
 });
 
 log(failures ?`\n${failures} test(s) failed` : '\nall tests passed');

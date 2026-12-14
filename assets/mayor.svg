@@ -1,0 +1,126 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 280 320" width="280" height="320">
+  <!-- Mayor Chip Goldsworth of Sky City: an original glossy "campaign photo" portrait. -->
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#4f8fe0"/><stop offset="0.65" stop-color="#9cc7f2"/><stop offset="1" stop-color="#f6d9a8"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.38" r="0.6">
+      <stop offset="0" stop-color="#fff6d8" stop-opacity="0.85"/><stop offset="1" stop-color="#fff6d8" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="skin" cx="0.42" cy="0.38" r="0.7">
+      <stop offset="0" stop-color="#ffd7b8"/><stop offset="0.6" stop-color="#f1b48c"/><stop offset="1" stop-color="#d98f68"/>
+    </radialGradient>
+    <linearGradient id="suit" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2b3f75"/><stop offset="1" stop-color="#141f40"/>
+    </linearGradient>
+    <linearGradient id="hair" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#8a8f99"/><stop offset="0.5" stop-color="#5d626c"/><stop offset="1" stop-color="#3a3e46"/>
+    </linearGradient>
+    <linearGradient id="sash" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#e2463f"/><stop offset="1" stop-color="#a8221e"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fff1a6"/><stop offset="0.5" stop-color="#f2c24a"/><stop offset="1" stop-color="#b8861c"/>
+    </linearGradient>
+    <clipPath id="frame"><rect x="0" y="0" width="280" height="320" rx="18"/></clipPath>
+  </defs>
+
+  <g clip-path="url(#frame)">
+    <!-- Backdrop: Sky City skyline at golden hour -->
+    <rect width="280" height="320" fill="url(#sky)"/>
+    <g fill="#6c93c6" opacity="0.75">
+      <rect x="0" y="150" width="26" height="170"/><rect x="22" y="118" width="30" height="202"/><rect x="50" y="170" width="22" height="150"/>
+      <rect x="206" y="128" width="28" height="192"/><rect x="230" y="96" width="24" height="224"/><rect x="252" y="160" width="28" height="160"/>
+      <polygon points="240,96 242,70 244,96"/>
+    </g>
+    <g fill="#c9e0f7" opacity="0.7">
+      <rect x="28" y="126" width="4" height="4"/><rect x="38" y="126" width="4" height="4"/><rect x="28" y="138" width="4" height="4"/><rect x="38" y="150" width="4" height="4"/>
+      <rect x="236" y="106" width="4" height="4"/><rect x="246" y="106" width="4" height="4"/><rect x="236" y="120" width="4" height="4"/><rect x="246" y="134" width="4" height="4"/>
+      <rect x="212" y="138" width="4" height="4"/><rect x="222" y="150" width="4" height="4"/>
+    </g>
+    <rect width="280" height="320" fill="url(#glow)"/>
+
+    <!-- Shoulders and suit -->
+    <path d="M18 320 C22 262 62 236 104 228 L176 228 C218 236 258 262 262 320 Z" fill="url(#suit)"/>
+    <!-- Shirt collar and tie -->
+    <path d="M112 226 L140 270 L168 226 Z" fill="#f7f7f2"/>
+    <path d="M112 226 L128 250 L140 238 Z M168 226 L152 250 L140 238 Z" fill="#e6e6df"/>
+    <path d="M134 240 L146 240 L150 300 L140 312 L130 300 Z" fill="#d8323a"/>
+    <path d="M134 240 L146 240 L143 250 L137 250 Z" fill="#b0222a"/>
+    <!-- Lapels -->
+    <path d="M104 228 L134 290 L120 320 L84 320 L92 252 Z" fill="#22345f"/>
+    <path d="M176 228 L146 290 L160 320 L196 320 L188 252 Z" fill="#22345f"/>
+    <!-- Gold chain of office with a medallion -->
+    <path d="M100 232 C108 262 124 280 140 284 C156 280 172 262 180 232" fill="none" stroke="url(#gold)" stroke-width="5" stroke-dasharray="6 3" stroke-linecap="round"/>
+    <circle cx="140" cy="290" r="12" fill="url(#gold)" stroke="#9a6d10" stroke-width="1.5"/>
+    <path d="M140 282 l2.4 5 5.4 .6 -4 3.7 1.1 5.3 -4.9 -2.7 -4.9 2.7 1.1 -5.3 -4 -3.7 5.4 -.6 z" fill="#fff6c8"/>
+    <!-- Red "MAYOR" sash across the chest -->
+    <path d="M70 246 L92 236 L214 320 L178 320 Z" fill="url(#sash)"/>
+    <text x="0" y="0" transform="translate(118 268) rotate(34.5)" font-family="Georgia, 'Times New Roman', serif" font-weight="700" font-size="13" letter-spacing="2.5" fill="#fff4d6">MAYOR</text>
+    <!-- Lapel pin: a little tower -->
+    <rect x="182" y="250" width="6" height="12" rx="1" fill="url(#gold)"/>
+
+    <!-- Neck -->
+    <path d="M114 200 L166 200 L168 232 C152 242 128 242 112 232 Z" fill="#e3a37c"/>
+
+    <!-- Ears -->
+    <ellipse cx="80" cy="142" rx="12" ry="18" fill="#ebab84"/>
+    <ellipse cx="200" cy="142" rx="12" ry="18" fill="#ebab84"/>
+    <path d="M78 134 C74 140 76 150 82 154" fill="none" stroke="#c9825c" stroke-width="2.5" stroke-linecap="round"/>
+    <path d="M202 134 C206 140 204 150 198 154" fill="none" stroke="#c9825c" stroke-width="2.5" stroke-linecap="round"/>
+
+    <!-- Big round face with a jolly double chin -->
+    <path d="M84 120 C84 74 112 56 140 56 C168 56 196 74 196 120 C196 166 182 204 140 212 C98 204 84 166 84 120 Z" fill="url(#skin)"/>
+    <path d="M108 200 C122 214 158 214 172 200 C166 216 152 222 140 222 C128 222 114 216 108 200 Z" fill="#e8a882"/>
+
+    <!-- Slick silver pompadour with a shine -->
+    <path d="M82 118 C76 78 98 44 140 42 C184 40 206 72 198 116 C194 98 186 86 174 80 C160 92 120 92 100 80 C92 88 86 100 82 118 Z" fill="url(#hair)"/>
+    <path d="M96 70 C110 38 172 30 190 62 C174 50 120 46 96 70 Z" fill="#4a4e57"/>
+    <path d="M110 58 C130 44 160 44 176 54" fill="none" stroke="#e5e9f0" stroke-width="4" stroke-linecap="round" opacity="0.75"/>
+    <path d="M118 66 C134 58 152 58 164 62" fill="none" stroke="#c4c9d2" stroke-width="2.5" stroke-linecap="round" opacity="0.6"/>
+    <!-- Sideburns -->
+    <path d="M84 112 L92 112 L90 136 L85 132 Z M196 112 L188 112 L190 136 L195 132 Z" fill="#5d626c"/>
+
+    <!-- Bushy raised eyebrows -->
+    <path d="M100 98 C108 86 124 84 132 92" fill="none" stroke="#4a4e57" stroke-width="7" stroke-linecap="round"/>
+    <path d="M148 92 C156 84 172 86 180 98" fill="none" stroke="#4a4e57" stroke-width="7" stroke-linecap="round"/>
+    <!-- Happy squinting eyes with crow's feet -->
+    <path d="M104 114 C110 104 124 104 130 114" fill="none" stroke="#2b2420" stroke-width="4.5" stroke-linecap="round"/>
+    <path d="M150 114 C156 104 170 104 176 114" fill="none" stroke="#2b2420" stroke-width="4.5" stroke-linecap="round"/>
+    <path d="M96 112 l-6 -3 M96 117 l-7 1 M184 112 l6 -3 M184 117 l7 1" stroke="#c98360" stroke-width="2" stroke-linecap="round"/>
+
+    <!-- Nose -->
+    <path d="M140 112 C134 128 130 138 134 144 C138 148 146 148 150 143" fill="none" stroke="#c9825c" stroke-width="3" stroke-linecap="round"/>
+    <ellipse cx="142" cy="140" rx="10" ry="7" fill="#f3b994" opacity="0.8"/>
+
+    <!-- Rosy cheeks -->
+    <ellipse cx="106" cy="148" rx="15" ry="10" fill="#f2877a" opacity="0.45"/>
+    <ellipse cx="174" cy="148" rx="15" ry="10" fill="#f2877a" opacity="0.45"/>
+
+    <!-- The famous grin: wide open, every tooth on show -->
+    <path d="M100 158 C112 194 168 194 180 158 C160 166 120 166 100 158 Z" fill="#7a1f24"/>
+    <path d="M104 160 C124 167 156 167 176 160 L174 168 C154 174 126 174 106 168 Z" fill="#ffffff"/>
+    <path d="M118 165 L118 172 M129 167 L129 174 M140 167.5 L140 174.5 M151 167 L151 174 M162 165 L162 172" stroke="#d9dde3" stroke-width="1.4"/>
+    <path d="M118 184 C130 192 150 192 162 184 C152 180 128 180 118 184 Z" fill="#e8636b"/>
+    <path d="M98 156 C102 154 106 156 104 160 M182 156 C178 154 174 156 176 160" fill="none" stroke="#c9825c" stroke-width="2.5" stroke-linecap="round"/>
+    <!-- Dimples -->
+    <path d="M94 166 C92 170 94 174 97 175 M186 166 C188 170 186 174 183 175" fill="none" stroke="#d48d6a" stroke-width="2" stroke-linecap="round"/>
+
+    <!-- Tooth sparkle -->
+    <g transform="translate(150 162)">
+      <path d="M0 -11 L2.2 -2.2 L11 0 L2.2 2.2 L0 11 L-2.2 2.2 L-11 0 L-2.2 -2.2 Z" fill="#ffffff"/>
+      <circle r="2.2" fill="#ffffff"/>
+    </g>
+
+    <!-- Thumbs up -->
+    <g transform="translate(222 232) rotate(-8)">
+      <path d="M-22 40 L-24 4 C-24 -2 -18 -4 -14 -4 L4 -4 C10 -4 12 4 6 6 C12 6 13 14 6 15 C12 16 12 24 5 24 C10 26 9 33 3 33 L-8 34 Z" fill="#ebab84" stroke="#c9825c" stroke-width="1.5"/>
+      <path d="M-14 -4 L-16 -26 C-16 -34 -6 -34 -5 -26 L-2 -4 Z" fill="#f1b48c" stroke="#c9825c" stroke-width="1.5"/>
+      <path d="M-30 30 L-6 30 L-4 64 L-34 64 Z" fill="url(#suit)"/>
+      <rect x="-30" y="26" width="26" height="7" rx="2" fill="#f7f7f2"/>
+    </g>
+  </g>
+  <!-- Glossy photo frame -->
+  <rect x="1.5" y="1.5" width="277" height="317" rx="17" fill="none" stroke="#ffffff" stroke-opacity="0.85" stroke-width="3"/>
+  <path d="M10 10 L120 10 L60 90 L10 90 Z" fill="#ffffff" opacity="0.07"/>
+</svg>

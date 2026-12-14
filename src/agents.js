@@ -9,7 +9,11 @@ const clamp100 = (v) => Math.max(0, Math.min(100, v));
 export const STAFF_KINDS = { maintenance: 'mechanic', housekeeping: 'housekeeper', security: 'security' };
 const JOB_FOR = { repair: 'mechanic', maint: 'mechanic', clean: 'housekeeper', fire: 'security', patrol: 'security', bomb: 'security' };
 const isStaff = (a) => a.kind === 'mechanic' || a.kind === 'housekeeper' || a.kind === 'security';
-const EVENING = ['restaurant', 'cafe', 'shop', 'eventhall', 'garden', 'spire'];
+// Evening outings on top of the daily meal and shop trip (those are planned separately).
+const EVENING = ['restaurant', 'eventhall', 'garden', 'spire'];
+// Every sim in the tower eats one meal a day at a café or quick-eats counter, and a quarter also want a shop.
+export const MEAL_KINDS = ['cafe'];
+export const SHOP_SHARE = 0.25;
 
 // Stress with a cause, so the inspector can say *why* tenants are unhappy.
 export function addStress(a, amt, cause) {
@@ -495,6 +499,8 @@ export function useRestroom(game, room) {
   return true;
 }
 
+export const groupUnlocked = (game, g) => Object.values(ROOMS).some((d) => d.group === g && (d.tier || 1) <= game.tier);
+
 // A sim wanted a shop, café or restaurant and every one in that category had sold out for the day.
 export function recordShortage(game, group) {
   if (!COMMERCE_GROUPS.includes(group)) return;
@@ -520,6 +526,11 @@ export function pickVenue(game, a, kinds) {
   const options = open.filter((v) => !soldOut(v));
   // Everything open in the category has served its daily maximum: that's unmet demand.
   if (!options.length && open.length) for (const g of new Set(open.map((v) => groupOf(v.type)))) recordShortage(game, g);
+  // A category the player could build but hasn't (or every one is wrecked) leaves its demand unmet too.
+  if (!options.length && !open.length) for (const g of kinds) {
+    if (!COMMERCE_GROUPS.includes(g) || !groupUnlocked(game, g)) continue;
+    if (!game.venues.some((v) => groupOf(v.type) === g && !v.damaged)) recordShortage(game, g);
+  }
   if (!options.length) return null;
   options.sort((p, q) => Math.abs(p.floor - a.floor) - Math.abs(q.floor - a.floor));
   return options[Math.floor(game.rng.next() * Math.min(3, options.length))];
@@ -539,8 +550,9 @@ export function planDay(game, a) {
       const arrive = base + (flex ? r.int(450, 720) : r.int(450, 570));
       p.push({ at: arrive, act: 'goto' });
       p.push({ at: arrive + r.int(60, 360), act: 'restroom' });   // once a working day
-      if (r.chance(0.6)) p.push({ at: base + r.int(705, 780), act: 'visit', kinds: ['cafe', 'restaurant'] });
-      if (r.chance(0.1)) p.push({ at: base + r.int(840, 930), act: 'visit', kinds: ['cafe', 'garden'] });
+      p.push({ at: base + r.int(705, 780), act: 'visit', kinds: MEAL_KINDS });                 // lunch, every working day
+      if (r.chance(SHOP_SHARE)) p.push({ at: base + r.int(790, 850), act: 'visit', kinds: ['shop'] });   // a shop on the way back
+      if (r.chance(0.1)) p.push({ at: base + r.int(840, 930), act: 'visit', kinds: ['garden'] });
       if (r.chance(0.12)) p.push({ at: base + r.int(600, 960), act: 'visit', kinds: ['bank', 'printshop'] });   // an errand during the working day
       const late = r.chance(0.15);
       if (late) p.push({ at: base + r.int(1080, 1140), act: 'visit', kinds: ['restaurant'] });
@@ -549,9 +561,11 @@ export function planDay(game, a) {
   } else if (a.kind === 'resident') {
     if (r.chance(weekday ? 0.75 : 0.45)) {
       const out = weekday ? r.int(450, 540) : r.int(600, 840);
+      p.push({ at: base + Math.max(420, out - r.int(40, 60)), act: 'visit', kinds: MEAL_KINDS });   // breakfast before heading out
       p.push({ at: base + out, act: 'leave' });
       p.push({ at: base + (weekday ? r.int(840, 1140) : out + r.int(120, 360)), act: 'goto' });
-    }
+    } else p.push({ at: base + r.int(690, 810), act: 'visit', kinds: MEAL_KINDS });                // home all day: lunch downstairs
+    if (r.chance(SHOP_SHARE)) p.push({ at: base + r.int(1150, 1170), act: 'visit', kinds: ['shop'] });  // a shop before closing
     if (r.chance(weekday ? 0.3 : 0.5)) p.push({ at: base + r.int(1080, 1290), act: 'visit', kinds: EVENING });
   } else return;
   p.sort((x, y) => x.at - y.at);
@@ -579,8 +593,11 @@ export function spawnGuests(game, room) {
   for (let i = 0; i < n; i++) {
     const a = spawnAgent(game, 'guest', room.id);
     a.plan = [{ at: game.tick + r.int(0, 60), act: 'checkin' }];   // the front desk first, then the room
-    if (r.chance(0.45)) schedule(a, { at: Math.max(game.tick + 90, base + r.int(1140, 1290)), act: 'visit', kinds: ['restaurant', 'cafe', 'eventhall', 'shop'] });
-    schedule(a, { at: base + TICKS_PER_DAY + r.int(390, 660), act: 'checkout' });
+    if (r.chance(0.45)) schedule(a, { at: Math.max(game.tick + 90, base + r.int(1140, 1290)), act: 'visit', kinds: ['restaurant', 'eventhall'] });
+    if (r.chance(SHOP_SHARE)) schedule(a, { at: Math.max(game.tick + 75, base + r.int(1110, 1170)), act: 'visit', kinds: ['shop'] });
+    const out = base + TICKS_PER_DAY + r.int(390, 660);
+    schedule(a, { at: Math.max(base + TICKS_PER_DAY + 380, out - r.int(45, 70)), act: 'visit', kinds: MEAL_KINDS });   // breakfast before checkout
+    schedule(a, { at: out, act: 'checkout' });
   }
 }
 

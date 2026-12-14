@@ -66,6 +66,7 @@
     await wait(300);
     const app = window.skyreach;
     app.newGame('climb');
+    const mayorShown = !!document.querySelector('#modal:not(.hidden) .mayor-card img[src="assets/mayor.svg"]');
     app.ui.closeModal();
     app.setSpeed(0);
     const r = app.renderer, canvas = r.canvas, g = app.game;
@@ -75,6 +76,7 @@
     const click = (p) => drag(p, p);
     // offsetX/Y need canvas at 0,0, which it is.
     app.ui.setTool('lobby'); drag(toScreen(10, 0), toScreen(70, 0));
+    out.push('mayor:' + mayorShown);
     out.push('lobby:' + [...g.entities.values()].filter((e) => e.type === 'lobby').map((e) => e.w).join(','));
     app.ui.setTool('elevator'); drag(toScreen(40, 0), toScreen(40, 6));
     const sh = [...g.entities.values()].find((e) => e.type === 'elevator');
