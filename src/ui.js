@@ -1,8 +1,8 @@
 // DOM user interface: top bar, build palette, inspector, side cards, toasts and modals.
 const MONTH_NAMES_FULL = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-import { menuGroupOf, MEETING_MIN_OCC, MARKETING, MARKETING_TARGETS, CHALLENGE, LOANS, loanQuote, loanAmounts, loanTerms, TAX, GRACE_DAYS, SKILLS, hasSkill, cleansPerDay, patrolsPerNight, dailyCapOf, solarOutput, BIFACIAL, landStep, CLOCK_TPS, FLIPPABLE, SKY_LOBBY_FLOORS, isSkyLobbyFloor, TIER2_CATEGORIES, TIER_GIFTS, DIFFICULTY, MAIL, MONTH_DAYS, ROOMS, CATEGORIES, TIERS, RENT_LEVELS, SPEEDS, POWER, MAX_CARS, SKY_LOBBY_EVERY, SERVICES, MAX_TIER, MAX_SPEED_LV, SPEED_UPGRADE_RATE, ROUTING, LAND, PARKING_FEES, UTILITY_UPGRADE, utilMult, utilLevel, shuttleLevel, shuttleCutAt, EXTEND_COST, HOUSEKEEPING, needsNightlyClean, SECURITY, needsPatrol, MAINTENANCE, needsMaintenance, RECEPTION, DECOR_RANGE, DECOR_BONUS, isShaft, stallsOf } from './config.js';
+import { menuGroupOf, DAY_NAMES, MONTH_NAMES, MEETING_MIN_OCC, MARKETING, MARKETING_TARGETS, CHALLENGE, LOANS, loanQuote, loanAmounts, loanTerms, TAX, GRACE_DAYS, SKILLS, hasSkill, cleansPerDay, patrolsPerNight, dailyCapOf, solarOutput, BIFACIAL, landStep, CLOCK_TPS, FLIPPABLE, SKY_LOBBY_FLOORS, isSkyLobbyFloor, TIER2_CATEGORIES, TIER_GIFTS, DIFFICULTY, MAIL, MONTH_DAYS, ROOMS, CATEGORIES, TIERS, RENT_LEVELS, SPEEDS, POWER, MAX_CARS, SKY_LOBBY_EVERY, SERVICES, MAX_TIER, MAX_SPEED_LV, SPEED_UPGRADE_RATE, ROUTING, LAND, PARKING_FEES, UTILITY_UPGRADE, utilMult, utilLevel, shuttleLevel, shuttleCutAt, EXTEND_COST, HOUSEKEEPING, needsNightlyClean, SECURITY, needsPatrol, MAINTENANCE, needsMaintenance, RECEPTION, DECOR_RANGE, DECOR_BONUS, isShaft, stallsOf } from './config.js';
 import { SCENARIOS } from './scenarios.js';
-import { BALLROOM, ballroomBookingChance, MAYOR_GIFTS, mayorGiftDue, payMayorGift, challengeProgress, acceptChallenge, declineChallenge, takeLoan, payOffLoan, taxEstimate, tierProgress, solarExposed, decorNear, receptionStatus, mailStatus, mailAssignments, hotelBoost, satBreakdown } from './economy.js';
+import { BALLROOM, ballroomBookingChance, MAYOR_GIFTS, mayorGiftDue, payMayorGift, challengeProgress, acceptChallenge, declineChallenge, takeLoan, payOffLoan, taxEstimate, tierProgress, solarExposed, decorNear, receptionStatus, mailStatus, mailAssignments, hotelBoost, satBreakdown, commerceBreakdown } from './economy.js';
 import { randomTowerName } from './game.js';
 import { THEMES, paintThemePreview } from './themes.js';
 
@@ -509,7 +509,7 @@ export class UI {
     if (k === 'ballroom') {
       const day = Math.floor(this.game.tick / 1440), booked = e.bookedDay === day;
       html += `<div class="kv"><span>Tonight</span><b style="color:${booked ? 'var(--good)' : 'var(--muted)'}">${booked ? 'Booked: event 17:00–23:00' : 'No booking'}</b></div>
-        <div class="kv"><span>Booking fee</span><b>${money(def.upkeep * BALLROOM.weekdayMult)} weekdays · ${money(def.upkeep * BALLROOM.weekendMult)} weekends</b></div>
+        <div class="kv"><span>Booking fee</span><b>${money(BALLROOM.weekdayFee)} weekdays · ${money(BALLROOM.weekendFee)} weekends</b></div>
         <div class="kv"><span>Chance of a booking</span><b>${Math.round(ballroomBookingChance(this.game, false) * 100)}% a weekday · ${Math.round(ballroomBookingChance(this.game, true) * 100)}% a weekend day</b></div>
         <div class="sub" style="margin-top:4px">Bookings follow hospitality demand. Checked each morning at 8:00.</div>`;
     }
@@ -562,7 +562,7 @@ export class UI {
       const y = this.game.parkingYesterday;
       html += `<h5>Parking fee (per car, per day)</h5>
         <div class="seg" data-i="parkfee">${PARKING_FEES.map((f) => `<button data-fee="${f.fee}">${f.label}</button>`).join('')}</div>
-        <div class="sub" style="margin-top:6px">$5: no change in demand. $10: 10% fewer cars, and office and residential tenants lose 5 satisfaction.</div>
+        <div class="sub" style="margin-top:6px">Fees don't change parking demand. $10: homes, hotel rooms and offices all lose 2 satisfaction; $15: they lose 5.</div>
         <div class="kv"><span>Yesterday</span><b>${y ? `${y.cars} cars · ${money(y.income)}` : '—'}</b></div>`;
     }
     if (UTILITY_UPGRADE.kinds.has(k)) {
@@ -1459,11 +1459,14 @@ export class UI {
   }
 
   // Satisfaction panel: homes, hotel rooms and offices, each with what is lifting and dragging its satisfaction.
-  showSatisfaction() {
+  showSatisfaction(view = 'today') {
     const g = this.game;
     if (!g) return;
     const render = () => {
-      const b = satBreakdown(g);
+      const y = g.satYesterday, past = view === 'yesterday';
+      const tabs = `<div class="fin-tabs sat-tabs"><button data-view="today" class="${past ? '' : 'on'}">Today</button><button data-view="yesterday" class="${past ? 'on' : ''}">Yesterday</button></div>`;
+      if (past && !y) return `${tabs}<p class="sub" style="margin:20px 0">Yesterday's figures appear after the first midnight.</p>`;
+      const b = past ? y.sat : satBreakdown(g), shops = past ? y.commerce : commerceBreakdown(g), tower = past ? y.tower : g.avgSat ?? 70;
       const max = Math.max(10, ...Object.values(b).flatMap((c) => [...c.pos, ...c.neg].map(([, v]) => v)));
       const fx = (cls, sign) => ([r, v]) => `<div class="sat-fx ${cls}"><span>${esc(r)}</span><i style="width:${Math.max(4, (v / max) * 100)}%"></i><b>${sign}${v < 9.95 ? v.toFixed(1).replace(/\.0$/, '') : Math.round(v)}</b></div>`;
       const cards = Object.values(b).map((c) => {
@@ -1476,18 +1479,40 @@ export class UI {
           <h6>Dragging it down</h6>${c.neg.length ? c.neg.map(fx('neg', '−')).join('') : '<div class="sat-none">Nothing: well done</div>'}` : ''}
         </div>`;
       }).join('');
-      return `<div class="skills-head"><h2>Satisfaction</h2><span class="sk-points">Tower ${Math.round(g.avgSat ?? 70)}%</span></div>
-        <p class="tagline">Average points each effect adds or takes away per unit. Satisfaction drifts toward 92, minus elevator and commute stress, plus or minus these.</p>
-        <div class="sat-cats" id="sat-live">${cards}</div>${[...g.entities.values()].some((e) => e.satNeg) ? '' : '<p class="sub" style="margin-top:8px">The breakdown fills in after the next game hour.</p>'}`;
+      const line = (c) => {
+        const pct = c.cap ? Math.min(100, (c.served / c.cap) * 100) : 0, col = !c.n ? 'var(--muted)' : pct >= 100 ? '#ff8a80' : pct >= 75 ? '#ffd36b' : '#5fd39a';
+        const tag = (cls, sign) => ([r]) => `<div class="sat-tag ${cls}">${sign} ${esc(r)}</div>`;
+        return `<div class="sat-shop">
+          <div class="sat-shop-h"><span>${c.icon} ${c.label}${c.n ? ` <em>×${c.n}</em>` : ''}</span><b style="color:${col}">${c.n ? `${c.served} / ${c.cap}` : '—'}</b></div>
+          ${c.n ? `<div class="meter"><i style="width:${pct}%;background:${col}"></i></div>
+          ${[...c.neg.map(tag('neg', '−')), ...c.pos.map(tag('pos', '+'))].join('') || '<div class="sat-none">No issues</div>'}` : '<div class="sat-none">None built</div>'}
+        </div>`;
+      };
+      const commerce = `<div class="sat-cat">
+          <h4><span>🛍️ Commerce</span></h4>
+          <div class="sat-n">Customers served ${past ? 'yesterday' : 'today'} / daily capacity</div>
+          ${shops.map(line).join('')}
+        </div>`;
+      const empty = !past && ![...g.entities.values()].some((e) => e.satNeg);
+      return `${tabs}<div class="sat-when">${past ? `End of ${DAY_NAMES[((y.day % 7) + 7) % 7]} ${MONTH_NAMES[Math.floor(y.day / MONTH_DAYS) % 12]} ${(y.day % MONTH_DAYS) + 1} · tower ${Math.round(tower)}%` : `Live · tower ${Math.round(tower)}%`}</div>
+        <div class="sat-cats">${cards}${commerce}</div>${empty ? '<p class="sub" style="margin-top:8px">The breakdown fills in after the next game hour.</p>' : ''}`;
     };
     clearInterval(this._satTimer);
-    this.openModal(`${render()}<div class="row" style="justify-content:flex-end;margin-top:14px"><button class="btn" data-a="close">Close</button></div>`, 'sat-modal');
-    this._satTimer = setInterval(() => {
+    this.openModal(`<div class="skills-head"><h2>Satisfaction</h2><span class="sk-points" id="sat-tower">Tower ${Math.round(g.avgSat ?? 70)}%</span></div>
+      <p class="tagline">Average points each effect adds or takes away per unit. Satisfaction drifts toward 92, minus elevator and commute stress, plus or minus these.</p>
+      <div id="sat-live">${render()}</div><div class="row" style="justify-content:flex-end;margin-top:14px"><button class="btn" data-a="close">Close</button></div>`, 'sat-modal');
+    const refresh = () => {
       const el = document.getElementById('sat-live');
       if (!el || !this.game) { clearInterval(this._satTimer); return; }
-      el.outerHTML = render().replace(/^[\s\S]*?(<div class="sat-cats")/, '$1');
-    }, 2000);
-    $('#modal .modal-body').onclick = (e) => { if (e.target.closest('[data-a=close]')) this.closeModal(); };
+      el.innerHTML = render();
+      const t = document.getElementById('sat-tower'); if (t) t.textContent = `Tower ${Math.round(g.avgSat ?? 70)}%`;
+    };
+    this._satTimer = setInterval(refresh, 2000);
+    $('#modal .modal-body').onclick = (e) => {
+      if (e.target.closest('[data-a=close]')) { this.closeModal(); return; }
+      const v = e.target.closest('[data-view]');
+      if (v) { view = v.dataset.view; refresh(); }
+    };
   }
 
   showFinance(tab = 'fin') {

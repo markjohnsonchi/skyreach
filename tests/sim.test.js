@@ -7,7 +7,7 @@ import { serialize, deserialize } from '../src/save.js';
 import { needsPatrol, satPointsPerHour, loanQuote, SKILLS, cleansPerDay, patrolsPerNight, dailyCapOf, solarOutput, POWER, LAND, FLIPPABLE, telecomRackCount, TICKS_PER_DAY, ROOMS, TIERS, UTILITY_UPGRADE, shuttleCutAt } from '../src/config.js';
 import { ignite, startBombThreat, respondToThreat, disasterGap, BOMB } from '../src/events.js';
 import { pickVenue, ridesMetro, metroStation, sendTo, staffCount, hireStaff, dismissStaff, useRestroom, spawnTenants, planDay, spawnGuests, CHECKIN_TICKS, PREARRIVAL, GUEST_DEN_SHARE } from '../src/agents.js';
-import { hotelTierBoost, ballroomBookingChance, denCrime, mayorGiftDue, payMayorGift, challengeProgress, acceptChallenge, declineChallenge, takeLoan, payOffLoan, taxEstimate, checkSolvency, parkingDemand, streetDemand, computeDemand, demandSatFactor, daily, tickPower, computeServices, refreshVenues, parkCars, decorNear, hourly, mailStatus, mailAssignments, tierProgress, checkTier, firstOccupied, hotelBoost, satBreakdown } from '../src/economy.js';
+import { hotelTierBoost, ballroomBookingChance, denCrime, mayorGiftDue, payMayorGift, challengeProgress, acceptChallenge, declineChallenge, takeLoan, payOffLoan, taxEstimate, checkSolvency, parkingDemand, streetDemand, computeDemand, demandSatFactor, daily, tickPower, computeServices, refreshVenues, parkCars, decorNear, hourly, mailStatus, mailAssignments, tierProgress, checkTier, firstOccupied, hotelBoost, satBreakdown, commerceBreakdown } from '../src/economy.js';
 
 const log = globalThis.print || console.log;
 let failures = 0;
@@ -359,7 +359,7 @@ test('parking ramps: first on −1, then straight down; spaces link through each
   assert(!checkPlacement(g, 'ramp', -4, 0, W).ok, 'a level no ramp reaches still needs a ramp above');
 });
 
-test('parking fees: $5 per car per day keeps demand; $10 cuts demand 10% and costs 5 satisfaction', () => {
+test('parking fees: neither fee changes demand; $10 costs every home, hotel room and office 2 satisfaction, $15 costs 5', () => {
   const day = (fee) => {
     const g = buildDemo(new Game('sandbox', 92));
     g.parkingFee = fee;
@@ -370,15 +370,20 @@ test('parking fees: $5 per car per day keeps demand; $10 cuts demand 10% and cos
     g.stalls = stalls; g.parkedPeak = 0; parkCars(g);
     while (g.minuteOfDay !== 1) g.step();     // midnight: fees are charged
     const off = [...g.entities.values()].find((e) => e.leased && ROOMS[e.type].kind === 'office');
-    return { g, peak, y: g.parkingYesterday, reasons: off.reasons.map(([r]) => r) };
+    return { g, peak, y: g.parkingYesterday, reasons: (off.satNeg || []).map(([r]) => r) };
   };
-  const free = day(0), five = day(5), ten = day(10);
+  const free = day(0), five = day(5), ten = day(10), fifteen = day(15);
   assert(free.y.income === 0 && free.y.cars > 0, 'free parking earns nothing');
   assert(five.y.income === 5 * five.y.cars && five.y.cars > 0, `$5 × cars (${five.y.cars} cars, $${five.y.income})`);
   assert(ten.y.income === 10 * ten.y.cars, '$10 × cars');
-  assert(ten.peak < five.peak && ten.peak >= Math.floor(five.peak * 0.85), `$10 means ~10% fewer cars (${ten.peak} vs ${five.peak})`);
+  assert(ten.peak === five.peak, `$10 no longer turns cars away (${ten.peak} vs ${five.peak})`);
   computeServices(five.g); computeServices(ten.g);
-  if (five.g.services.parking.need) assert(ten.g.services.parking.need < five.g.services.parking.need, 'and less parking demand');
+  assert(ten.g.services.parking.need === five.g.services.parking.need, 'same parking demand');
+  const tenHit = [...ten.g.entities.values()].filter((e) => e.leased || ROOMS[e.type].kind === 'hotel').flatMap((e) => (e.satNeg || []).filter(([r]) => r === 'Parking fees').map(([, v]) => v));
+  assert(tenHit.length && tenHit.every((v) => v === 2), 'the $10 fee costs 2 satisfaction');
+  assert(fifteen.y.income === 15 * fifteen.y.cars && fifteen.peak === five.peak, '$15 × cars, same demand');
+  const hit15 = [...fifteen.g.entities.values()].filter((e) => e.leased || ROOMS[e.type].kind === 'hotel').flatMap((e) => (e.satNeg || []).filter(([r]) => r === 'Parking fees').map(([, v]) => v));
+  assert(hit15.length && hit15.every((v) => v === 5), 'the $15 fee costs 5 satisfaction');
   assert(ten.reasons.includes('Parking fees') && !five.reasons.includes('Parking fees'), 'only the $10 fee upsets tenants');
   assert(five.g.stats.yesterday.byCat.parking === five.y.income || five.g.stats.today.byCat.parking === five.y.income, 'booked as parking income');
 });
@@ -1309,7 +1314,7 @@ test('parking: each stall covers 2 cars; offices 1, LG and co-work 2, restaurant
   assert(deck.parked === 3 + 4 + 2, `one car per space in use now (${deck.parked})`);
   g.parkingFee = 10;
   computeServices(g);
-  assert(g.services.parking.need === Math.round(11 * 0.9), '$10 fee trims demand 10%');
+  assert(g.services.parking.need === 11, '$10 fee no longer trims demand');
 });
 
 test('bulldozing refunds 60% of the build cost (not for pre-built rooms or blank floor)', () => {
@@ -1839,7 +1844,7 @@ test("the Gambling Den: locked until Cynthia's message at 40 hotel rooms; needs 
   assert(den2 && Math.abs(g.money - (m2 - ROOMS.gamblingden.cost)) < 1e-6, 'a second den is full price');
 });
 
-test('ballrooms: booked on some days by hospitality demand; 3x upkeep on weekdays, 6x on weekends', () => {
+test('ballrooms: booked on some days by hospitality demand; $2,000 on weekdays, $4,000 on weekends', () => {
   const g = new Game('sandbox', 133);
   g.tier = 2;
   place(g, 'lobby', 0, 0, 60);
@@ -1854,7 +1859,7 @@ test('ballrooms: booked on some days by hospitality demand; 3x upkeep on weekday
       const before = g.ledger.cur.events || 0;
       g.step();
       const got = (g.ledger.cur.events || 0) - before;
-      if (got > 0) { earned++; const weekend = Math.floor((g.tick - 1) / TICKS_PER_DAY) % 7 >= 5; if (weekend) { we++; assert(got === 3000, `weekend booking pays 6x ($${got})`); } else { wk++; assert(got === 1500, `weekday booking pays 3x ($${got})`); } }
+      if (got > 0) { earned++; const weekend = Math.floor((g.tick - 1) / TICKS_PER_DAY) % 7 >= 5; if (weekend) { we++; assert(got === 4000, `weekend booking pays $4,000 ($${got})`); } else { wk++; assert(got === 2000, `weekday booking pays $2,000 ($${got})`); } }
       if (g.minuteOfDay === 19 * 60 && b.bookedDay === Math.floor(g.tick / TICKS_PER_DAY)) assert(b.inUse, 'in use at 19:00 when booked');
     }
     if (d % 7 >= 5) weDays++; else wkDays++;
@@ -1962,6 +1967,38 @@ test('Gambling Den: listed under Bars & Gaming, but its own guest choice, not a 
   assert(demolishTile(g, g2, 42) && !cellAt(g, 0, 42) && !cellAt(g, 1, 42), 'Lobby - 2 FLR tile clears both floors');
   assert(ents(g, 'lobby2').length === 2, 'Lobby - 2 FLR split');
   log('ok bulldozer removes lobbies one tile at a time');
+}
+
+{
+  // Satisfaction panel, Commerce: cafés, restaurants and bars with today's customers and daily capacity.
+  const g = new Game('sandbox', 9); g.money = 1e7;
+  place(g, 'lobby', 0, 0, 80);
+  const cafe = place(g, 'cafe', 1, 5, 10);
+  cafe.servedToday = 30;
+  g.commerce = { cafe: { short: true, unmetToday: 4, notifiedDay: 0 } };
+  const b = commerceBreakdown(g);
+  assert(b.map((c) => c.group).join() === 'cafe,restaurant,bar', 'three commerce lines');
+  const c = b[0];
+  assert(c.n === 1 && c.served === 30 && c.cap === 80, `café usage 30 / 80 (${c.served} / ${c.cap})`);
+  assert(c.neg.some(([r]) => /satisfaction tower-wide/.test(r)) && c.neg.some(([r]) => /4 customers turned away/.test(r)), 'shortage factors listed');
+  assert(b[1].n === 0 && b[2].n === 0, 'no restaurants or bars yet');
+  log('  ok  satisfaction panel: Commerce shows cafés, restaurants and bars with usage, capacity and factors');
+}
+
+{
+  // Satisfaction panel: yesterday's breakdown is kept at midnight, before the daily counters reset.
+  const g = new Game('sandbox', 9); g.money = 1e7;
+  place(g, 'lobby', 0, 0, 80);
+  const cafe = place(g, 'cafe', 1, 5, 10);
+  while (g.minuteOfDay !== 23 * 60) g.step();
+  cafe.servedToday = 25;
+  while (g.minuteOfDay !== 1) g.step();
+  const y = g.satYesterday;
+  assert(y && y.day === g.day - 1, 'yesterday snapshot taken at midnight');
+  assert(y.commerce[0].served === 25 && cafe.servedToday === 0, `yesterday keeps the day's customers (${y.commerce[0].served})`);
+  assert(y.sat.residential && y.sat.hotel && y.sat.office, 'all categories in the snapshot');
+  assert(deserialize(serialize(g)).satYesterday?.commerce[0].served === 25, 'yesterday survives a save');
+  log('  ok  satisfaction panel: Today / Yesterday, with yesterday snapshotted at midnight and saved');
 }
 
 log(failures ?`\n${failures} test(s) failed` : '\nall tests passed');

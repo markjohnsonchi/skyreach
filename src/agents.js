@@ -312,7 +312,7 @@ function arrive(game, a) {
         target.customers++;
         target.servedToday = (target.servedToday || 0) + 1;
         a.customerOf = target.id;
-        const spend = def.spend * (0.7 + game.rng.next() * 0.6) * (COMMERCE.salesMult[groupOf(target.type)] || 1);   // cafés, restaurants, shops and bars: +50%
+        const spend = def.spend * (0.7 + game.rng.next() * 0.6) * (COMMERCE.salesMult[groupOf(target.type)] || 1);   // cafés, restaurants and shops: +50%; bars +65%
         game.earn('sales', spend);
         target.revenueToday += spend;
         game.stats.today.visits++;

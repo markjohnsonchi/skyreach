@@ -77,8 +77,8 @@ export const CAR_SPEED = 0.5;       // floors per substep (keep a divisor of 1)
 export const ESCALATOR_TICKS = 1 / (0.5 * 4 * 1.25);   // 0.4 of a tick per flight
 export const DOOR_TICKS = 2;        // substeps the doors stay open
 export const MAX_CARS = 8;
-// Parking fee per car per day, set on the street-level ramp. $10 costs some demand and goodwill.
-export const PARKING_FEES = [{ fee: 0, label: 'Free', demand: 1, sat: 0 }, { fee: 5, label: '$5', demand: 1, sat: 0 }, { fee: 10, label: '$10', demand: 0.9, sat: 5 }];
+// Parking fee per car per day, set on the street-level ramp. $10 costs every unit 2 satisfaction, $15 costs 5.
+export const PARKING_FEES = [{ fee: 0, label: 'Free', demand: 1, sat: 0 }, { fee: 5, label: '$5', demand: 1, sat: 0 }, { fee: 10, label: '$10', demand: 1, sat: 2 }, { fee: 15, label: '$15', demand: 1, sat: 5 }];
 export const LAND = { step: 12, cost: 250000, costStep: 100000, maxWidth: 284 };   // 12 units at a time (the last purchase may be smaller, to reach exactly 284); each costs $100k more
 // Units the next land purchase adds: a full step, or whatever is left up to the maximum width.
 export const landStep = (game) => Math.max(0, Math.min(LAND.step, LAND.maxWidth - game.lotWidth));
@@ -211,13 +211,13 @@ export const ROOMS = {
   gamblingden: { name: 'Gambling Den', cat: 'Commerce', menuGroup: 'bar', variantOf: 'tavern', w: 8, cost: 90000, tier: 1, unlock: 'gamblingden', patrol: true, kind: 'commercial', spend: 45, capacity: 8, open: [12, 24], visitRate: 0.05, upkeep: 350, power: 5, color: '#b0203a',
                  desc: 'A row of slot machines under a flashing sign. Big takings and +10% hotel demand, but a little more crime: it needs a nightly security patrol, and without a Security Office the whole tower feels less safe. Unlocked by Cynthia.' },
   ballroom:    { name: 'Ballroom', cat: 'Hotel', w: 20, floors: 2, cost: 250000, tier: 2, kind: 'ballroom', upkeep: 500, power: 6, color: '#d8b46a',
-                 desc: 'Double-height ballroom (2 floors) for weddings, galas and conferences. Booked for evening events on some days (more often when hotel demand is high), paying 3× its upkeep on weekdays and 6× on weekends. Each ballroom also raises hotel demand by 5%.' },
+                 desc: 'Double-height ballroom (2 floors) for weddings, galas and conferences. Booked for evening events on some days (more often when hotel demand is high), paying $2,000 on weekdays and $4,000 on weekends. Each ballroom also raises hotel demand by 5%.' },
   meeting:     { name: 'Meeting Room', cat: 'Hotel', w: 8, cost: 50000, tier: 2, kind: 'meeting', rent: 600, upkeep: 50, power: 2, color: '#b7c4d6',
                  desc: 'Bookable hotel meeting room. It is booked, and earns $600, on any day after a night when the hotel was over 40% occupied; then it is set up classroom-style from 09:00 to 17:00. Otherwise it stands empty. Each meeting room raises hotel demand by 2%.' },
   // Food & drink: six café styles. `group` is what visitors look for; `variantOf` folds them under one palette entry.
   cafe:        { name: 'Coffee House', cat: 'Commerce', group: 'cafe', groupName: 'Café & Quick Eats', w: 10, cost: 60000, tier: 1, kind: 'commercial', spend: 15, capacity: 14, open: [7, 21], visitRate: 0.05, upkeep: 250, power: 5, color: '#e9a07a',
                  desc: 'Espresso and pastries. Busy at breakfast and the office lunch rush.' },
-  bakery:      { name: 'Bakery', cat: 'Commerce', group: 'cafe', variantOf: 'cafe', w: 8, cost: 70000, tier: 1, kind: 'commercial', spend: 11, capacity: 10, open: [6, 18], visitRate: 0.05, upkeep: 200, power: 6, color: '#f2c88a',
+  bakery:      { name: 'Bakery', cat: 'Commerce', group: 'cafe', variantOf: 'cafe', w: 8, cost: 65000, tier: 1, kind: 'commercial', spend: 11, capacity: 10, open: [6, 18], visitRate: 0.05, upkeep: 200, power: 6, color: '#f2c88a',
                  desc: 'Opens at dawn. Cheap, quick and loved by early commuters.' },
   sandwich:    { name: 'Sandwich Shop', cat: 'Commerce', group: 'cafe', variantOf: 'cafe', w: 8, cost: 65000, tier: 1, kind: 'commercial', spend: 12, capacity: 10, open: [7, 19], visitRate: 0.05, upkeep: 200, power: 4, color: '#9ccf7a',
                  desc: 'Subs and wraps made to order. Built for the office lunch rush.' },
@@ -225,7 +225,7 @@ export const ROOMS = {
                  desc: 'Tiny footprint, tiny margins. Fills awkward gaps.' },
   noodlebar:   { name: 'Noodle Bar', cat: 'Commerce', group: 'cafe', variantOf: 'cafe', w: 10, cost: 65000, tier: 1, kind: 'commercial', spend: 16, capacity: 14, open: [11, 22], visitRate: 0.05, upkeep: 260, power: 6, color: '#e8604c',
                  desc: 'Steaming bowls at lunch and late into the evening.' },
-  burger:      { name: 'Burger Joint', cat: 'Commerce', group: 'cafe', variantOf: 'cafe', w: 12, cost: 85000, tier: 1, kind: 'commercial', spend: 13, capacity: 20, open: [10, 23], visitRate: 0.065, upkeep: 320, power: 7, color: '#f5b335',
+  burger:      { name: 'Burger Joint', cat: 'Commerce', group: 'cafe', variantOf: 'cafe', w: 12, cost: 75000, tier: 1, kind: 'commercial', spend: 13, capacity: 20, open: [10, 23], visitRate: 0.065, upkeep: 320, power: 7, color: '#f5b335',
                  desc: 'High volume, long hours. Packs in the lunch crowd.' },
   tearoom:     { name: 'Tea Room', cat: 'Commerce', group: 'cafe', variantOf: 'cafe', w: 8, cost: 30000, tier: 2, kind: 'commercial', spend: 18, capacity: 8, open: [9, 19], visitRate: 0.035, upkeep: 220, power: 3, color: '#c9b6e4',
                  desc: 'Quiet and pricey. A calm afternoon stop for residents.' },
@@ -266,11 +266,11 @@ export const ROOMS = {
   printshop:   { name: 'Print & Copy', cat: 'Commerce', w: 10, cost: 55000, tier: 1, kind: 'commercial', spend: 14, capacity: 10, open: [8, 20], visitRate: 0.045, upkeep: 220, power: 6, color: '#2f6fe4',
                  desc: 'Copiers, wide-format printing and a service counter. Office workers drop in during the day.' },
   // Bars & Gaming: evening venues for workers after their shift, residents and hotel guests.
-  tavern:      { name: 'Tavern', cat: 'Commerce', group: 'bar', groupName: 'Bars & Gaming', w: 10, cost: 80000, tier: 1, kind: 'commercial', spend: 18, capacity: 16, open: [15, 24], visitRate: 0.04, upkeep: 300, power: 5, color: '#9a6a3a',
+  tavern:      { name: 'Tavern', cat: 'Commerce', group: 'bar', groupName: 'Bars & Gaming', w: 10, cost: 75000, tier: 1, kind: 'commercial', spend: 18, capacity: 16, open: [15, 24], visitRate: 0.04, upkeep: 300, power: 5, color: '#9a6a3a',
                  desc: 'Dark wood, brass taps and a dartboard. Fills up when the offices let out.' },
-  countrybar:  { name: 'Country Bar', cat: 'Commerce', group: 'bar', variantOf: 'tavern', w: 14, cost: 110000, tier: 2, kind: 'commercial', noisy: true, spend: 24, capacity: 24, open: [17, 24], visitRate: 0.05, upkeep: 500, power: 8, color: '#c2873f',
+  countrybar:  { name: 'Country Bar', cat: 'Commerce', group: 'bar', variantOf: 'tavern', w: 14, cost: 90000, tier: 2, kind: 'commercial', noisy: true, spend: 24, capacity: 24, open: [17, 24], visitRate: 0.05, upkeep: 500, power: 8, color: '#c2873f',
                  desc: 'Boots, neon and a mechanical bull. Loud: upsets homes and hotels one floor above and below.' },
-  hotelbar:    { name: 'Hotel Bar', cat: 'Commerce', group: 'bar', variantOf: 'tavern', w: 12, cost: 140000, tier: 1, requires: 'reception', kind: 'commercial', spend: 30, capacity: 16, open: [16, 24], visitRate: 0.04, upkeep: 350, power: 6, color: '#8a2f3a',
+  hotelbar:    { name: 'Hotel Bar', cat: 'Commerce', group: 'bar', variantOf: 'tavern', w: 12, cost: 100000, tier: 1, requires: 'reception', kind: 'commercial', spend: 30, capacity: 16, open: [16, 24], visitRate: 0.04, upkeep: 350, power: 6, color: '#8a2f3a',
                  desc: 'Velvet booths, a marble bar and a crystal chandelier. Lifts hotel demand by 10%. Opens once the tower has a Hotel Reception.' },
   saturdays:   { name: "Saturday's", cat: 'Commerce', group: 'bar', variantOf: 'tavern', w: 12, cost: 100000, tier: 2, kind: 'commercial', spend: 22, capacity: 22, open: [16, 24], visitRate: 0.05, upkeep: 380, power: 8, color: '#2fb5c8',
                  desc: 'Polished concrete, LED strips and the game on every screen. The after-work crowd loves it.' },
@@ -282,7 +282,7 @@ export const ROOMS = {
                  desc: 'Basement only. Drag to size in square stalls (3 units, $5,000 each); each stall covers the demand of 2 cars. Only works when it touches a Parking Ramp on its floor, directly or through other Parking Spaces.' },
   metro:       { name: 'Metro Station', cat: 'Services', w: 34, floors: 2, cost: 1000000, tier: 4, kind: 'metro', placement: 'deep', unique: true, upkeep: 2000, power: 8, color: '#6b7fa8',
                  desc: 'Two floors, both at −3 or deeper (a concourse over the platform), one per tower. A train calls every 3 hours. Floods the lower levels with shoppers; a quarter of tenants, guests and visitors arrive and leave by train each day, cutting parking demand by 25%. Needed for Tier 5.' },
-  maintenance: { name: 'Maintenance Hub', cat: 'Services', w: 8, cost: 60000, tier: 1, kind: 'maintenance', staff: 1, maxStaff: 4, hireCost: 8000, staffWage: 90, upkeep: 150, power: 2, color: '#e0b14a',
+  maintenance: { name: 'Maintenance Hub', cat: 'Services', w: 8, cost: 60000, tier: 1, kind: 'maintenance', staff: 1, maxStaff: 4, hireCost: 2500, staffWage: 90, upkeep: 150, power: 2, color: '#e0b14a',
                  desc: 'Starts with 1 mechanic (hire up to 4). Every rented unit needs a maintenance visit once every 7 days; each mechanic services up to 10 units a day (08:00–18:00). Units left overdue lose satisfaction.' },
   housekeeping:{ name: 'Housekeeping', cat: 'Services', w: 10, cost: 70000, tier: 1, kind: 'housekeeping', staff: 2, maxStaff: 6, hireCost: 1000, staffWage: 75, upkeep: 120, power: 1, color: '#9fd3c7',
                  desc: 'Starts with 2 housekeepers (hire up to 6). Each cleans up to 10 rooms a day, working alongside the others: every occupied office, shop, café, restaurant, home and restroom nightly (22:00–08:00), and hotel rooms after checkout (10:00–18:00).' },
@@ -394,7 +394,7 @@ export const COMMERCE_GROUPS = ['cafe', 'shop', 'restaurant', 'bar'];
 // Every shop, café and restaurant serves at most 8 customers per unit of width a day. When a category sells
 // out and sims are still asking for it, the whole tower loses 5 satisfaction until a day passes with
 // demand fully met.
-export const COMMERCE = { perTile: 8, penalty: 5, fromTier: { shop: 3 }, salesMult: { cafe: 1.5, restaurant: 1.5, shop: 1.5, bar: 1.5, gamblingden: 1.5 }, labels: { cafe: 'Cafés & Quick Eats', shop: 'Shops', restaurant: 'Restaurants', bar: 'Bars & Gaming' } };
+export const COMMERCE = { perTile: 8, penalty: 5, fromTier: { shop: 3 }, salesMult: { cafe: 1.5, restaurant: 1.5, shop: 1.5, bar: 1.65, gamblingden: 1.5 }, labels: { cafe: 'Cafés & Quick Eats', shop: 'Shops', restaurant: 'Restaurants', bar: 'Bars & Gaming' } };
 // Street demand: shoppers and diners the city sends each day whether or not the tower has the venues for them.
 // Daily total = (base + perPop × population) × Retail demand × metro, split across the three categories and
 // spread over each category's busy hours.

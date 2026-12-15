@@ -1,5 +1,5 @@
 // Power grid, market demand, leasing, satisfaction, daily accounting and tier progression.
-import { TIER_GIFTS, solarOutput, BALLROOM_BOOST, MEETING_BOOST, MEETING_MIN_OCC, POINTS, MAIL, needsMail, MONTH_DAYS, ROOMS, POWER, TICKS_PER_DAY, RENT_LEVELS, TIERS, SERVICES, MAX_TIER, isShaft, PEDESTRIAN, groupOf, stallsOf, needsWater, needsData, HOUSEKEEPING, needsNightlyClean, SECURITY, needsPatrol, MAINTENANCE, needsMaintenance, RECEPTION, DECOR_RANGE, DECOR_BONUS, PARKING_FEES, utilMult, parkSpacesOf, shuttleLevel, shuttleCutAt, COMMERCE, COMMERCE_GROUPS, soldOut, STREET, streetWeight, HOTEL_DRAWS, cleansPerDay, patrolsPerNight, hasSkill, CARPOOL_CUT, TAX, GRACE_DAYS, LOANS, loanQuote, loanAmounts, loanTerms, satPointsPerHour, CHALLENGE, BIG_FIRE, MARKETING, marketingBoost, DEN_CRIME_SAT } from './config.js';
+import { TIER_GIFTS, solarOutput, BALLROOM_BOOST, MEETING_BOOST, MEETING_MIN_OCC, POINTS, MAIL, needsMail, MONTH_DAYS, ROOMS, POWER, TICKS_PER_DAY, RENT_LEVELS, TIERS, SERVICES, MAX_TIER, isShaft, PEDESTRIAN, groupOf, stallsOf, needsWater, needsData, HOUSEKEEPING, needsNightlyClean, SECURITY, needsPatrol, MAINTENANCE, needsMaintenance, RECEPTION, DECOR_RANGE, DECOR_BONUS, PARKING_FEES, utilMult, parkSpacesOf, shuttleLevel, shuttleCutAt, COMMERCE, COMMERCE_GROUPS, soldOut, dailyCapOf, STREET, streetWeight, HOTEL_DRAWS, cleansPerDay, patrolsPerNight, hasSkill, CARPOOL_CUT, TAX, GRACE_DAYS, LOANS, loanQuote, loanAmounts, loanTerms, satPointsPerHour, CHALLENGE, BIG_FIRE, MARKETING, marketingBoost, DEN_CRIME_SAT } from './config.js';
 import { findRoute, speedOf } from './transit.js';
 import { lobbyExtent, cellAt, towerValue } from './world.js';
 import { groupUnlocked, recordShortage, altVenue, spawnTenants, spawnGuests, spawnVisitor, spawnVip, evictRoom, isOpen, planDay, staffCount, metroStation, METRO_SHARE } from './agents.js';
@@ -451,7 +451,7 @@ export const meetingDemand = (game, day) => game.hotelNight?.day === day - 1 && 
 
 // Ballroom events: the chance of a booking each morning follows hospitality demand (a full gauge, 2.0, gives the
 // top chance), with weekends busier.
-export const BALLROOM = { weekdayMult: 3, weekendMult: 6, open: [17, 23], minChance: 0.05, maxChance: 0.6, weekendBoost: 1.4 };
+export const BALLROOM = { weekdayFee: 2000, weekendFee: 4000, open: [17, 23], minChance: 0.05, maxChance: 0.6, weekendBoost: 1.4 };
 export function ballroomBookingChance(game, weekend) {
   const d = Math.max(0, Math.min(1, (game.demand?.hotel ?? 0) / 2));
   return Math.min(0.9, (BALLROOM.minChance + (BALLROOM.maxChance - BALLROOM.minChance) * d) * (weekend ? BALLROOM.weekendBoost : 1));
@@ -563,7 +563,7 @@ export function computeDemand(game) {
 
 // The Satisfaction panel: per category (homes, hotel rooms, offices), the average satisfaction and the
 // average size of every effect pushing it up or down, biggest first. Uses each unit's last hourly update.
-export const SAT_CATEGORIES = [['residential', 'Residences', '🏠'], ['hotel', 'Hotel', '🏨'], ['office', 'Commerce', '🏢']];
+export const SAT_CATEGORIES = [['residential', 'Residences', '🏠'], ['hotel', 'Hotel', '🏨'], ['office', 'Work', '🏢']];
 export function satBreakdown(game) {
   const out = {};
   for (const [kind, label, icon] of SAT_CATEGORIES) {
@@ -576,6 +576,34 @@ export function satBreakdown(game) {
     out[kind] = { kind, label, icon, n: units.length, avg: units.length ? units.reduce((t, e) => t + (e.sat ?? 70), 0) / units.length : null, pos: avgOf('satPos'), neg: avgOf('satNeg') };
   }
   return out;
+}
+
+// Commerce in the Satisfaction panel: cafés, restaurants and bars, each with today's customers against the
+// day's capacity and what is helping or hurting their trade (and the tower's satisfaction when they sell out).
+export const COMMERCE_SAT = [['cafe', 'Cafés & Quick Eats', '☕'], ['restaurant', 'Restaurants', '🍽️'], ['bar', 'Bars', '🍸']];
+export function commerceBreakdown(game) {
+  return COMMERCE_SAT.map(([group, label, icon]) => {
+    const units = [...game.entities.values()].filter((e) => ROOMS[e.type]?.kind === 'commercial' && groupOf(e.type) === group && !e.damaged);
+    const served = units.reduce((t, e) => t + (e.servedToday || 0), 0), cap = units.reduce((t, e) => t + dailyCapOf(e), 0);
+    const pos = [], neg = [];
+    const st = game.commerce?.[group];
+    if (st?.short) neg.push([`Not enough ${label.toLowerCase()}: −${COMMERCE.penalty} satisfaction tower-wide`, COMMERCE.penalty]);
+    if (st?.unmetToday) neg.push([`${st.unmetToday} customer${st.unmetToday === 1 ? '' : 's'} turned away`, st.unmetToday]);
+    const sold = units.filter(soldOut).length;
+    if (sold) neg.push([`${sold} sold out`, sold]);
+    const closed = units.filter((e) => !e.powered || e.watered === false || e.accessible === false || e.fire).length;
+    if (closed) neg.push([`${closed} closed: no power, water or access`, closed]);
+    const dirty = units.filter((e) => e.overdue).length;
+    if (dirty) neg.push([`${dirty} not cleaned: half the trade`, dirty]);
+    const pk = game.services?.parking;
+    if (group === 'restaurant' && units.length && pk && game.tier >= 2 && pk.coverage < 1) neg.push([`Parking short: −${Math.round(20 * (1 - pk.coverage))}% diners`, 20 * (1 - pk.coverage)]);
+    const decor = units.filter((e) => decorNear(game, e)).length;
+    if (decor) pos.push([`${decor} with decor nearby: +15% customers`, decor]);
+    const vb = game.demand?.venueBoost;
+    if (units.length && vb > 1.001) pos.push([`Venues lifting retail demand: +${Math.round((vb - 1) * 100)}%`, (vb - 1) * 100]);
+    if (units.length && game.counts?.metro) pos.push(['Metro shoppers on the lower floors', 1]);
+    return { group, label, icon, n: units.length, served, cap, pos, neg };
+  });
 }
 
 // ---------- loans ----------
@@ -750,13 +778,13 @@ export function hourly(game) {
     }
 
     // Ballrooms: booked for an evening event on some days, more often when hospitality demand is high (and on
-    // weekends). A booking pays 3× the ballroom's daily upkeep on weekdays and 6× on weekends; in use 17:00–23:00.
+    // weekends). A booking pays $2,000 on weekdays and $4,000 on weekends; in use 17:00–23:00.
     if (kind === 'ballroom') {
       if (hour === 8 && e.bookedDay !== day && e.powered !== false && e.accessible !== false && !e.fire) {
         const weekendDay = day % 7 >= 5;
         if (r.chance(ballroomBookingChance(game, weekendDay))) {
           e.bookedDay = day;
-          const pay = def.upkeep * (weekendDay ? BALLROOM.weekendMult : BALLROOM.weekdayMult);
+          const pay = weekendDay ? BALLROOM.weekendFee : BALLROOM.weekdayFee;
           game.earn('events', pay); e.revenueToday += pay;
         }
       }
@@ -806,7 +834,7 @@ export function hourly(game) {
       if (kind === 'office' && conferenceNear(game, e)) { mods += 6; boosts.push(['Conference room nearby', 6]); }
       if (e.mailed === false) { mods -= MAIL.penalty; reasons.push(['No mail service', MAIL.penalty]); }
       const pf = parkingFee(game);
-      if (pf.sat && (kind === 'office' || kind === 'residential') && game.stalls > 0) { mods -= pf.sat; reasons.push(['Parking fees', pf.sat]); }
+      if (pf.sat && game.stalls > 0) { mods -= pf.sat; reasons.push(['Parking fees', pf.sat]); }
       if (!e.accessible) { mods -= 40; reasons.push(['No access', 40]); }
       for (const g of COMMERCE_GROUPS) if (game.commerce?.[g]?.short && game.tier >= (COMMERCE.fromTier[g] || 0)) { mods -= COMMERCE.penalty; reasons.push([`Not enough ${COMMERCE.labels[g]}`, COMMERCE.penalty]); }
       if (denCrime(game)) { mods -= denCrime(game); reasons.push(['Crime around the gambling den', denCrime(game)]); }
@@ -978,6 +1006,8 @@ function vipHourly(game, hour, day) {
 
 export function daily(game) {
   const day = Math.floor(game.tick / TICKS_PER_DAY);
+  // Snapshot the day just ended for the Satisfaction panel's Yesterday view (before the daily counters reset).
+  game.satYesterday = { day: day - 1, tower: game.avgSat ?? 70, sat: satBreakdown(game), commerce: commerceBreakdown(game) };
   for (const [k, c] of Object.entries(MARKETING)) if (game.marketing?.[k]) game.spend('marketing', c.costPerDay);
   payLoans(game, day);
   // Quarterly property tax: billed now, paid from the pop-up (which won't go away until it is).
