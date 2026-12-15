@@ -447,7 +447,7 @@ export function hotelOccupancy(game) {
   return { rooms, occupied, frac: rooms ? occupied / rooms : 0 };
 }
 // Meeting rooms are booked on day `day` only if the previous night's hotel occupancy reached 50%.
-export const meetingDemand = (game, day) => game.hotelNight?.day === day - 1 && game.hotelNight.frac >= MEETING_MIN_OCC;
+export const meetingDemand = (game, day) => game.hotelNight?.day === day - 1 && game.hotelNight.frac > MEETING_MIN_OCC;
 
 // Ballroom events: the chance of a booking each morning follows hospitality demand (a full gauge, 2.0, gives the
 // top chance), with weekends busier.
@@ -738,7 +738,7 @@ export function hourly(game) {
     const rl = RENT_LEVELS[e.rentLevel ?? 1];
     if (e.damaged) continue;
 
-    // Meeting rooms: booked (and paying rent) on any day after a night when the hotel was at least 50% full;
+    // Meeting rooms: booked (and paying $600) on any day after a night when the hotel was over 40% full;
     // in use 09:00–17:00.
     if (kind === 'meeting') {
       if (hour === 8 && e.bookedDay !== day && meetingDemand(game, day) && e.powered !== false && e.accessible !== false && !e.fire) {

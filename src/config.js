@@ -23,6 +23,8 @@ export const TAX = { rate: 0.005, everyDays: 90, fromTier: 2 };
 export const GRACE_DAYS = 2;
 // Gambling dens with no Security Office in the tower: every unit feels less safe.
 export const DEN_CRIME_SAT = 5;
+// Cynthia's EDC reimburses this share of the first Gambling Den's cost the moment it is built.
+export const DEN_REBATE = 0.5;
 // Marketing campaigns (Finances → Marketing tab), each billed daily. `target` is the demand it lifts;
 // boosts on the same demand compound.
 export const MARKETING = {
@@ -37,7 +39,7 @@ export const marketingBoost = (game, target = 'hotel') => Object.entries(MARKETI
 // Cynthia, Economic Development Board: one growth challenge offered on January 10th of year one.
 export const CHALLENGE = {
   offerDay: 9,             // day index 9 = January 10th
-  days: 60, target: 20, points: 1000, cash: 300000, startBonus: 0.25, failCost: 50000, failSat: 10, failDays: 7,
+  days: 90, target: 20, points: 1000, cash: 300000, startBonus: 0.25, failCost: 50000, failSat: 10, failDays: 7,
   options: {
     offices: { title: 'Corporate talent pool', what: 'offices', kind: 'office' },
     hotel: { title: 'Tourism expansion', what: 'hotel rooms', kind: 'hotel' },
@@ -84,7 +86,7 @@ export const EXTEND_COST = 10000;  // extending any elevator shaft costs this pe
 export const SPEED_UPGRADE_RATE = 0.1; // each speed upgrade costs 10% of the base price
 export const BALLROOM_BOOST = 0.05;   // +5% hotel demand per ballroom
 export const MEETING_BOOST = 0.02;    // +2% hotel demand per meeting room
-export const MEETING_MIN_OCC = 0.5;   // meeting rooms rent only on days after the hotel was at least 50% full
+export const MEETING_MIN_OCC = 0.4;   // meeting rooms are booked only on days after the hotel was over 40% full
 export const MAX_SPEED_LV = 4;     // +25% car speed per level
 // Optimized Routing: a one-time shaft upgrade that makes every car in the shaft 10% faster.
 export const ROUTING = { bonus: 0.1, rate: 0.15 };   // cost: 15% of the base price
@@ -101,7 +103,7 @@ export const TIER_GIFTS = { 2: 750_000, 3: 1_000_000 };
 export const TIERS = [
   null,
   { name: 'Walk-up', maxFloor: 20, minFloor: -3 },
-  { name: 'Mid-rise', maxFloor: 35, minFloor: -5, req: { pop: 50, points: 1000 } },
+  { name: 'Mid-rise', maxFloor: 35, minFloor: -5, req: { pop: 50, points: 500 } },
   { name: 'High-rise', maxFloor: HEIGHT_CAP, minFloor: -7, req: { pop: 1000, points: 10000 } },
   { name: 'Skyscraper', maxFloor: HEIGHT_CAP, minFloor: -9, req: { pop: 2500, sat: 58, has: { suite: 2 }, services: ['medical', 'recycling'], vip: true } },
   { name: 'Supertall', maxFloor: HEIGHT_CAP, minFloor: -10, req: { pop: 5000, sat: 60, has: { metro: 1 }, services: ['medical', 'recycling', 'parking'], vip: true, cleanDays: 2 } },
@@ -204,12 +206,14 @@ export const ROOMS = {
                  desc: 'Two guests a night. The workhorse of hotel income, and a big morning elevator load.' },
   suite:       { name: 'Hotel Suite', cat: 'Hotel', w: 10, cost: 45000, tier: 3, kind: 'hotel', suite: true, occupants: 3, rent: 400, power: 3, color: '#a77fd0',
                  desc: 'Luxury suite. VIP critics stay here. Needed for Tier 4.' },
-  gamblingden: { name: 'Gambling Den', cat: 'Hotel', w: 8, cost: 90000, tier: 1, unlock: 'gamblingden', patrol: true, kind: 'commercial', spend: 45, capacity: 8, open: [12, 24], visitRate: 0.05, upkeep: 350, power: 5, color: '#b0203a',
+  hotelsign:   { name: 'Rooftop HOTEL Sign', cat: 'Hotel', w: 12, cost: 40000, tier: 2, kind: 'sign', placement: 'roof', upkeep: 40, power: 1.5, color: '#ff2d3d',
+                 desc: 'Red neon letters spelling HOTEL on a steel frame. Goes on the roof, with open sky above it, and glows all night.' },
+  gamblingden: { name: 'Gambling Den', cat: 'Commerce', menuGroup: 'bar', variantOf: 'tavern', w: 8, cost: 90000, tier: 1, unlock: 'gamblingden', patrol: true, kind: 'commercial', spend: 45, capacity: 8, open: [12, 24], visitRate: 0.05, upkeep: 350, power: 5, color: '#b0203a',
                  desc: 'A row of slot machines under a flashing sign. Big takings and +10% hotel demand, but a little more crime: it needs a nightly security patrol, and without a Security Office the whole tower feels less safe. Unlocked by Cynthia.' },
   ballroom:    { name: 'Ballroom', cat: 'Hotel', w: 20, floors: 2, cost: 250000, tier: 2, kind: 'ballroom', upkeep: 500, power: 6, color: '#d8b46a',
                  desc: 'Double-height ballroom (2 floors) for weddings, galas and conferences. Booked for evening events on some days (more often when hotel demand is high), paying 3× its upkeep on weekdays and 6× on weekends. Each ballroom also raises hotel demand by 5%.' },
-  meeting:     { name: 'Meeting Room', cat: 'Hotel', w: 8, cost: 50000, tier: 2, kind: 'meeting', rent: 500, upkeep: 150, power: 2, color: '#b7c4d6',
-                 desc: 'Bookable hotel meeting room. It is booked, and pays $500 rent, on any day after a night when the hotel was at least 50% occupied; then it is set up classroom-style from 09:00 to 17:00. Otherwise it stands empty. Each meeting room raises hotel demand by 2%.' },
+  meeting:     { name: 'Meeting Room', cat: 'Hotel', w: 8, cost: 50000, tier: 2, kind: 'meeting', rent: 600, upkeep: 50, power: 2, color: '#b7c4d6',
+                 desc: 'Bookable hotel meeting room. It is booked, and earns $600, on any day after a night when the hotel was over 40% occupied; then it is set up classroom-style from 09:00 to 17:00. Otherwise it stands empty. Each meeting room raises hotel demand by 2%.' },
   // Food & drink: six café styles. `group` is what visitors look for; `variantOf` folds them under one palette entry.
   cafe:        { name: 'Coffee House', cat: 'Commerce', group: 'cafe', groupName: 'Café & Quick Eats', w: 10, cost: 60000, tier: 1, kind: 'commercial', spend: 15, capacity: 14, open: [7, 21], visitRate: 0.05, upkeep: 250, power: 5, color: '#e9a07a',
                  desc: 'Espresso and pastries. Busy at breakfast and the office lunch rush.' },
@@ -280,9 +284,9 @@ export const ROOMS = {
                  desc: 'Two floors, both at −3 or deeper (a concourse over the platform), one per tower. A train calls every 3 hours. Floods the lower levels with shoppers; a quarter of tenants, guests and visitors arrive and leave by train each day, cutting parking demand by 25%. Needed for Tier 5.' },
   maintenance: { name: 'Maintenance Hub', cat: 'Services', w: 8, cost: 60000, tier: 1, kind: 'maintenance', staff: 1, maxStaff: 4, hireCost: 8000, staffWage: 90, upkeep: 150, power: 2, color: '#e0b14a',
                  desc: 'Starts with 1 mechanic (hire up to 4). Every rented unit needs a maintenance visit once every 7 days; each mechanic services up to 10 units a day (08:00–18:00). Units left overdue lose satisfaction.' },
-  housekeeping:{ name: 'Housekeeping', cat: 'Services', w: 10, cost: 80000, tier: 1, kind: 'housekeeping', staff: 2, maxStaff: 6, hireCost: 5000, staffWage: 75, upkeep: 120, power: 1, color: '#9fd3c7',
+  housekeeping:{ name: 'Housekeeping', cat: 'Services', w: 10, cost: 70000, tier: 1, kind: 'housekeeping', staff: 2, maxStaff: 6, hireCost: 1000, staffWage: 75, upkeep: 120, power: 1, color: '#9fd3c7',
                  desc: 'Starts with 2 housekeepers (hire up to 6). Each cleans up to 10 rooms a day, working alongside the others: every occupied office, shop, café, restaurant, home and restroom nightly (22:00–08:00), and hotel rooms after checkout (10:00–18:00).' },
-  security:    { name: 'Security Office', cat: 'Services', w: 12, cost: 55000, tier: 2, kind: 'security', staff: 2, maxStaff: 6, hireCost: 8000, staffWage: 80, upkeep: 120, power: 1.5, color: '#5d7896',
+  security:    { name: 'Security Office', cat: 'Services', w: 12, cost: 55000, tier: 2, kind: 'security', staff: 2, maxStaff: 6, hireCost: 5000, staffWage: 80, upkeep: 120, power: 1.5, color: '#5d7896',
                  desc: 'Starts with 2 officers (hire up to 6). Every leased space needs a security patrol each night (22:00–06:00); each officer covers 30. Hiring the first extra officer adds two more CCTV monitors. Officers also rush to fires. Needed for Tier 3.' },
   clinic:      { name: 'Medical Clinic', cat: 'Services', w: 18, maxUpgrades: 1, cost: 200000, tier: 3, kind: 'clinic', upkeep: 500, power: 3, color: '#e7eef5',
                  desc: 'Covers medical needs for 1,000 people. Demand appears past 800 population. Upgrade once (half the build cost) for +50% capacity and a second patient bay.' },
@@ -417,6 +421,9 @@ export const HOTEL_DRAWS = [
 export const dailyCapOf = (e) => (ROOMS[e.type]?.kind === 'commercial' && !ROOMS[e.type].landmark ? ROOMS[e.type].w * COMMERCE.perTile : Infinity);
 export const soldOut = (e) => (e.servedToday || 0) >= dailyCapOf(e);
 export const groupOf = (type) => ROOMS[type]?.group || type;
+// The build-menu style group: usually the same as `group`, but a room can sit in another group's menu
+// (the Gambling Den shows under Bars & Gaming) while behaving as its own thing.
+export const menuGroupOf = (d) => d?.menuGroup || d?.group;
 
 export const LEASABLE = new Set(['office', 'residential', 'datacenter']);
 // Skill points: 1 per $1,000 earned, 1 per hour with satisfaction above 75%, 1 per rentable space placed,

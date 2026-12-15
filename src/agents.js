@@ -18,6 +18,8 @@ export const SHOP_SHARE = 0.25;
 export const BAR_SHARE = { worker: 1 / 8, guest: 0.66, resident: 1 / 5 };
 // Hotel guests: every one has breakfast at a café or quick-eats counter, and half go out for dinner at a restaurant.
 export const GUEST_DINNER_SHARE = 1 / 2;
+// Hotel guests who try the slot machines in the evening (a choice of its own, on top of bars, dinner and shops).
+export const GUEST_DEN_SHARE = 1 / 4;
 
 // Stress with a cause, so the inspector can say *why* tenants are unhappy.
 export function addStress(a, amt, cause) {
@@ -386,7 +388,7 @@ function leaveBuilding(game, a) {
 // (and less satisfied with their stay) if the wait drags on, just like an elevator queue.
 export const CHECKIN_TICKS = 2 * BASE_TPS;
 // Online Prearrival (a one-time reception upgrade): every guest's check-in takes 0.5 s less (1.5 s).
-export const PREARRIVAL = { cost: 50000, saveTicks: 0.5 * BASE_TPS };
+export const PREARRIVAL = { cost: 40000, saveTicks: 0.5 * BASE_TPS };
 export const checkinTicks = (game) => CHECKIN_TICKS - (game.prearrival ? PREARRIVAL.saveTicks : 0);
 
 function pickReception(game, a) {
@@ -615,6 +617,7 @@ export function spawnGuests(game, room) {
     if (r.chance(GUEST_DINNER_SHARE)) schedule(a, { at: Math.max(game.tick + 90, base + r.int(1110, 1190)), act: 'visit', kinds: ['restaurant'] });   // dinner, before any bar
     if (r.chance(BAR_SHARE.guest)) schedule(a, { at: Math.max(game.tick + 100, base + r.int(1200, 1350)), act: 'visit', kinds: ['bar'] });
     if (r.chance(SHOP_SHARE)) schedule(a, { at: Math.max(game.tick + 75, base + r.int(1110, 1170)), act: 'visit', kinds: ['shop'] });
+    if (r.chance(GUEST_DEN_SHARE)) schedule(a, { at: Math.max(game.tick + 110, base + r.int(1260, 1380)), act: 'visit', kinds: ['gamblingden'] });   // a flutter on the slots
     const out = base + TICKS_PER_DAY + r.int(390, 660);
     schedule(a, { at: Math.max(base + TICKS_PER_DAY + 380, out - r.int(45, 70)), act: 'visit', kinds: MEAL_KINDS });   // breakfast before checkout
     schedule(a, { at: out, act: 'checkout' });

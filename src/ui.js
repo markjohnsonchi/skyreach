@@ -1,6 +1,6 @@
 // DOM user interface: top bar, build palette, inspector, side cards, toasts and modals.
 const MONTH_NAMES_FULL = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-import { MARKETING, MARKETING_TARGETS, CHALLENGE, LOANS, loanQuote, loanAmounts, loanTerms, TAX, GRACE_DAYS, SKILLS, hasSkill, cleansPerDay, patrolsPerNight, dailyCapOf, solarOutput, BIFACIAL, landStep, CLOCK_TPS, FLIPPABLE, SKY_LOBBY_FLOORS, isSkyLobbyFloor, TIER2_CATEGORIES, TIER_GIFTS, DIFFICULTY, MAIL, MONTH_DAYS, ROOMS, CATEGORIES, TIERS, RENT_LEVELS, SPEEDS, POWER, MAX_CARS, SKY_LOBBY_EVERY, SERVICES, MAX_TIER, MAX_SPEED_LV, SPEED_UPGRADE_RATE, ROUTING, LAND, PARKING_FEES, UTILITY_UPGRADE, utilMult, utilLevel, shuttleLevel, shuttleCutAt, EXTEND_COST, HOUSEKEEPING, needsNightlyClean, SECURITY, needsPatrol, MAINTENANCE, needsMaintenance, RECEPTION, DECOR_RANGE, DECOR_BONUS, isShaft, stallsOf } from './config.js';
+import { menuGroupOf, MEETING_MIN_OCC, MARKETING, MARKETING_TARGETS, CHALLENGE, LOANS, loanQuote, loanAmounts, loanTerms, TAX, GRACE_DAYS, SKILLS, hasSkill, cleansPerDay, patrolsPerNight, dailyCapOf, solarOutput, BIFACIAL, landStep, CLOCK_TPS, FLIPPABLE, SKY_LOBBY_FLOORS, isSkyLobbyFloor, TIER2_CATEGORIES, TIER_GIFTS, DIFFICULTY, MAIL, MONTH_DAYS, ROOMS, CATEGORIES, TIERS, RENT_LEVELS, SPEEDS, POWER, MAX_CARS, SKY_LOBBY_EVERY, SERVICES, MAX_TIER, MAX_SPEED_LV, SPEED_UPGRADE_RATE, ROUTING, LAND, PARKING_FEES, UTILITY_UPGRADE, utilMult, utilLevel, shuttleLevel, shuttleCutAt, EXTEND_COST, HOUSEKEEPING, needsNightlyClean, SECURITY, needsPatrol, MAINTENANCE, needsMaintenance, RECEPTION, DECOR_RANGE, DECOR_BONUS, isShaft, stallsOf } from './config.js';
 import { SCENARIOS } from './scenarios.js';
 import { BALLROOM, ballroomBookingChance, MAYOR_GIFTS, mayorGiftDue, payMayorGift, challengeProgress, acceptChallenge, declineChallenge, takeLoan, payOffLoan, taxEstimate, tierProgress, solarExposed, decorNear, receptionStatus, mailStatus, mailAssignments, hotelBoost, satBreakdown } from './economy.js';
 import { randomTowerName } from './game.js';
@@ -35,7 +35,7 @@ const SKILL_ICONS = {
 
 // Demand gauge bars: [demand key, full name, label].
 const DEMAND_BARS = [['residential', 'Residential', 'Res'], ['office', 'Commercial', 'Com'], ['retail', 'Retail', 'Ret'], ['hotel', 'Hospitality', 'Hosp']];
-import { canDemolish, demolish, demolishTile, demolishRefund, canExpandLot, expandLot, landCost } from './world.js';
+import { canDemolish, demolish, demolishTile, demolishesByTile, demolishRefund, canExpandLot, expandLot, landCost } from './world.js';
 import { newCar, invalidateRoutes, ejectShaft, waitingCount, canStop, speedOf } from './transit.js';
 import { occupantsOf, staffCount, hireStaff, dismissStaff, checkinTicks, PREARRIVAL } from './agents.js';
 import { EVENTS, repairCost, respondToThreat, BOMB } from './events.js';
@@ -234,7 +234,8 @@ export class UI {
       if (s) {
         const t = s.dataset.style;
         if (ROOMS[t].tier > this.game.tier) { this.toast({ msg: `${ROOMS[t].name} unlocks at Tier ${ROOMS[t].tier}.`, tone: 'warn' }); return; }
-        this.styleOf[ROOMS[t].group] = t;
+        if (ROOMS[t].unlock && !this.game.unlocks?.[ROOMS[t].unlock]) { this.toast({ msg: `${ROOMS[t].name} is locked for now.`, tone: 'warn' }); return; }
+        this.styleOf[menuGroupOf(ROOMS[t])] = t;
         this.setTool(t);
         return;
       }
@@ -242,7 +243,7 @@ export class UI {
       if (!b) return;
       let t = b.dataset.t;
       if (ROOMS[t] && ROOMS[t].tier > this.game.tier) { this.toast({ msg: `${ROOMS[t].name} unlocks at Tier ${ROOMS[t].tier}.`, tone: 'warn' }); return; }
-      if (ROOMS[t]?.group) t = this.styleOf[ROOMS[t].group] || t;
+      if (menuGroupOf(ROOMS[t])) t = this.styleOf[menuGroupOf(ROOMS[t])] || t;
       if (!ROOMS[t]) { this.openCat = null; this.renderCategory(); }   // pointer, inspect and demolish close the panel
       this.setTool(t);
     };
@@ -265,7 +266,7 @@ export class UI {
       if (d.cat !== this.openCat || d.variantOf || d.hidden) continue;
       const gated = d.unlock && !g.unlocks?.[d.unlock];
       const locked = d.tier > g.tier || gated;
-      const styles = d.group ? Object.values(ROOMS).filter((r) => r.group === d.group).length : 0;
+      const styles = d.group ? Object.values(ROOMS).filter((r) => menuGroupOf(r) === d.group).length : 0;
       const cost = gated ? 'Locked' : locked ? `Tier ${d.tier}` : styles ? `${styles} styles` : k === 'ramp' && [...g.entities.values()].some((e) => e.type === 'ramp') ? money(d.cost / 2) : d.drag === 'h' ? `${money(d.cost)}/${d.step ? 'stall' : 'u'}` : money(d.cost);
       html += `<button class="tool room-tile ${locked ? 'locked' : ''}" data-t="${k}" title="${esc(d.groupName ? d.groupName : d.desc)}">
         <canvas width="200" height="120" data-tile="${k}"></canvas><span class="nm">${d.groupName || d.name}</span><span class="cost">${cost}</span></button>`;
@@ -284,17 +285,18 @@ export class UI {
     const box = $('#styles');
     if (!box) return;
     const d = ROOMS[t];
-    if (!d?.group) { box.classList.add('hidden'); box.innerHTML = ''; this._stylesGroup = null; return; }
+    if (!menuGroupOf(d)) { box.classList.add('hidden'); box.innerHTML = ''; this._stylesGroup = null; return; }
     box.classList.remove('hidden');
-    const builtKey = [...new Set([...this.game.entities.values()].map((e) => e.type))].filter((k) => Object.values(ROOMS).some((r) => r.requires === k)).join();
-    if (this._stylesGroup !== d.group || this._stylesTier !== this.game.tier || this._stylesBuilt !== builtKey) {
-      const members = Object.entries(ROOMS).filter(([, r]) => r.group === d.group).sort(([, a], [, b]) => a.tier - b.tier);
+    const builtKey = [...new Set([...this.game.entities.values()].map((e) => e.type))].filter((k) => Object.values(ROOMS).some((r) => r.requires === k)).join() + '|' + Object.keys(this.game.unlocks || {}).join();
+    if (this._stylesGroup !== menuGroupOf(d) || this._stylesTier !== this.game.tier || this._stylesBuilt !== builtKey) {
+      const members = Object.entries(ROOMS).filter(([, r]) => menuGroupOf(r) === menuGroupOf(d)).sort(([, a], [, b]) => a.tier - b.tier);
       box.innerHTML = `<div class="styles-h">Choose a style</div>` + members.map(([k, r]) => {
         const needs = r.requires && ![...this.game.entities.values()].some((e) => e.type === r.requires && !e.damaged);
-        const locked = r.tier > this.game.tier || needs;
+        const gated = r.unlock && !this.game.unlocks?.[r.unlock];
+        const locked = r.tier > this.game.tier || needs || gated;
         return `<button class="style ${locked ? 'locked' : ''}" data-style="${k}" title="${esc(r.desc)}">
           <canvas width="${r.w * 8 * 2}" height="56" data-prev="${k}"></canvas>
-          <span class="nm">${esc(r.name)}</span><span class="cost">${r.tier > this.game.tier ? 'Tier ' + r.tier : needs ? 'Needs ' + ROOMS[r.requires].name : money(r.cost)} · w${r.w}</span></button>`;
+          <span class="nm">${esc(r.name)}</span><span class="cost">${gated ? 'Locked' : r.tier > this.game.tier ? 'Tier ' + r.tier : needs ? 'Needs ' + ROOMS[r.requires].name : money(r.cost)} · w${r.w}</span></button>`;
       }).join('');
       for (const c of box.querySelectorAll('canvas[data-prev]')) {
         const k = c.dataset.prev;
@@ -302,7 +304,7 @@ export class UI {
         ctx.imageSmoothingQuality = 'high';
         ctx.drawImage(previewSprite(k, ROOMS[k].w), 0, 0, c.width, c.height);
       }
-      this._stylesGroup = d.group;
+      this._stylesGroup = menuGroupOf(d);
       this._stylesTier = this.game.tier;
       this._stylesBuilt = builtKey;
     }
@@ -317,7 +319,7 @@ export class UI {
     this.renderStyles(t);
     const d = ROOMS[t];
     const desc = $('#tool-desc');
-    if (desc) desc.textContent = d ? `${d.group ? d.name + ': ' : ''}${d.desc} Width ${d.w}${d.drag === 'h' ? ' per unit' : ''}.${d.group ? ` Spend ~$${d.spend}, ${d.open[0]}:00–${d.open[1]}:00.` : ''}` :
+    if (desc) desc.textContent = d ? `${menuGroupOf(d) ? d.name + ': ' : ''}${d.desc} Width ${d.w}${d.drag === 'h' ? ' per unit' : ''}.${menuGroupOf(d) ? ` Spend ~$${d.spend}, ${d.open[0]}:00–${d.open[1]}:00.` : ''}` :
       t === 'demolish' ? 'Click something to tear it down. No refunds.' : t === 'pointer' ? 'Drag to move the map. Drag the ▲/▼ arrows on an elevator to extend or shorten it.' : 'Click anything to inspect it. Drag to pan.';
     this.app.renderer.showGrid = !!d;
     const view = this.app.renderer.canvas;
@@ -596,9 +598,9 @@ export class UI {
     }
     if (k === 'meeting') {
       const hn = this.game.hotelNight, pct = hn ? Math.round(hn.frac * 100) : null;
-      html += `<div class="kv"><span>Rent on booked days</span><b>${money(def.rent)}</b></div>
-        <div class="kv"><span>Last night's hotel occupancy</span><b style="color:${pct != null && pct >= 50 ? 'var(--good)' : 'var(--bad)'}">${pct == null ? '—' : `${pct}% (${hn.occupied}/${hn.rooms} rooms)`}</b></div>
-        <div class="sub" style="margin-top:6px">Booked, and paid, on any day after a night when the hotel was at least 50% occupied.</div>`;
+      html += `<div class="kv"><span>Revenue on booked days</span><b>${money(def.rent)}</b></div>
+        <div class="kv"><span>Last night's hotel occupancy</span><b style="color:${pct != null && hn.frac > MEETING_MIN_OCC ? 'var(--good)' : 'var(--bad)'}">${pct == null ? '—' : `${pct}% (${hn.occupied}/${hn.rooms} rooms)`}</b></div>
+        <div class="sub" style="margin-top:6px">Booked, and paid, on any day after a night when the hotel was over ${Math.round(MEETING_MIN_OCC * 100)}% occupied.</div>`;
     }
     if (k === 'shuttle') {
       const lv = shuttleLevel(e), max = def.maxUpgrades, pct = (l) => Math.round(shuttleCutAt(l) * 100);
@@ -847,7 +849,7 @@ export class UI {
       if (k !== 'floor' && decorNear(this.game, e)) chips.push(['good', 'Pleasant surroundings']);
       if (def.critical) chips.push(['warn', 'Critical utility']);
       if (UTILITY_UPGRADE.kinds.has(k) && utilLevel(e)) chips.push(['good', `Upgraded +${utilLevel(e) * 50}%`]);
-      if (e.accessible === false && !['battery', 'solar', 'recycling', 'parking', 'ramp', 'substation', 'pump', 'telecom', 'floor', 'shuttle'].includes(k)) chips.push(['bad', 'No access: connect it with floor, stairs or an elevator']);
+      if (e.accessible === false && !['battery', 'solar', 'recycling', 'parking', 'ramp', 'substation', 'pump', 'telecom', 'floor', 'shuttle', 'hotelsign'].includes(k)) chips.push(['bad', 'No access: connect it with floor, stairs or an elevator']);
       if (e.unhappy) chips.push(['bad', 'Threatening to leave']);
       if (k === 'solar' && !solarExposed(this.game, e)) chips.push(['bad', 'Covered: no sun']);
       const rr = q('repairrow');
@@ -1046,11 +1048,11 @@ export class UI {
   }
 
   tryDemolish(e, ux = null) {
-    const tile = ux != null && ROOMS[e.type].kind === 'floor';
+    const tile = ux != null && demolishesByTile(e.type);
     const c = canDemolish(this.game, e, tile ? ux : null);
     if (!c.ok) { this.toast({ msg: `Can't demolish: ${c.reason}.`, tone: 'warn' }); return false; }
     const refund = demolishRefund(this.game, e, tile);
-    if (tile) demolishTile(this.game, e, ux);   // floor panels come up one tile at a time
+    if (tile) demolishTile(this.game, e, ux);   // floor panels and lobbies come up one tile at a time
     else demolish(this.game, e);
     if (refund && !tile) this.toast({ msg: `${ROOMS[e.type].name} demolished: ${money(refund)} recovered (60% of its build cost).`, tone: 'good' });
     if (this.inspected === e) this.inspect(null);
@@ -1741,7 +1743,7 @@ export class UI {
         </div>
       </div>`;
     const done = () => { g.cynthiaMsg = null; this.closeModal(); };
-    const terms = `Accept either one and I'll pay you a <b>${Math.round(C.startBonus * 100)}% starting bonus (${money(C.cash * C.startBonus)})</b> on the spot. Do it within <b>2 months</b> and you'll receive a bonus <b>${C.points.toLocaleString('en-US')} points</b> and <b>${money(C.cash)}</b>. Fail, and you lose <b>${money(C.failCost)}</b> and <b>${C.failSat}% satisfaction for one week</b>.`;
+    const terms = `Accept either one and I'll pay you a <b>${Math.round(C.startBonus * 100)}% starting bonus (${money(C.cash * C.startBonus)})</b> on the spot. Do it within <b>${C.days} days</b> and you'll receive a bonus <b>${C.points.toLocaleString('en-US')} points</b> and <b>${money(C.cash)}</b>. Fail, and you lose <b>${money(C.failCost)}</b> and <b>${C.failSat}% satisfaction for one week</b>.`;
     if (type === 'offer') {
       this.openModal(card(`<p>Hi there! It's my job to stimulate growth in our bustling city, and I have a proposal, should you accept…</p>
         <div class="cy-opts">
@@ -1775,12 +1777,12 @@ export class UI {
     if (!gift) return;
     if (payMayorGift(g, id)) {
       if (gift.cash) this.toast({ msg: `+${money(gift.cash)} ${gift.who === 'cynthia' ? 'from Cynthia' : "wired from the Mayor's office"}.`, tone: 'good' });
-      if (gift.unlock) { this.toast({ msg: `New in the Hotel menu: ${ROOMS[gift.unlock].name}.`, tone: 'good' }); this.buildPalette(); this.renderCategory?.(); }
+      if (gift.unlock) { this.toast({ msg: `New in the ${menuGroupOf(ROOMS[gift.unlock]) === 'bar' ? 'Bars & Gaming' : ROOMS[gift.unlock].cat} menu: ${ROOMS[gift.unlock].name}.`, tone: 'good' }); this.buildPalette(); this.renderCategory?.(); }
     }
     const say = {
       casino: [`<p>Cha-ching! Have I got a money-making idea for you.</p>
             <p>My friends on the city council just passed an ordinance to allow a couple of slot machines in our city. I've convinced them we can compete with Vegas if we play our cards right… get it?</p>
-            <p>Well, I've unlocked a new room in your <b>Hotel</b> menu if you're interested: the <b>Gambling Den</b>. It may increase crime just a little, but nothing your security can't handle… right?</p>`, "I'm all in"],
+            <p>Well, I've unlocked a new room in your <b>Bars &amp; Gaming</b> menu if you're interested: the <b>Gambling Den</b>. It may increase crime just a tad, but nothing your security can't handle… right? If you decide to build the room, which I just know you will, the EDC would be glad to reimburse you for half.</p>`, "I'm all in"],
       ballroom: [`<p>Well, isn't that fancy!</p>
             <p>Your new Ballroom is the talk of the town, and we want to hold our next <b>State of the City</b> there. My assistant is wiring the deposit now: <b>${money(gift.cash)}</b>.</p>
             <p class="mayor-signoff">Save me a seat up front!</p>`, "We'd be honored"],

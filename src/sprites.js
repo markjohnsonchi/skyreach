@@ -3167,6 +3167,44 @@ const UTILITY_ART = {
     k.F(0, fl - 2.5, W, 2.5, 'rgba(60,55,40,0.18)');
     k.rr(W - 4, 6, 2.6, 3.6, 0.4, '#3d7a45'); for (let a = 0; a < 3; a++) k.arc(W - 2.7, 7.8, 0.8, a * 2.09 + 0.3, a * 2.09 + 1.6, '#fff', 0.18);
   },
+  hotelsign(p, W, o) {
+    // Rooftop neon sign: a gravel roof strip, two steel posts and a lattice truss holding five red neon
+    // letters. Powered, the tubes glow (a wide halo at night); unpowered they are dull, unlit glass.
+    const k = kit(p), fl = 24.5, on = o.lit, c = k.c, S = k.S;
+    k.F(0, fl, W, 1.5, k.lg(0, fl, 0, fl + 1.5, [[0, '#8a8f98'], [1, '#5b606b']]));
+    k.F(0, 26, W, 2, '#2d3038'); k.F(0, 26, W, 0.4, '#454a55');
+    const top = 3.2, bot = 19.2;
+    // Posts and the truss below the letters.
+    for (const px of [W * 0.16, W * 0.84 - 1.2]) { k.F(px, bot, 1.2, fl - bot, '#6d747e'); k.F(px, bot, 0.35, fl - bot, '#9aa3ad'); k.rr(px - 0.9, fl - 0.8, 3, 0.8, 0.2, '#4a4f58'); }
+    k.F(W * 0.1, bot, W * 0.8, 0.7, '#6d747e'); k.F(W * 0.1, bot + 3.2, W * 0.8, 0.5, '#5d636d');
+    for (let x = W * 0.1, i = 0; x < W * 0.9 - 1; x += 3.2, i++) k.ln([[x, i % 2 ? bot + 0.5 : bot + 3.4], [x + 3.2, i % 2 ? bot + 3.4 : bot + 0.5]], '#7b8590', 0.25);
+    // Backing rail the letters hang from.
+    k.F(W * 0.06, top - 0.8, W * 0.88, 0.6, '#555b65');
+    const letters = 'HOTEL', n = letters.length, slot = (W * 0.88) / n, size = 15.5;
+    for (let i = 0; i <= n; i++) k.F(W * 0.06 + slot * i - 0.3 + (i === 0 ? 1 : i === n ? -1 : 0), top - 0.4, 0.6, bot - top + 0.4, '#4d535d');   // struts behind the letters
+    c.save();
+    c.font = `900 ${size * S}px "Arial Black", Inter, system-ui, sans-serif`;
+    c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.lineJoin = 'round';
+    for (let i = 0; i < n; i++) {
+      const x = (W * 0.06 + slot * (i + 0.5)) * S, y = ((top + bot) / 2 + 0.6) * S, ch = letters[i];
+      if (p.mirror) { c.save(); c.translate(x, y); c.scale(-1, 1); c.translate(-x, -y); }
+      // Letter channel (the metal can behind the tube), then the tube itself.
+      c.lineWidth = 2.4 * S; c.strokeStyle = on ? '#3a0d12' : '#2a2b30'; c.strokeText(ch, x, y);
+      if (on) {
+        c.shadowColor = '#ff2238'; c.shadowBlur = (o.night ? 9 : 4) * S;
+        c.lineWidth = 1.3 * S; c.strokeStyle = '#ff2d3d'; c.strokeText(ch, x, y);
+        c.shadowBlur = (o.night ? 4 : 2) * S;
+        c.lineWidth = 0.5 * S; c.strokeStyle = '#ffd6da'; c.strokeText(ch, x, y);
+        c.shadowBlur = 0;
+      } else {
+        c.lineWidth = 1.1 * S; c.strokeStyle = '#7a3a40'; c.strokeText(ch, x, y);
+      }
+      if (p.mirror) c.restore();
+    }
+    c.restore();
+    if (on && o.night) k.glow(W / 2, (top + bot) / 2, W * 0.55, 'rgba(255,40,60,0.16)');
+  },
   solar(p, W, o) {
     // Rooftop solar array, open to the sky: a gravel roof slab with a parapet edge, and tilted photovoltaic
     // panels (blue cells, silver frames, a sky reflection) on galvanised A-frame racks with ballast blocks.
@@ -3694,7 +3732,7 @@ function drawRoomSign(c, W, sign, lit) {
   c.restore();
 }
 
-const OPEN_AIR = new Set(['garden', 'spire', 'solar', 'stairs', 'escalator']);
+const OPEN_AIR = new Set(['garden', 'spire', 'solar', 'hotelsign', 'stairs', 'escalator']);
 
 // Realism pass: ambient occlusion, light pools from ceiling fixtures, daylight wash, then a gentle
 // colour grade (less saturated, slightly warm) with fine grain so surfaces read as materials, not flat fills.

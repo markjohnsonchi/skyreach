@@ -47,6 +47,15 @@ export const TRACKS = [
     progB: [[38, [57, 62, 66, 69]], [40, [56, 59, 62, 64]], [37, [56, 59, 64, 68]], [42, [57, 61, 64, 69]]],   // D E7 C#m7 F#m7
     scale: [69, 71, 73, 76, 78, 81, 83, 85, 88],                // A major pentatonic
     sections: [['intro', 8], ['A', 16], ['B', 16], ['A2', 16], ['break', 8], ['B2', 16], ['A', 16], ['B', 16], ['A2', 16], ['B2', 8], ['outro', 10]],
+  },  {
+    // Full-speed motivation: a bright, punchy clavinet lead over driving spiccato sixteenths, marimba
+    // sparkle and a pumping bass, four-on-the-floor all the way. The fastest track: heads down, get it done.
+    name: 'Top Floor', bpm: 128, seed: 173, drive: true,          // E major, I–V–vi–IV then IV–V–iii–vi
+    voices: { keys: 'pluck', arp: 'spicc', bell: 'mallet' },
+    progA: [[40, [56, 59, 64, 68]], [47, [54, 59, 63, 66]], [37, [56, 61, 64, 68]], [45, [57, 61, 64, 69]]],   // E B C#m A
+    progB: [[45, [57, 61, 64, 69]], [47, [59, 63, 66, 71]], [44, [56, 59, 63, 68]], [37, [56, 61, 64, 68]]],   // A B G#m C#m
+    scale: [64, 66, 68, 71, 73, 76, 78, 80, 83],                // E major pentatonic
+    sections: [['intro', 8], ['A', 16], ['B', 16], ['A2', 16], ['break', 8], ['B2', 16], ['A', 16], ['B', 16], ['A2', 16], ['B2', 16], ['outro', 10]],
   },
 ];
 

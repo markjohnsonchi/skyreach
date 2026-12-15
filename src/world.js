@@ -1,5 +1,5 @@
 // The building grid: occupancy, placement rules, construction and demolition.
-import { landStep, SKY_LOBBY_FLOORS, isSkyLobbyFloor, RENTABLE_KINDS, ROOMS, TIERS, SKY_LOBBY_EVERY, LEASABLE, isShaft, SHAFT_TYPES, PEDESTRIAN, EXTEND_COST, LAND, isLobbyType, isCarvable } from './config.js';
+import { DEN_REBATE, landStep, SKY_LOBBY_FLOORS, isSkyLobbyFloor, RENTABLE_KINDS, ROOMS, TIERS, SKY_LOBBY_EVERY, LEASABLE, isShaft, SHAFT_TYPES, PEDESTRIAN, EXTEND_COST, LAND, isLobbyType, isCarvable } from './config.js';
 import { newCar, invalidateRoutes, ejectShaft, defaultServed, canStop } from './transit.js';
 import { evictRoom, spawnStaff, reroute } from './agents.js';
 
@@ -279,6 +279,14 @@ export function place(game, type, floor, x, w, top = floor, { free = false } = {
   else if (!PEDESTRIAN.has(type)) for (let f = lo; f <= hi; f++) bridgeGaps(game, f, merged.x, merged.w);
   if (!free) { game.spend('construction', check.cost); if (def.drag !== 'h') ent.paid = check.cost; }
   else ent.free = true;   // pre-built (demo, scenario): no demolition refund
+  // Cynthia's offer: the EDC reimburses half the cost of the first Gambling Den, straight away.
+  if (!free && type === 'gamblingden' && !game.denRebatePaid) {
+    const back = Math.round(check.cost * DEN_REBATE);
+    game.denRebatePaid = true;
+    game.earn('grants', back);
+    ent.paid = check.cost - back;   // a later demolition refunds only what you actually paid
+    game.notify(`The EDC reimbursed half of your first Gambling Den: +$${back.toLocaleString('en-US')}.`, 'good');
+  }
   if (RENTABLE_KINDS.has(def.kind)) game.points = (game.points || 0) + 1;   // a skill point for each new rentable space
   invalidateRoutes(game);   // any new space can join or split the walkable stretches
   if (def.staff) spawnStaff(game, ent);
@@ -317,6 +325,7 @@ function mergeAdjacent(game, ent) {
 const leavesFloor = (ent) => !isShaft(ent) && !PEDESTRIAN.has(ent.type) && ROOMS[ent.type].kind !== 'floor';
 
 export function canDemolish(game, ent, ux = null) {
+  if (ux != null && ROOMS[ent.type].kind === 'lobby') return { ok: true, reason: '' };   // a lobby tile leaves blank floor where it's holding something up
   if (PEDESTRIAN.has(ent.type) || isShaft(ent) || leavesFloor(ent)) return { ok: true, reason: '' };
   if (ux != null && ROOMS[ent.type].kind === 'floor') {
     // A single floor tile: only that column needs to be free above and below.
@@ -445,11 +454,29 @@ export function demolishRefund(game, ent, tile = false) {
   return Math.round(paid * SALVAGE_RATE);
 }
 
+export const demolishesByTile = (type) => ROOMS[type]?.kind === 'floor' || ROOMS[type]?.kind === 'lobby';
+
+// One tile of a floor panel or lobby. A lobby tile with something built on top of it or hanging below it
+// leaves blank floor behind on that floor so the column stays supported.
 export function demolishTile(game, ent, ux) {
-  if (ROOMS[ent.type].kind !== 'floor' || !canDemolish(game, ent, ux).ok) return false;
+  if (!demolishesByTile(ent.type) || !canDemolish(game, ent, ux).ok) return false;
   const refund = demolishRefund(game, ent, true);
   if (refund) game.earn('salvage', refund);
-  carveLobby(game, ent.floor, ux, 1, true);
+  const lobby = ROOMS[ent.type].kind === 'lobby', lo = ent.floor, hi = topOf(ent);
+  if (lobby) {
+    setCells(game, ent, 0);
+    game.entities.delete(ent.id);
+    for (const [px, pw] of [[ent.x, ux - ent.x], [ux + 1, ent.x + ent.w - ux - 1]]) {
+      if (pw <= 0) continue;
+      const piece = { ...ent, id: game.nextId++, x: px, w: pw };
+      game.entities.set(piece.id, piece);
+      setCells(game, piece, piece.id);
+    }
+    evictRoom(game, ent, true);
+    const needed = (hi >= 0 && cellAt(game, hi + 1, ux)) || (lo <= 0 && cellAt(game, lo - 1, ux));
+    if (needed) for (let f = lo; f <= hi; f++) layFloor(game, f, ux, 1);
+  } else carveLobby(game, ent.floor, ux, 1, true);
+  game.jobs = game.jobs.filter((j) => j.targetId !== ent.id);
   invalidateRoutes(game);
   game.dirty = true;
   return true;

@@ -47,7 +47,7 @@ function officeSeats(room) {
 
 // How a floor is signed in the building: L for the street lobby, B1, B2… below ground.
 // Plant and utility rooms work without anyone walking to them.
-const NO_ACCESS_NEEDED = new Set(['parking', 'ramp', 'battery', 'recycling', 'stairs', 'escalator', 'substation', 'pump', 'telecom', 'floor', 'solar', 'shuttle']);
+const NO_ACCESS_NEEDED = new Set(['parking', 'ramp', 'battery', 'recycling', 'stairs', 'escalator', 'substation', 'pump', 'telecom', 'floor', 'solar', 'shuttle', 'hotelsign']);
 const floorLabel = (f) => (f === 0 ? 'L' : f < 0 ? 'B' + -f : String(f));
 
 // A red rounded badge with a white trash can: "this room needs housekeeping".
