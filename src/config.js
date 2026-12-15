@@ -23,8 +23,17 @@ export const TAX = { rate: 0.005, everyDays: 90, fromTier: 2 };
 export const GRACE_DAYS = 2;
 // Gambling dens with no Security Office in the tower: every unit feels less safe.
 export const DEN_CRIME_SAT = 5;
-// OTA (online travel agency) marketing, switched on at the Reception: +10% hotel demand for $100 a day.
-export const OTA = { costPerDay: 100, boost: 0.1 };
+// Marketing campaigns (Finances → Marketing tab), each billed daily. `target` is the demand it lifts;
+// boosts on the same demand compound.
+export const MARKETING = {
+  ota: { target: 'hotel', name: 'OTA Marketing Campaign', icon: '🌐', costPerDay: 100, boost: 0.10, desc: 'List every room on the big online travel agencies.' },
+  influencer: { target: 'hotel', name: 'Influencer Program', icon: '🤳', costPerDay: 100, boost: 0.05, desc: 'Comped stays for travel creators who post about the tower.' },
+  social: { target: 'hotel', name: 'Social Media Campaigns', icon: '📱', costPerDay: 250, boost: 0.15, desc: 'Paid ads across the social networks, aimed at travellers.' },
+  officeSocial: { target: 'office', name: 'Social Media Campaigns', icon: '💼', costPerDay: 250, boost: 0.10, desc: 'Sponsored posts on the business networks, aimed at growing firms.' },
+  journal: { target: 'office', name: 'Business Journal Listing', icon: '📰', costPerDay: 100, boost: 0.05, desc: 'A standing listing in the city\'s business journal.' },
+};
+export const MARKETING_TARGETS = { hotel: { label: 'Hotel', icon: '🏨', demand: 'hotel demand' }, office: { label: 'Offices', icon: '🏢', demand: 'office lease demand' } };
+export const marketingBoost = (game, target = 'hotel') => Object.entries(MARKETING).reduce((m, [k, c]) => m * (c.target === target && game.marketing?.[k] ? 1 + c.boost : 1), 1);
 // Cynthia, Economic Development Board: one growth challenge offered on January 10th of year one.
 export const CHALLENGE = {
   offerDay: 9,             // day index 9 = January 10th
@@ -109,7 +118,7 @@ export const MAX_VEHICLE_LEGS = 3;
 export const SERVICES = {
   medical: { room: 'clinic', per: 1000, from: 800, penalty: 10, label: 'Medical care' },
   recycling: { room: 'recycling', per: 900, from: 800, penalty: 10, label: 'Recycling' },
-  parking: { room: 'parking', perStall: 2, penalty: 8, label: 'Parking', only: ['office', 'residential', 'hotel'], minTier: 2 },   // demand comes from offices, homes, hotel rooms and restaurants
+  parking: { room: 'parking', perStall: 2, penalty: 8, label: 'Parking', only: ['office', 'residential', 'hotel'], minTier: 2, mult: { hotel: 0.5 } },   // hotel guests feel a shortage half as much   // demand comes from offices, homes, hotel rooms and restaurants
 };
 
 export const SHAFT_TYPES = new Set(['elevator', 'express', 'service']);
@@ -223,6 +232,8 @@ export const ROOMS = {
                  desc: 'Browsers linger. Low spend, steady trade, long hours.' },
   electronics: { name: 'Electronics', cat: 'Commerce', group: 'shop', variantOf: 'shop', w: 12, cost: 60000, tier: 2, kind: 'commercial', spend: 55, capacity: 10, open: [10, 21], visitRate: 0.028, upkeep: 500, power: 9, color: '#5b8bd9',
                  desc: 'Big-ticket gadgets. Few customers, big receipts, heavy power draw.' },
+  quickmart:   { name: 'Quick Mart', cat: 'Commerce', group: 'shop', variantOf: 'shop', w: 6, cost: 25000, tier: 2, kind: 'commercial', spend: 10, capacity: 5, open: [6, 24], visitRate: 0.045, upkeep: 140, power: 2.5, color: '#2f9e5a',
+                 desc: 'Snacks, cold drinks and phone chargers, open early till late. Small, busy and handy anywhere.' },
   florist:     { name: 'Florist', cat: 'Commerce', group: 'shop', variantOf: 'shop', w: 6, cost: 16000, tier: 2, kind: 'commercial', spend: 16, capacity: 4, open: [8, 19], visitRate: 0.03, upkeep: 120, power: 1.5, color: '#f29bc4',
                  desc: 'A small, cheerful kiosk. Fits anywhere.' },
   toystore:    { name: 'Toy Store', cat: 'Commerce', group: 'shop', variantOf: 'shop', w: 10, cost: 38000, tier: 2, kind: 'commercial', spend: 24, capacity: 10, open: [10, 20], visitRate: 0.04, upkeep: 280, power: 4, color: '#ffcf5a',
@@ -255,7 +266,7 @@ export const ROOMS = {
                  desc: 'Dark wood, brass taps and a dartboard. Fills up when the offices let out.' },
   countrybar:  { name: 'Country Bar', cat: 'Commerce', group: 'bar', variantOf: 'tavern', w: 14, cost: 110000, tier: 2, kind: 'commercial', noisy: true, spend: 24, capacity: 24, open: [17, 24], visitRate: 0.05, upkeep: 500, power: 8, color: '#c2873f',
                  desc: 'Boots, neon and a mechanical bull. Loud: upsets homes and hotels one floor above and below.' },
-  hotelbar:    { name: 'Hotel Bar', cat: 'Commerce', group: 'bar', variantOf: 'tavern', w: 12, cost: 140000, tier: 1, requires: 'reception', kind: 'commercial', spend: 30, capacity: 16, open: [16, 24], visitRate: 0.04, upkeep: 450, power: 6, color: '#8a2f3a',
+  hotelbar:    { name: 'Hotel Bar', cat: 'Commerce', group: 'bar', variantOf: 'tavern', w: 12, cost: 140000, tier: 1, requires: 'reception', kind: 'commercial', spend: 30, capacity: 16, open: [16, 24], visitRate: 0.04, upkeep: 350, power: 6, color: '#8a2f3a',
                  desc: 'Velvet booths, a marble bar and a crystal chandelier. Lifts hotel demand by 10%. Opens once the tower has a Hotel Reception.' },
   saturdays:   { name: "Saturday's", cat: 'Commerce', group: 'bar', variantOf: 'tavern', w: 12, cost: 100000, tier: 2, kind: 'commercial', spend: 22, capacity: 22, open: [16, 24], visitRate: 0.05, upkeep: 380, power: 8, color: '#2fb5c8',
                  desc: 'Polished concrete, LED strips and the game on every screen. The after-work crowd loves it.' },
@@ -269,9 +280,9 @@ export const ROOMS = {
                  desc: 'Two floors, both at −3 or deeper (a concourse over the platform), one per tower. A train calls every 3 hours. Floods the lower levels with shoppers; a quarter of tenants, guests and visitors arrive and leave by train each day, cutting parking demand by 25%. Needed for Tier 5.' },
   maintenance: { name: 'Maintenance Hub', cat: 'Services', w: 8, cost: 60000, tier: 1, kind: 'maintenance', staff: 1, maxStaff: 4, hireCost: 8000, staffWage: 90, upkeep: 150, power: 2, color: '#e0b14a',
                  desc: 'Starts with 1 mechanic (hire up to 4). Every rented unit needs a maintenance visit once every 7 days; each mechanic services up to 10 units a day (08:00–18:00). Units left overdue lose satisfaction.' },
-  housekeeping:{ name: 'Housekeeping', cat: 'Services', w: 10, cost: 80000, tier: 1, kind: 'housekeeping', staff: 2, maxStaff: 6, hireCost: 5000, staffWage: 90, upkeep: 120, power: 1, color: '#9fd3c7',
+  housekeeping:{ name: 'Housekeeping', cat: 'Services', w: 10, cost: 80000, tier: 1, kind: 'housekeeping', staff: 2, maxStaff: 6, hireCost: 5000, staffWage: 75, upkeep: 120, power: 1, color: '#9fd3c7',
                  desc: 'Starts with 2 housekeepers (hire up to 6). Each cleans up to 10 rooms a day, working alongside the others: every occupied office, shop, café, restaurant, home and restroom nightly (22:00–08:00), and hotel rooms after checkout (10:00–18:00).' },
-  security:    { name: 'Security Office', cat: 'Services', w: 12, cost: 55000, tier: 2, kind: 'security', staff: 2, maxStaff: 6, hireCost: 8000, staffWage: 90, upkeep: 120, power: 1.5, color: '#5d7896',
+  security:    { name: 'Security Office', cat: 'Services', w: 12, cost: 55000, tier: 2, kind: 'security', staff: 2, maxStaff: 6, hireCost: 8000, staffWage: 80, upkeep: 120, power: 1.5, color: '#5d7896',
                  desc: 'Starts with 2 officers (hire up to 6). Every leased space needs a security patrol each night (22:00–06:00); each officer covers 30. Hiring the first extra officer adds two more CCTV monitors. Officers also rush to fires. Needed for Tier 3.' },
   clinic:      { name: 'Medical Clinic', cat: 'Services', w: 18, maxUpgrades: 1, cost: 200000, tier: 3, kind: 'clinic', upkeep: 500, power: 3, color: '#e7eef5',
                  desc: 'Covers medical needs for 1,000 people. Demand appears past 800 population. Upgrade once (half the build cost) for +50% capacity and a second patient bay.' },
@@ -379,7 +390,7 @@ export const COMMERCE_GROUPS = ['cafe', 'shop', 'restaurant', 'bar'];
 // Every shop, café and restaurant serves at most 8 customers per unit of width a day. When a category sells
 // out and sims are still asking for it, the whole tower loses 5 satisfaction until a day passes with
 // demand fully met.
-export const COMMERCE = { perTile: 8, penalty: 5, fromTier: { shop: 3 }, salesMult: { cafe: 1.5, restaurant: 1.5, shop: 1.5, bar: 1.5 }, labels: { cafe: 'Cafés & Quick Eats', shop: 'Shops', restaurant: 'Restaurants', bar: 'Bars & Gaming' } };
+export const COMMERCE = { perTile: 8, penalty: 5, fromTier: { shop: 3 }, salesMult: { cafe: 1.5, restaurant: 1.5, shop: 1.5, bar: 1.5, gamblingden: 1.5 }, labels: { cafe: 'Cafés & Quick Eats', shop: 'Shops', restaurant: 'Restaurants', bar: 'Bars & Gaming' } };
 // Street demand: shoppers and diners the city sends each day whether or not the tower has the venues for them.
 // Daily total = (base + perPop × population) × Retail demand × metro, split across the three categories and
 // spread over each category's busy hours.

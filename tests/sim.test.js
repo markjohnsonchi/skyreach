@@ -7,7 +7,7 @@ import { serialize, deserialize } from '../src/save.js';
 import { needsPatrol, satPointsPerHour, loanQuote, SKILLS, cleansPerDay, patrolsPerNight, dailyCapOf, solarOutput, POWER, LAND, FLIPPABLE, telecomRackCount, TICKS_PER_DAY, ROOMS, TIERS, UTILITY_UPGRADE, shuttleCutAt } from '../src/config.js';
 import { ignite, startBombThreat, respondToThreat, disasterGap, BOMB } from '../src/events.js';
 import { pickVenue, ridesMetro, metroStation, sendTo, staffCount, hireStaff, dismissStaff, useRestroom, spawnTenants, planDay, spawnGuests, CHECKIN_TICKS, PREARRIVAL } from '../src/agents.js';
-import { ballroomBookingChance, denCrime, mayorGiftDue, payMayorGift, challengeProgress, acceptChallenge, declineChallenge, takeLoan, payOffLoan, taxEstimate, checkSolvency, parkingDemand, streetDemand, computeDemand, demandSatFactor, daily, tickPower, computeServices, refreshVenues, parkCars, decorNear, hourly, mailStatus, mailAssignments, tierProgress, checkTier, firstOccupied, hotelBoost } from '../src/economy.js';
+import { hotelTierBoost, ballroomBookingChance, denCrime, mayorGiftDue, payMayorGift, challengeProgress, acceptChallenge, declineChallenge, takeLoan, payOffLoan, taxEstimate, checkSolvency, parkingDemand, streetDemand, computeDemand, demandSatFactor, daily, tickPower, computeServices, refreshVenues, parkCars, decorNear, hourly, mailStatus, mailAssignments, tierProgress, checkTier, firstOccupied, hotelBoost, satBreakdown } from '../src/economy.js';
 
 const log = globalThis.print || console.log;
 let failures = 0;
@@ -823,7 +823,7 @@ test('ballrooms: 20 wide, 2 floors, Hotel menu; each adds 5% hotel demand', () =
   assert(b && b.top === 2 && b.w === 20, 'spans floors 1-2');
   place(g, 'ballroom', 1, 20, 20);
   refreshVenues(g);
-  assert(Math.abs(hotelBoost(g) - 1.1) < 1e-9, 'two ballrooms: +10% hotel demand');
+  assert(Math.abs(hotelBoost(g) - 1.05 * 1.05) < 1e-9, 'two ballrooms: +5% each, compounding (+10.25%)');
 });
 
 test('conference rooms alternate two styles; meeting rooms rent only after a ≥50% hotel night', () => {
@@ -1372,7 +1372,7 @@ test('each mailroom holds the boxes for specific units (lowest mailroom serves t
   assert(offices.every((o) => o.mailed) && more.every((o) => o.mailed), 'everyone has a box');
 });
 
-test('parking: every occupied home and hotel room needs a space; shortages cost up to 8 satisfaction', () => {
+test('parking: every occupied home and hotel room needs a space; shortages cost homes up to 8, hotel rooms half that', () => {
   const g = new Game('sandbox', 83);
   place(g, 'lobby', 0, 0, 80);
   utilities(g, 56);
@@ -1388,7 +1388,7 @@ test('parking: every occupied home and hotel room needs a space; shortages cost 
   g.tier = 2;
   refreshVenues(g); hourly(g);
   const hit = (u) => u.reasons.find(([r]) => r === 'Not enough parking')?.[1];
-  assert(hit(homes[1]) === 8 && hit(rooms[2]) === 8, `no parking costs homes and hotel rooms 8 (${hit(homes[1])}, ${hit(rooms[2])})`);
+  assert(hit(homes[1]) === 8 && hit(rooms[2]) === 4, `no parking costs homes 8 and hotel rooms 4 (${hit(homes[1])}, ${hit(rooms[2])})`);
 });
 
 test('shops, cafés and restaurants serve 8 customers per unit of width a day; a sold-out category costs the tower 5', () => {
@@ -1432,7 +1432,7 @@ test("demand gauge: each sector's demand for new leases is its market scaled by 
   const d = computeDemand(g);
   assert(Math.abs(d.office - 1.5) < 1e-9, `happy offices raise commercial demand (${d.office})`);
   assert(Math.abs(d.residential - 0.2) < 1e-9, `unhappy residents cut residential demand (${d.residential})`);
-  assert(d.hotel === d.hotelEighths / 4, 'hospitality follows its own 1/8 steps');
+  assert(Math.abs(d.hotel - (d.hotelEighths / 4) * (1 + hotelTierBoost(g.tier))) < 1e-9, 'hospitality follows its own 1/8 steps (times the tier bonus)');
   assert(demandSatFactor(70) === 1 && demandSatFactor(45) === 0.5 && demandSatFactor(100) === 1.6 && demandSatFactor(0) === 0.2, 'factor curve');
 });
 
@@ -1488,15 +1488,16 @@ test('hospitality demand: zero to start, +1/8 per visitor draw (capped at 8/8), 
   assert(eighths() === 8, 'a conference room: 8/8');
   place(g, 'ballroom', 1, 55, 20, 2);
   assert(eighths() === 8, 'never more than 8/8');
-  assert(computeDemand(g).hotel === 2, 'full bar');
+  const tb = 1 + hotelTierBoost(g.tier);
+  assert(Math.abs(computeDemand(g).hotel - 2 * tb) < 1e-9, 'full bar');
   const room = place(g, 'hotel', 1, 75, 4);
   room.sat = 95;
-  assert(computeDemand(g).hotel === 2, 'happy guests cannot push it past full');
+  assert(Math.abs(computeDemand(g).hotel - 2 * tb) < 1e-9, 'happy guests cannot push it past full');
   room.sat = 45;
-  assert(Math.abs(computeDemand(g).hotel - 1) < 1e-9, 'unhappy guests halve it');
+  assert(Math.abs(computeDemand(g).hotel - tb) < 1e-9, 'unhappy guests halve it');
 });
 
-test('Bars & Gaming: tavern, country bar and event hall; 1/8 of workers, 1/2 of guests and 1/5 of residents want a bar', () => {
+test('Bars & Gaming: tavern, country bar and event hall; 1/8 of workers, 66% of guests and 1/5 of residents want a bar', () => {
   assert(ROOMS.tavern.group === 'bar' && ROOMS.tavern.w === 10 && ROOMS.countrybar.w === 14 && ROOMS.eventhall.group === 'bar', 'the bar group');
   const g = new Game('sandbox', 95);
   place(g, 'lobby', 0, 0, 60);
@@ -1521,7 +1522,7 @@ test('Bars & Gaming: tavern, country bar and event hall; 1/8 of workers, 1/2 of 
       if (a.plan.some((p) => p.kinds?.includes('cafe'))) gc++;
     }
   }
-  assert(gn > 20 && gb / gn > 0.35 && gb / gn < 0.65, `about half of hotel guests (${gb}/${gn})`);
+  assert(gn > 20 && gb / gn > 0.5 && gb / gn < 0.8, `about 66% of hotel guests (${gb}/${gn})`);
   assert(gc === gn, `every guest has breakfast at a café (${gc}/${gn})`);
   assert(gr / gn > 0.35 && gr / gn < 0.65, `about half dine at a restaurant (${gr}/${gn})`);
 });
@@ -1759,10 +1760,16 @@ test('a Hotel Bar lifts hospitality demand by 10%, restrooms by 5%', () => {
   assert(place(g, 'restroom', 1, 51, 6), 'restroom built');
   assert(Math.abs(computeDemand(g).hotel - withBar * 1.05) < 1e-9, 'restrooms add another 5%');
   const withRR = computeDemand(g).hotel;
-  g.otaCampaign = true;
+  g.marketing = { ota: true };
   assert(Math.abs(computeDemand(g).hotel - withRR * 1.1) < 1e-9, 'the OTA campaign adds 10%');
   const m = g.money; daily(g);
   assert(g.ledger.cur.marketing === -100, 'and costs $100 a day');
+  g.marketing = { ota: true, influencer: true };
+  assert(Math.abs(computeDemand(g).hotel - withRR * 1.1 * 1.05) < 1e-9, 'the Influencer Program compounds another 5%');
+  g.marketing = { ota: true, influencer: true, social: true };
+  assert(Math.abs(computeDemand(g).hotel - withRR * 1.1 * 1.05 * 1.15) < 1e-9, 'Social Media Campaigns compound another 15%');
+  daily(g);
+  assert(g.ledger.cur.marketing === -100 - 450, 'all three cost $450 a day');
 });
 
 test('hotel rooms stacked on hotel rooms cost 25% less', () => {
@@ -1819,7 +1826,7 @@ test("the Gambling Den: locked until Cynthia's message at 40 hotel rooms; needs 
   assert(g.unlocks.gamblingden && checkPlacement(g, 'gamblingden', 3, 0, 8).ok, 'unlocked');
   const den = place(g, 'gamblingden', 3, 0, 8);
   assert(needsPatrol(den), 'needs a nightly patrol');
-  g.otaCampaign = false; const dmDen = computeDemand(g).hotel; g.entities.delete(den.id); const dmNo = computeDemand(g).hotel; g.entities.set(den.id, den);
+  g.marketing = {}; const dmDen = computeDemand(g).hotel; g.entities.delete(den.id); const dmNo = computeDemand(g).hotel; g.entities.set(den.id, den);
   assert(dmNo > 0 && Math.abs(dmDen - dmNo * 1.1) < 1e-9, `+10% hotel demand (${dmNo} → ${dmDen})`);
   const o = place(g, 'office', 3, 8, 9); o.leased = true; spawnTenants(g, o);
   refreshVenues(g);
@@ -1850,6 +1857,56 @@ test('ballrooms: booked on some days by hospitality demand; 3x upkeep on weekday
   }
   assert(earned > 5 && earned < 70, `booked on some days, not every day (${earned}/70)`);
   assert(ballroomBookingChance(g, false) > ballroomBookingChance({ demand: { hotel: 0.2 } }, false), 'more bookings with higher demand');
+});
+
+test('hospitality demand: +5% at Tier 2, compounding another 5% at Tier 3 and Tier 4', () => {
+  const near = (a, b) => Math.abs(a - b) < 1e-9;
+  assert(hotelTierBoost(1) === 0 && near(hotelTierBoost(2), 0.05) && near(hotelTierBoost(3), 0.1025) && near(hotelTierBoost(4), 0.157625) && near(hotelTierBoost(5), 0.157625), 'compounding tier steps');
+});
+
+test('every café, restaurant, bar and meeting room lifts retail demand 5%, compounding', () => {
+  const g = new Game('sandbox', 131);
+  g.tier = 2;
+  place(g, 'lobby', 0, 0, 100);
+  utilities(g, 70);
+  const base = computeDemand(g).retail - (g.demand.boost || 0);
+  assert(g.demand.venues === 0, 'no venues yet');
+  assert(place(g, 'cafe', 1, 0, 10) && place(g, 'restaurant', 1, 10, 12) && place(g, 'tavern', 1, 22, 10) && place(g, 'meeting', 1, 32, 8), 'one of each built');
+  const after = computeDemand(g).retail - (g.demand.boost || 0);
+  assert(g.demand.venues === 4, `four venues counted (${g.demand.venues})`);
+  assert(Math.abs(after - base * 1.05 ** 4) < 1e-9, `×1.05^4 (${base} → ${after})`);
+  assert(place(g, 'shop', 1, 40, 8) && computeDemand(g).venues === 4, 'shops do not count');
+});
+
+test('office marketing: social media +10% and business journal +5% office demand, compounding', () => {
+  const g = new Game('sandbox', 133);
+  const off0 = computeDemand(g).office - (g.demand.boost || 0), hot0 = g.demand.hotel;
+  g.marketing = { officeSocial: true };
+  assert(Math.abs(computeDemand(g).office - (g.demand.boost || 0) - off0 * 1.1) < 1e-9, 'social media adds 10%');
+  g.marketing = { officeSocial: true, journal: true };
+  assert(Math.abs(computeDemand(g).office - (g.demand.boost || 0) - off0 * 1.1 * 1.05) < 1e-9, 'journal compounds another 5%');
+  assert(g.demand.hotel === hot0, 'office campaigns leave hotel demand alone');
+  const m = g.ledger.cur.marketing || 0; daily(g);
+  assert((g.ledger.cur.marketing || 0) - m === -350, 'office campaigns cost $350 a day');
+});
+
+test('satisfaction panel: per-category averages with positive and negative effects', () => {
+  const g = new Game('sandbox', 83);
+  place(g, 'lobby', 0, 0, 80);
+  utilities(g, 56);
+  place(g, 'elevator', 0, 32, 4, 2);
+  const homes = [place(g, 'studio', 1, 0, 8), place(g, 'apartment', 1, 8, 12)];
+  const rooms = [place(g, 'hotel', 2, 16, 4), place(g, 'suite', 2, 0, 10)];
+  for (const u of homes) { u.leased = true; u.rentLevel = 0; }
+  g.tier = 2;
+  refreshVenues(g); hourly(g);
+  const b = satBreakdown(g);
+  assert(b.residential.n === 2 && b.hotel.n === 2 && b.office.n === 0 && b.office.avg === null, 'counts per category');
+  assert(Math.abs(b.residential.avg - (homes[0].sat + homes[1].sat) / 2) < 1e-9, 'average satisfaction');
+  assert(b.residential.neg.some(([r, v]) => r === 'Not enough parking' && Math.abs(v - 8) < 1e-9), 'negatives averaged per unit');
+  assert(b.hotel.neg.some(([r, v]) => r === 'Not enough parking' && Math.abs(v - 4) < 1e-9), 'hotel parking at half');
+  assert(b.residential.pos.some(([r]) => r === 'Low rent'), 'positives listed');
+  assert(b.residential.neg.every(([, v], j, a) => j === 0 || a[j - 1][1] >= v), 'biggest first');
 });
 
 log(failures ?`\n${failures} test(s) failed` : '\nall tests passed');

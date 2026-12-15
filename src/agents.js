@@ -14,8 +14,8 @@ const EVENING = ['restaurant', 'garden', 'spire'];
 // Every sim in the tower eats one meal a day at a café or quick-eats counter, and a quarter also want a shop.
 export const MEAL_KINDS = ['cafe'];
 export const SHOP_SHARE = 0.25;
-// Bars & Gaming: 1 in 8 office workers after their shift, half of all hotel guests, 1 in 5 residents.
-export const BAR_SHARE = { worker: 1 / 8, guest: 1 / 2, resident: 1 / 5 };
+// Bars & Gaming: 1 in 8 office workers after their shift, 66% of hotel guests, 1 in 5 residents.
+export const BAR_SHARE = { worker: 1 / 8, guest: 0.66, resident: 1 / 5 };
 // Hotel guests: every one has breakfast at a café or quick-eats counter, and half go out for dinner at a restaurant.
 export const GUEST_DINNER_SHARE = 1 / 2;
 

@@ -1,8 +1,8 @@
 // DOM user interface: top bar, build palette, inspector, side cards, toasts and modals.
 const MONTH_NAMES_FULL = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-import { OTA, CHALLENGE, LOANS, loanQuote, loanAmounts, loanTerms, TAX, GRACE_DAYS, SKILLS, hasSkill, cleansPerDay, patrolsPerNight, dailyCapOf, solarOutput, BIFACIAL, landStep, CLOCK_TPS, FLIPPABLE, SKY_LOBBY_FLOORS, isSkyLobbyFloor, TIER2_CATEGORIES, TIER_GIFTS, DIFFICULTY, MAIL, MONTH_DAYS, ROOMS, CATEGORIES, TIERS, RENT_LEVELS, SPEEDS, POWER, MAX_CARS, SKY_LOBBY_EVERY, SERVICES, MAX_TIER, MAX_SPEED_LV, SPEED_UPGRADE_RATE, ROUTING, LAND, PARKING_FEES, UTILITY_UPGRADE, utilMult, utilLevel, shuttleLevel, shuttleCutAt, EXTEND_COST, HOUSEKEEPING, needsNightlyClean, SECURITY, needsPatrol, MAINTENANCE, needsMaintenance, RECEPTION, DECOR_RANGE, DECOR_BONUS, isShaft, stallsOf } from './config.js';
+import { MARKETING, MARKETING_TARGETS, CHALLENGE, LOANS, loanQuote, loanAmounts, loanTerms, TAX, GRACE_DAYS, SKILLS, hasSkill, cleansPerDay, patrolsPerNight, dailyCapOf, solarOutput, BIFACIAL, landStep, CLOCK_TPS, FLIPPABLE, SKY_LOBBY_FLOORS, isSkyLobbyFloor, TIER2_CATEGORIES, TIER_GIFTS, DIFFICULTY, MAIL, MONTH_DAYS, ROOMS, CATEGORIES, TIERS, RENT_LEVELS, SPEEDS, POWER, MAX_CARS, SKY_LOBBY_EVERY, SERVICES, MAX_TIER, MAX_SPEED_LV, SPEED_UPGRADE_RATE, ROUTING, LAND, PARKING_FEES, UTILITY_UPGRADE, utilMult, utilLevel, shuttleLevel, shuttleCutAt, EXTEND_COST, HOUSEKEEPING, needsNightlyClean, SECURITY, needsPatrol, MAINTENANCE, needsMaintenance, RECEPTION, DECOR_RANGE, DECOR_BONUS, isShaft, stallsOf } from './config.js';
 import { SCENARIOS } from './scenarios.js';
-import { BALLROOM, ballroomBookingChance, MAYOR_GIFTS, mayorGiftDue, payMayorGift, challengeProgress, acceptChallenge, declineChallenge, takeLoan, payOffLoan, taxEstimate, tierProgress, solarExposed, decorNear, receptionStatus, mailStatus, mailAssignments, hotelBoost } from './economy.js';
+import { BALLROOM, ballroomBookingChance, MAYOR_GIFTS, mayorGiftDue, payMayorGift, challengeProgress, acceptChallenge, declineChallenge, takeLoan, payOffLoan, taxEstimate, tierProgress, solarExposed, decorNear, receptionStatus, mailStatus, mailAssignments, hotelBoost, satBreakdown } from './economy.js';
 import { randomTowerName } from './game.js';
 import { THEMES, paintThemePreview } from './themes.js';
 
@@ -93,6 +93,7 @@ export class UI {
     this.buildOverlay();
     $('#btn-finance').onclick = () => this.showFinance();
     $('#btn-skills').onclick = () => this.showSkills();
+    $('#btn-sat').onclick = () => this.showSatisfaction();
     $('#btn-log').onclick = () => this.showLog();
     $('#btn-menu').onclick = () => this.showPauseMenu();
     document.addEventListener('pointerdown', (e) => { if (!e.target.closest?.('#ctxmenu') && e.target.id !== 'view') this.closeContextMenu(); });
@@ -135,10 +136,12 @@ export class UI {
       bar.title = `${name} demand: ${lv}/8${s == null ? '' : ` · ${k === 'retail' ? 'tower' : k === 'hotel' ? 'guest' : 'tenant'} satisfaction ${Math.round(s)}%`}`
         + (d.boost ? '\nTier 1 boost: +1/8' : '')
         + (d.cut < 1 ? `\n${d.cut === 0.25 ? 'Cut by 3/4: tower satisfaction fell below 50% (lasts two days)' : 'Halved: tower satisfaction is below 60%'}` : '')
+        + (k === 'retail' && d.venues ? `\nCafés, restaurants, bars & meeting rooms (${d.venues}): +${(d.venueBoost * 100).toFixed(1).replace(/\.0$/, '')}%` : '')
         + (k === 'hotel' && d.hotelBar ? '\nHotel Bar: +10%' : '')
         + (k === 'hotel' && d.hotelRestroom ? '\nRestrooms: +5%' : '')
-        + (k === 'hotel' && d.ota ? '\nOTA Marketing Campaign: +10%' : '')
+        + ((k === 'hotel' || k === 'office') && d.marketing?.length ? d.marketing.filter((m) => MARKETING[m].target === k).map((m) => `\n${MARKETING[m].name}: +${Math.round(MARKETING[m].boost * 100)}%`).join('') : '')
         + (k === 'hotel' && d.den ? '\nGambling Den: +10%' : '')
+        + (k === 'hotel' && d.hotelTier ? `\nTier bonus: +${Math.round(d.hotelTier * 100)}%` : '')
         + (k === 'hotel' && d.hotelDraws ? `\n${d.hotelDraws.map(([l, ok]) => `${ok ? '✓' : '✗'} ${l}`).join('\n')}` : '');
       if (this.demandLevels[k] === lv) continue;
       this.demandLevels[k] = lv;
@@ -541,7 +544,6 @@ export class UI {
         ? `Hotel rooms, twin rooms and suites only take guests while a reception is open. Each receptionist checks in up to ${RECEPTION.perNight} rooms a night; upgrade the desk up to level ${def.maxStaff} (${def.maxStaff} receptionists).</div>
       <div class="kv"><span>Check-in time per guest</span><b>${(checkinTicks(this.game) / CLOCK_TPS).toFixed(1)} s</b></div>
       <div class="row"><button class="btn" data-i="prearrival" ${this.game.prearrival ? 'disabled' : ''}>${this.game.prearrival ? '✓ Online Prearrival installed (all receptions)' : `📱 Online Prearrival: check-in 0.5 s faster for all guests · ${money(PREARRIVAL.cost)}`}</button></div>
-      <div class="row"><button class="btn ${this.game.otaCampaign ? 'primary' : ''}" data-i="ota">${this.game.otaCampaign ? `✓ OTA Marketing Campaign running · ${money(OTA.costPerDay)}/day (click to stop)` : `📣 OTA Marketing Campaign: +${Math.round(OTA.boost * 100)}% hotel demand · ${money(OTA.costPerDay)}/day`}</button></div>
       <div class="sub" style="margin-top:6px">Guests fill in their details online before they arrive, so every desk in the tower checks them in faster.`
         : k === 'maintenance'
         ? `Every rented unit (offices, homes, data centers, hotel rooms) needs a maintenance visit once every ${MAINTENANCE.everyDays} days. Mechanics work ${MAINTENANCE.start}:00–${MAINTENANCE.end}:00, one per unit, and each services up to ${MAINTENANCE.perDay} units a day. Units overdue by more than ${MAINTENANCE.graceDays} days lose 10 satisfaction.`
@@ -622,12 +624,6 @@ export class UI {
       e.bifacial = true; this.game.points++; this.game.dirty = true;   // a skill point, like any upgrade
       this.app.music?.playBuild();
       this.toast({ msg: `Bi-facial panels installed: this array now peaks at ${Math.round(solarOutput(e, 1))} kW.`, tone: 'good' });
-      this.inspect(e);
-    };
-    const ota = el.querySelector('[data-i=ota]');
-    if (ota) ota.onclick = () => {
-      this.game.otaCampaign = !this.game.otaCampaign;
-      this.toast({ msg: this.game.otaCampaign ? `OTA Marketing Campaign launched: +${Math.round(OTA.boost * 100)}% hotel demand for ${money(OTA.costPerDay)} a day.` : 'OTA Marketing Campaign stopped.', tone: this.game.otaCampaign ? 'good' : 'info' });
       this.inspect(e);
     };
     const pre = el.querySelector('[data-i=prearrival]');
@@ -1460,11 +1456,45 @@ export class UI {
     };
   }
 
+  // Satisfaction panel: homes, hotel rooms and offices, each with what is lifting and dragging its satisfaction.
+  showSatisfaction() {
+    const g = this.game;
+    if (!g) return;
+    const render = () => {
+      const b = satBreakdown(g);
+      const max = Math.max(10, ...Object.values(b).flatMap((c) => [...c.pos, ...c.neg].map(([, v]) => v)));
+      const fx = (cls, sign) => ([r, v]) => `<div class="sat-fx ${cls}"><span>${esc(r)}</span><i style="width:${Math.max(4, (v / max) * 100)}%"></i><b>${sign}${v < 9.95 ? v.toFixed(1).replace(/\.0$/, '') : Math.round(v)}</b></div>`;
+      const cards = Object.values(b).map((c) => {
+        const col = c.avg == null ? 'var(--muted)' : c.avg >= 70 ? '#5fd39a' : c.avg >= 50 ? '#ffd36b' : '#ff8a80';
+        return `<div class="sat-cat">
+          <h4><span>${c.icon} ${c.label}</span><b style="color:${col}">${c.avg == null ? '—' : Math.round(c.avg) + '%'}</b></h4>
+          <div class="sat-n">${c.n ? `${c.n} ${c.kind === 'hotel' ? 'room' : c.kind === 'office' ? 'leased office' : 'occupied home'}${c.n === 1 ? '' : 's'}` : 'None yet'}</div>
+          ${c.avg == null ? '' : `<div class="meter"><i style="width:${c.avg}%;background:${col}"></i></div>`}
+          ${c.n ? `<h6>Lifting it</h6>${c.pos.length ? c.pos.map(fx('pos', '+')).join('') : '<div class="sat-none">Nothing yet</div>'}
+          <h6>Dragging it down</h6>${c.neg.length ? c.neg.map(fx('neg', '−')).join('') : '<div class="sat-none">Nothing: well done</div>'}` : ''}
+        </div>`;
+      }).join('');
+      return `<div class="skills-head"><h2>Satisfaction</h2><span class="sk-points">Tower ${Math.round(g.avgSat ?? 70)}%</span></div>
+        <p class="tagline">Average points each effect adds or takes away per unit. Satisfaction drifts toward 92, minus elevator and commute stress, plus or minus these.</p>
+        <div class="sat-cats" id="sat-live">${cards}</div>${[...g.entities.values()].some((e) => e.satNeg) ? '' : '<p class="sub" style="margin-top:8px">The breakdown fills in after the next game hour.</p>'}`;
+    };
+    clearInterval(this._satTimer);
+    this.openModal(`${render()}<div class="row" style="justify-content:flex-end;margin-top:14px"><button class="btn" data-a="close">Close</button></div>`, 'sat-modal');
+    this._satTimer = setInterval(() => {
+      const el = document.getElementById('sat-live');
+      if (!el || !this.game) { clearInterval(this._satTimer); return; }
+      el.outerHTML = render().replace(/^[\s\S]*?(<div class="sat-cats")/, '$1');
+    }, 2000);
+    $('#modal .modal-body').onclick = (e) => { if (e.target.closest('[data-a=close]')) this.closeModal(); };
+  }
+
   showFinance(tab = 'fin') {
     const g = this.game;
-    const tabs = `<div class="fin-tabs"><button data-tab="fin" class="${tab === 'fin' ? 'on' : ''}">Finances</button><button data-tab="loans" class="${tab === 'loans' ? 'on' : ''}">Loans${g.loans?.length ? ' <span class="fin-dot"></span>' : ''}</button></div>`;
+    const tabs = `<div class="fin-tabs"><button data-tab="fin" class="${tab === 'fin' ? 'on' : ''}">Finances</button><button data-tab="loans" class="${tab === 'loans' ? 'on' : ''}">Loans${g.loans?.length ? ' <span class="fin-dot"></span>' : ''}</button><button data-tab="marketing" class="${tab === 'marketing' ? 'on' : ''}">Marketing${Object.values(g.marketing || {}).some(Boolean) ? ' <span class="fin-dot"></span>' : ''}</button></div>`;
     clearInterval(this._finTimer);
-    if (tab === 'loans') {
+    if (tab === 'marketing') {
+      this.openModal(`${tabs}${this.marketingTab()}<div class="row" style="margin-top:16px"><button class="btn primary" data-a="close">Close</button></div>`, 'fin-modal');
+    } else if (tab === 'loans') {
       this.openModal(`${tabs}${this.loansTab()}<div class="row" style="margin-top:16px"><button class="btn primary" data-a="close">Close</button></div>`, 'fin-modal');
     } else {
       const hist = g.history.slice(-30);
@@ -1493,6 +1523,14 @@ export class UI {
       if (e.target.closest('[data-a=close]')) { this.closeModal(); return; }
       const t = e.target.closest('[data-tab]');
       if (t) { this.showFinance(t.dataset.tab); return; }
+      const mk = e.target.closest('[data-mkt]');
+      if (mk) {
+        const k = mk.dataset.mkt, c = MARKETING[k];
+        g.marketing = { ...(g.marketing || {}), [k]: !g.marketing?.[k] };
+        this.toast({ msg: g.marketing[k] ? `${c.name} launched: +${Math.round(c.boost * 100)}% hotel demand for ${money(c.costPerDay)} a day.` : `${c.name} stopped.`, tone: g.marketing[k] ? 'good' : 'info' });
+        this.showFinance('marketing');
+        return;
+      }
       const b = e.target.closest('[data-loan]');
       if (b && !b.disabled) {
         const [amt, mo] = b.dataset.loan.split(':').map(Number);
@@ -1508,6 +1546,25 @@ export class UI {
         this.showFinance('loans');
       }
     };
+  }
+
+  // The Marketing tab: campaigns grouped by what they promote, each switched on/off and billed daily.
+  marketingTab() {
+    const g = this.game, on = (k) => !!g.marketing?.[k];
+    const daily = Object.entries(MARKETING).reduce((n, [k, c]) => n + (on(k) ? c.costPerDay : 0), 0);
+    const pct = (x) => `+${((x - 1) * 100).toFixed(1).replace(/\.0$/, '')}%`;
+    const card = (k) => { const c = MARKETING[k]; return `<button class="mkt-card ${on(k) ? 'on' : ''}" data-mkt="${k}">
+        <span class="mkt-icon">${c.icon}</span><span class="mkt-body"><b>${c.name}</b><small>${c.desc}</small></span>
+        <span class="mkt-stats"><b>+${Math.round(c.boost * 100)}%</b><small>${money(c.costPerDay)}/day</small><span class="mkt-state">${on(k) ? '✓ Running' : 'Launch'}</span></span></button>`; };
+    const sections = Object.entries(MARKETING_TARGETS).map(([t, info]) => {
+      const keys = Object.keys(MARKETING).filter((k) => MARKETING[k].target === t);
+      const boost = keys.reduce((m, k) => m * (on(k) ? 1 + MARKETING[k].boost : 1), 1);
+      return `<h5 class="loan-h">${info.icon} ${info.label}${boost > 1 ? ` <span class="mkt-total">${pct(boost)} ${info.demand}</span>` : ''}</h5>
+      <div class="mkt-row">${keys.map(card).join('')}</div>`;
+    }).join('');
+    return `<p class="tagline">Run campaigns to fill your tower. Each is billed every day it runs, and boosts to the same demand compound.</p>
+      ${sections}
+      <div class="kv fin-tax"><span>Running now</span><b>${daily ? `${money(daily)}/day` : 'No campaigns'}</b></div>`;
   }
 
   // The Loans tab: the active loan, or the four offers (from Tier 2).

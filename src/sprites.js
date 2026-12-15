@@ -1527,6 +1527,40 @@ const COMMERCE_ART = {
     k.rr(W - 5.2, 13.2, 2.6, 2.4, 0.6, 'rgba(220,235,245,0.75)'); for (let t = 0; t < 4; t++) k.ell(W - 4.6 + (t % 2) * 1.2, 14.2 + (t >> 1) * 0.8, 0.45, 0.25, '#b8743a');
   },
 
+  quickmart(p, W, o) {
+    const k = kit(p), rnd = o.rnd;
+    shell(p, W, '#eef2ee', { floor: '#c9cfd4', wainscot: false, texture: false });
+    // Red-and-green fascia with an "OPEN" light.
+    k.F(0, 2.6, W, 2.4, '#2f9e5a'); k.F(0, 4.6, W, 0.5, '#d6243a');
+    k.text('QUICK MART', W * 0.4, 3.8, 1.15, '#ffffff', '900');
+    k.rr(W - 9, 5.8, 7, 2.4, 0.5, '#14060c'); k.text('OPEN', W - 5.5, 7, 1.1, o.lit ? '#ff4d4d' : '#6a2a2a', '900');
+    if (o.lit) k.glow(W - 5.5, 7, 4, 'rgba(255,77,77,0.3)');
+    // Glass-door drink coolers along the back wall.
+    const cw = W * 0.42;
+    k.F(1.5, 5.6, cw, 18.9, '#2b2f36');
+    for (let d = 0; d < 2; d++) {
+      const dx = 2 + d * (cw / 2);
+      k.F(dx, 6.2, cw / 2 - 1, 17.6, o.lit ? 'rgba(200,235,255,0.55)' : 'rgba(150,170,190,0.4)');
+      for (let sy = 9.5; sy < 23; sy += 3.4) {
+        k.F(dx, sy, cw / 2 - 1, 0.3, '#8a929e');
+        for (let x = dx + 0.4; x + 0.8 < dx + cw / 2 - 1; x += 1.1) k.rr(x, sy - 2.4, 0.8, 2.4, 0.3, rnd.pick(['#d6243a', '#2f6fe4', '#ffd23f', '#2fb57a', '#ff8c42', '#f5f5f5']));
+      }
+      k.F(dx + cw / 2 - 2, 13, 0.4, 3, '#c8ccd2');   // handle
+    }
+    if (o.lit) k.glow(1.5 + cw / 2, 10, cw * 0.6, 'rgba(200,240,255,0.18)');
+    // Snack shelving: chip bags and candy.
+    const sx = cw + 3;
+    for (const sy of [12.4, 16.2]) {
+      shelfBoard(k, sx, sy, W - sx - 10, '#9aa0a8');
+      for (let x = sx + 0.4; x + 1.4 < W - 10; x += 1.7) k.rr(x, sy - 2.6, 1.4, 2.6, 0.3, rnd.pick(['#ffd23f', '#d6243a', '#2f6fe4', '#ff8c42', '#9b59b6', '#2fb57a']));
+    }
+    // A slushie machine and the till on the counter.
+    counterRich(k, sx, W - sx - 1.5, '#2f9e5a', '#e8eaee', 17.6);
+    k.rr(W - 8.5, 12.8, 3.2, 4.8, 0.4, '#d8dde4');
+    k.rr(W - 8.1, 13.2, 1.1, 2.4, 0.3, o.lit ? '#38a0ff' : '#5a7a9a'); k.rr(W - 6.8, 13.2, 1.1, 2.4, 0.3, o.lit ? '#ff3e7a' : '#9a5a6a');
+    k.rr(sx + 1, 15.6, 3.4, 2, 0.3, '#2b2f36'); k.F(sx + 1.4, 16, 1.6, 0.8, o.lit ? '#7dff9a' : '#2a4a32');   // register
+  },
+
   florist(p, W, o) {
     const k = kit(p), rnd = o.rnd;
     shell(p, W, '#e3ecdc', { floor: '#8a7560', wainscot: false });

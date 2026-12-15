@@ -56,7 +56,8 @@ class App {
     if (this.game && params.has('bomb')) import('./events.js').then((m) => m.startBombThreat(this.game));
     if (this.game && params.has('tierup')) this.ui.showTierUp(+params.get('tierup') || 2);   // preview the tier-up banner
     if (this.game && params.has('dirtymirror')) for (const e of this.game.entities.values()) if (e.type === 'restroom') e.uses = 30;
-    if (this.game && params.has('finance')) setTimeout(() => this.ui.showFinance(), 300);
+    if (this.game && params.has('sat')) setTimeout(() => this.ui.showSatisfaction(), 300);
+    if (this.game && params.has('finance')) setTimeout(() => this.ui.showFinance(params.get('finance') || 'fin'), 300);
     if (this.game && params.has('cat')) { this.ui.openCat = params.get('cat'); this.ui.renderCategory(); if (params.has('tool')) this.ui.setTool(params.get('tool')); }
     if (this.game && params.has('shuttlelv')) for (const e of this.game.entities.values()) if (e.type === 'shuttle') e.upgrades = +params.get('shuttlelv');
     if (this.game && params.has('landhover')) this.renderer.landHover = params.get('landhover');
